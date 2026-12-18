@@ -204,26 +204,40 @@
     return { ok: true, changed: changed };
   }
 
-  /* ---------- تعديل البند ومصدر الدفع لمصروف مُدخَل ---------- */
+  /* ---------- تعديل مصروف مُدخَل (كل الحقول) ---------- */
+  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'carId', 'odo', 'supplier'];
   function editOp(state, id, patch, now) {
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
     if (o.onCredit) return { ok: false, errors: ['مصروف «لم يُدفع» يُعدَّل بإلغائه وإعادة إدخاله'] };
     if (o.jarId) return { ok: false, errors: ['مشتريات الحصالة تُعدَّل بإلغائها وإعادة إدخالها'] };
-    if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; })) return { ok: false, errors: ['عليه مرتجع؛ ألغِ المرتجع أولاً'] };
+    var next = {}; EDITABLE.forEach(function (k) { next[k] = (k in patch) ? patch[k] : o[k]; });
+    if (o.documentOnly) next.accountId = o.accountId;
+    var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
+    if (errs.length) return { ok: false, errors: errs };
+    var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional;
+    var refunds = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; });
+    if (refunds.length) {
+      if (itemChanged) return { ok: false, errors: ['عليه مرتجع؛ ألغِ المرتجع قبل تغيير البند'] };
+      var got = refunds.reduce(function (t, x) { return t + cents(x.amount); }, 0);
+      if (cents(next.amount) < got) return { ok: false, errors: ['المبلغ أقل من مرتجعاته المسجلة'] };
+    }
     var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id; });
-    if (mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ ألغِ العملية وأعد إدخالها'] };
-    var itemId = patch.itemId || o.itemId, accountId = o.documentOnly ? o.accountId : (patch.accountId || o.accountId);
-    if (!item(state, itemId)) return { ok: false, errors: ['البند غير صحيح'] };
-    if (!o.documentOnly && !account(state, accountId)) return { ok: false, errors: ['اختر حساب الدفع'] };
-    if (itemId === o.itemId && accountId === o.accountId) return { ok: true, changed: [], removed: [], added: [] };
-    var stamp = now || new Date().toISOString();
-    o.edits = (o.edits || []).concat([{ at: stamp, itemId: o.itemId, accountId: o.accountId }]);
-    o.itemId = itemId; o.accountId = accountId; if (item(state, itemId).pot !== 'annual') o.isExceptional = false; o.updatedAt = stamp; o.uploadedAt = '';
-    var removed = mine.map(function (t) { return t.id; });
-    state.transfers = state.transfers.filter(function (t) { return removed.indexOf(t.id) < 0; });
-    var added = pendingFor(state, o);
-    added.forEach(function (t) { state.transfers.push(t); });
+    if (struct && mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ لتغيير المبلغ أو البند أو الدفع ألغِ العملية وأعد إدخالها'] };
+    var changedKeys = EDITABLE.filter(function (k) { return JSON.stringify(next[k]) !== JSON.stringify(o[k]) && !(next[k] == null && o[k] == null) && !(next[k] === '' && o[k] == null) && !(k === 'isExceptional' && !next[k] && !o[k]); });
+    if (!changedKeys.length) return { ok: true, changed: [], removed: [], added: [] };
+    var stamp = now || new Date().toISOString(), before = {};
+    changedKeys.forEach(function (k) { before[k] = o[k]; });
+    o.edits = (o.edits || []).concat([{ at: stamp, before: before }]);
+    changedKeys.forEach(function (k) { if (next[k] === undefined || next[k] === '') delete o[k]; else o[k] = next[k]; });
+    if (item(state, o.itemId).pot !== 'annual') o.isExceptional = false;
+    o.updatedAt = stamp; o.uploadedAt = '';
+    var removed = [], added = [];
+    if (struct) {
+      removed = mine.map(function (t) { return t.id; });
+      state.transfers = state.transfers.filter(function (t) { return removed.indexOf(t.id) < 0; });
+      added = pendingFor(state, o); added.forEach(function (t) { state.transfers.push(t); });
+    }
     return { ok: true, changed: [o], removed: removed, added: added };
   }
 

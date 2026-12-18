@@ -3,9 +3,15 @@
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc, f0 = UI.f0, f2 = UI.f2;
 
   /* ---------- الرئيسية ---------- */
+  function lastLine() {
+    var ops = UI.st.ops.filter(function (o) { return !o.voided && o.kind === 'expense'; }), o = ops[ops.length - 1];
+    if (!o) return '';
+    var it = E.item(UI.st, o.itemId);
+    return '<div class="lastop">' + f0(o.amount) + ' · ' + UI.esc(it ? it.name : '') + '</div>';
+  }
   S.main = function () {
     var s = UI.st, t = UI.today(), dn = E.dailyNumber(s, t), ym = E.monthOf(t), nb = UI.badgeCount(), ba = UI.backupAge();
-    var h = '<div class="home"><div class="hd"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><div class="mt">' + UI.monthName(ym) +
+    var h = '<div class="home' + (dn.ok && dn.number < 0 ? ' neg' : '') + '"><div class="hd"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><div class="mt">' + UI.monthName(ym) +
       '<button class="bdot ' + ba.cls + '" data-go="backup" aria-label="النسخة الاحتياطية: ' + ba.text + '"></button></div>' +
       (nb ? '<button class="badge" data-go="pending" aria-label="' + nb + ' تحتاج إجراء"><b>' + UI.ar(nb) + '</b> إجراء</button>' : '<span style="width:48px"></span>') + '</div>';
     var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>جرد ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
@@ -13,7 +19,7 @@
       h += '<div class="num"><div style="font-size:18px">الرقم اليومي غير محدد</div><button class="mini" style="margin-top:14px;background:#fff;color:#1557b0" data-go="settingsMoney">حدّده الآن</button></div><div style="height:100px"></div>';
     } else {
       var pn = UI.lastNum, anim = pn != null && Math.abs(pn - dn.number) >= 0.005; UI.lastNum = dn.number;
-      h += '<div class="num"><div style="font-size:18px">متاح اليوم</div><h1 class="sr" id="dnum" style="font-size:' + (f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 8 ? 66 : f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 10 ? 54 : 46) + 'px;white-space:nowrap"' + (anim ? ' data-from="' + pn + '" data-to="' + dn.number + '"' : '') + '>' + f0(anim ? pn : dn.number) + '</h1></div>';
+      h += '<div class="num"><div style="font-size:18px">متاح اليوم</div><h1 class="sr" id="dnum" style="font-size:' + (f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 8 ? 66 : f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 10 ? 54 : 46) + 'px;white-space:nowrap"' + (anim ? ' data-from="' + pn + '" data-to="' + dn.number + '"' : '') + '>' + f0(anim ? pn : dn.number) + '</h1>' + lastLine() + '</div>';
       var cols = '', vals = [];
       [0, 1, 2].forEach(function (i) {
         var d = UI.addDays(t, i), v = dn.number + dn.rate * i;
@@ -79,10 +85,10 @@
   }
   /* ---------- لوحة المبلغ ---------- */
   S.amount = function () {
-    var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0';
+    var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0.00';
     var h = '<div class="amount sr" id="amtdisp">' + esc(amt) + '</div>' +
       UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
-    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     return '<div class="page"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
   };
 

@@ -99,18 +99,26 @@
   };
 
   S.editOp = function (p) {
-    var s = UI.st, o = E.op(s, p.id), D = UI.D; if (!o) return UI.page('تعديل', '<div class="empty">غير موجودة</div>');
+    var s = UI.st, o = E.op(s, p.id), D; if (!o) return UI.page('تعديل', '<div class="empty">غير موجودة</div>'); if (!UI.D || UI.D.eloaded !== o.id) UI.loadEdit(o); D = UI.D;
     var pots = { monthly: 'شهري', annual: 'سنوي', offBudget: 'خارج الميزانية' }, io = [];
     ['monthly', 'annual', 'offBudget'].forEach(function (pt) { s.items.filter(function (i) { return i.pot === pt && !i.archived; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { io.push({ v: i.id, t: pots[pt] + ' · ' + i.name }); }); });
     var ao = UI.accOpts(null, true); if (o.accountId && !ao.some(function (a) { return a.v === o.accountId; })) ao.push({ v: o.accountId, t: UI.accName(o.accountId) });
-    var h = '<div class="amount sr">' + f2(o.amount) + '</div>' + UI.rowSel('البند', 'eitem', io, D.eitem);
+    var it = E.item(s, D.eitem) || E.item(s, o.itemId);
+    var h = '<div class="ico">' + UI.itemIcon(it.name, 44) + '</div><input class="bigamt sr" id="eamt" inputmode="decimal" value="' + esc(D.eamt) + '" aria-label="المبلغ">';
+    h += UI.rowSel('البند', 'eitem', io, D.eitem);
     if (!o.documentOnly) h += UI.rowSel('دفعت بـ', 'eacc', ao, D.eacc);
-    var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
-    if (!o.documentOnly) h += '<div class="impact">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه من ' + (PL[B]) + ' إلى ' + esc(UI.accName(D.eacc)) : ' ولا يلزم تحويل') + '.</div>';
-    h += '<div style="font-size:13px;color:#5b6475;margin-top:8px">يُحدَّث الرقم اليومي وأرصدة الأوعية فوراً؛ يبقى الأصل محفوظاً في العملية.</div>';
-    return UI.page('تعديل العملية', h, UI.err() + '<button class="cta" data-act="saveEditOp" data-id="' + o.id + '">حفظ التعديل</button>');
+    h += UI.rowDate('التاريخ', 'edate', D.edate) + UI.rowText('الوصف', 'enote', D.enote, 'اختياري');
+    if (it.pot === 'annual') h += UI.rowTog('استثنائي', 'eexc', !!D.eexc, 'يُخصم من الاحتياط لا من ميزانية البند');
+    var cs = UI.cars ? UI.cars() : [];
+    if (cs.length && UI.isCarItem && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'ecar', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.ecar || '') + UI.rowText('العداد (كلم)', 'eodo', D.eodo, 'اختياري', '', 'numeric');
+    h += '<div class="sect" style="color:#fff;margin-top:14px">تفاصيل المشتريات</div>';
+    for (var i = 0; i < (D.nlines || 1); i++) h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>';
+    h += '<button class="del" data-act="addLine">＋ سطر</button>';
+    var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc, isExceptional: !!D.eexc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
+    if (!o.documentOnly) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);padding:10px 0">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه' : ' ولا يلزم تحويل') + '.</div>';
+    h += '<button class="del" data-act="voidOp" data-id="' + o.id + '">' + 'إلغاء العملية</button>' + UI.err();
+    return '<div class="page dbp"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1><button class="sv" data-act="saveEditOp" data-id="' + o.id + '">حفظ</button></div><div class="body">' + h + '</div></div>';
   };
-
   /* ---------- المرتجع ---------- */
   S.refundList = function () {
     var s = UI.st, q = (UI.D.rq || '').trim();

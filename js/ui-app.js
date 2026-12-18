@@ -53,11 +53,12 @@
       return UI.go('amount');
     }
     if (d.key) {
-      var D = UI.D, k = d.key, a = D.amountStr || '';
-      if (k === '⌫') a = a.slice(0, -1);
-      else if (k === '.') { if (a.indexOf('.') < 0) a = (a || '0') + '.'; }
-      else if (!(a.indexOf('.') >= 0 && a.split('.')[1].length >= 2) && a.length < 9) a = (a === '0' ? '' : a) + k;
-      D.amountStr = a; var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = a || '0'; return;
+      var D = UI.D, k = d.key, dg = String(Math.round((UI.pf(D.amountStr) || 0) * 100));
+      if (dg === '0') dg = '';
+      if (k === '⌫') dg = dg.slice(0, -1); else if (dg.length + k.length <= 9) dg += k;
+      dg = dg.replace(/^0+/, '');
+      D.amountStr = dg ? (Number(dg) / 100).toFixed(2) : '';
+      var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = D.amountStr || '0.00'; return;
     }
     if (d.tog) { UI.D[d.tog] = !UI.D[d.tog]; if (d.tog === 'onCredit' && UI.D.onCredit) UI.D.documentOnly = false; if (d.tog === 'documentOnly' && UI.D.documentOnly) UI.D.onCredit = false; return UI.render(); }
     if (d.hist) { UI.H.tab = d.hist; return UI.render(); }
@@ -87,7 +88,12 @@
   });
 
   /* ---------- الإجراءات ---------- */
-  var A = {
+  UI.loadEdit = function (o) {
+  var n = (o.details || []).length;
+  UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id };
+  (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; });
+};
+var A = {
     back: function () { UI.back(); },
     home: function () { UI.home(); },
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
@@ -119,18 +125,24 @@
     },
     voidOp: function (t) {
       var id = t.dataset.id, r = E.voidOp(UI.st, id); if (!r.ok) return fail(r.errors);
+      var extra = UI.cur.name === 'editOp';
       UI.save({ ops: r.changed, transfers: 1 }).then(function () {
+        if (extra) UI.stack.pop();
         UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
         UI.toast('أُلغيت العملية', function () { A.unvoidOp({ dataset: { id: id } }, true); });
       });
     },
-    editOpOpen: function (t) {
-      var o = E.op(UI.st, t.dataset.id); UI.D = { eitem: o.itemId, eacc: o.accountId }; UI.go('editOp', { id: o.id });
-    },
+    editOpOpen: function (t) { UI.loadEdit(E.op(UI.st, t.dataset.id)); UI.go('editOp', { id: t.dataset.id }); },
     saveEditOp: function (t) {
-      var D = UI.D, r = E.editOp(UI.st, t.dataset.id, { itemId: D.eitem, accountId: D.eacc }); if (!r.ok) return fail(r.errors);
+      var D = UI.D, amt = UI.pf(D.eamt), det = [], n = D.nlines || 1;
+      for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0 }); }
+      var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, details: det.length ? det : undefined };
+      if (UI.cars && UI.cars().length) { patch.carId = D.ecar || undefined; var od = UI.pf(D.eodo); patch.odo = od > 0 ? od : undefined; }
+      var r = E.editOp(UI.st, t.dataset.id, patch); if (!r.ok) return fail(r.errors);
       if (!r.changed.length) return A.back();
-      UI.save({ ops: r.changed, transfers: 1 }).then(function () { return UI.store.deleteIds('transfers', r.removed); }).then(function () { UI.toast('تم التعديل'); UI.back(); });
+      if (UI.carAfterSave && patch.carId && patch.odo) UI.carAfterSave({ carId: patch.carId, odo: patch.odo, date: patch.date });
+      UI.sortOps();
+      UI.save({ ops: r.changed, transfers: 1, settings: 1 }).then(function () { return UI.store.deleteIds('transfers', r.removed); }).then(function () { UI.toast('تم التعديل'); UI.back(); });
     },
     unvoidOp: function (t, quiet) {
       var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);
