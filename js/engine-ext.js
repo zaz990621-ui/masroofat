@@ -84,6 +84,36 @@
     return { ok: true, ops: r.ops, transfers: r.transfers, used: R(used), excess: R(excess), short: R(short) };
   }
 
+  /* ---------- فحص سلامة البيانات ---------- */
+  function audit(state) {
+    var out = [], add = function (l, t) { out.push({ level: l, text: t }); }, seen = {}, set = state.settings;
+    ['ops', 'transfers', 'accounts', 'items'].forEach(function (k) { (state[k] || []).forEach(function (x) { var key = k + '|' + x.id; if (seen[key]) add('err', 'معرّف مكرر في ' + k); seen[key] = 1; }); });
+    var carIds = (set.cars || []).map(function (c) { return c.id; }), dre = /^\d{4}-\d{2}-\d{2}$/;
+    state.ops.forEach(function (o) {
+      var tag = (o.date || '؟') + ' · ' + (o.amount != null ? o.amount : '؟');
+      if (!isFinite(o.amount) || o.amount < 0) add('err', 'مبلغ غير صالح: ' + tag);
+      if (!dre.test(o.date || '')) add('err', 'تاريخ غير صالح: ' + tag);
+      if (o.voided) return;
+      if ((o.kind === 'expense' || o.kind === 'refund') && !E.item(state, o.itemId)) add('err', 'عملية بلا بند: ' + tag);
+      if (o.accountId && !E.account(state, o.accountId)) add('err', 'عملية على حساب غير موجود: ' + tag);
+      if (o.carId && carIds.indexOf(o.carId) < 0) add('warn', 'عملية مربوطة بسيارة محذوفة: ' + tag);
+      if (o.kind === 'refund') { var og = E.op(state, o.originalOpId); if (!og) add('err', 'مرتجع بلا أصل: ' + tag); else if (og.voided) add('err', 'مرتجع على مصروف ملغى: ' + tag); }
+      if (o.kind === 'debt' && o.expenseOpId) { var ex = E.op(state, o.expenseOpId); if (!ex || ex.voided) add('err', 'دين بلا مصروفه: ' + tag); }
+      if (set.systemStart && dre.test(o.date || '') && o.date < set.systemStart && !o.allowBeforeStart) add('warn', 'عملية قبل بداية النظام: ' + tag);
+    });
+    state.transfers.forEach(function (t) {
+      if (t.sourceOpId) { var so = E.op(state, t.sourceOpId); if (!so) add('err', 'تحويل بلا عملية أصل (' + t.amount + ')'); else if (so.voided && t.status !== 'void') add('err', 'تحويل قائم لعملية ملغاة (' + t.amount + ')'); else if (!so.voided && t.status === 'void') add('err', 'تحويل ملغى لعملية قائمة (' + t.amount + ')'); }
+      if (t.fromAccountId && !E.account(state, t.fromAccountId)) add('err', 'تحويل من حساب غير موجود');
+      if (t.toAccountId && !E.account(state, t.toAccountId)) add('err', 'تحويل إلى حساب غير موجود');
+    });
+    var b = E.balances(state); Object.keys(b).forEach(function (k) { if (!isFinite(b[k])) add('err', 'رصيد غير صالح: ' + k); });
+    var an = state.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + C(i.annualBudget || 0); }, 0), tot = C((set.annualTransfer || 0) * 12);
+    if (an > tot + 100) add('err', 'مجموع بنود السنوي (' + R(an) + ') أكبر من الميزانية السنوية (' + R(tot) + ')');
+    var cm = E.monthOf(new Date().toISOString().slice(0, 10)); if (cm >= E.monthOf(set.systemStart) && !(set.dailyRates || {})[cm]) add('warn', 'لم تُحدَّد اليومية للشهر الحالي');
+    (set.cars || []).forEach(function (c) { (c.maint || []).forEach(function (m) { if (!(m.every > 0)) add('err', 'بند صيانة بلا مسافة: ' + c.name + ' · ' + m.name); }); });
+    return out;
+  }
+
   /* ---------- إقفال الشهر ---------- */
   function closeOf(state, ym) { return (state.closes || []).filter(function (c) { return c.month === ym; })[0]; }
   function closePreview(state, ym, actualHoldings, nextRate) {
@@ -128,6 +158,6 @@
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
 
-  Object.assign(E, { jarBalance: jarBalance, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth });
+  Object.assign(E, { jarBalance: jarBalance, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });

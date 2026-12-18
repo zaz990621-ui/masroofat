@@ -66,7 +66,7 @@
     ANNUAL.forEach(function (a) { items.push({ id: 'a' + (++n), name: a, pot: 'annual', annualBudget: 0, order: n }); });
     items.push({ id: 'big', name: 'شراء كبير', pot: 'offBudget', key: 'bigPurchase', order: 99 });
     return {
-      settings: { v: 2, systemStart: '2026-12-01', dailyRates: {}, annualBudgetTotal: 95500, reserveCap: 35000, salary: 0, annualTransfer: 8000, lastExport: '',
+      settings: { v: 2, systemStart: '2026-12-01', budgetYear: 2027, dailyRates: {}, annualBudgetTotal: 95500, reserveCap: 35000, salary: 0, annualTransfer: 8000, lastExport: '',
         mainAccount: { monthly: 'acc_card', annual: 'acc_2', reserve: 'acc_3', jars: 'acc_4', future: 'acc_future', loans: 'acc_loans' } },
       accounts: [
         { id: 'acc_card', name: 'البطاقة الرقمية', pot: 'monthly', opening: 0 },

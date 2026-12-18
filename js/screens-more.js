@@ -150,8 +150,16 @@
 
   /* ---------- الإعدادات ---------- */
   S.settings = function () {
-    var rows = [['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
+    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
     return UI.page('الإعدادات', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
+  };
+  S.audit = function () {
+    var res = E.audit(UI.st), er = res.filter(function (r) { return r.level === 'err'; }), wr = res.filter(function (r) { return r.level === 'warn'; }), h = '';
+    h += '<div class="card" style="text-align:center"><div style="font-size:34px;font-weight:300;color:' + (er.length ? '#d23a52' : '#1a8f5a') + '">' + (er.length ? UI.ar(er.length) + ' خطأ' : 'سليمة') + '</div><div style="font-size:13px;color:#5b6475">' + UI.ar(UI.st.ops.length) + ' عملية · ' + UI.ar(UI.st.transfers.length) + ' تحويل · ' + UI.ar(wr.length) + ' تنبيه</div></div>';
+    if (er.length) h += '<div class="sect">أخطاء</div>' + er.map(function (r) { return '<div class="item"><span style="color:#a12626">' + esc(r.text) + '</span></div>'; }).join('');
+    if (wr.length) h += '<div class="sect">تنبيهات</div>' + wr.map(function (r) { return '<div class="item"><span>' + esc(r.text) + '</span></div>'; }).join('');
+    if (!res.length) h += '<div class="empty">كل الروابط سليمة: كل عملية لها بند وحساب، وكل تحويل له أصل، وكل رصيد رقم صحيح.</div>';
+    return UI.page('فحص سلامة البيانات', h);
   };
   S.settingsMoney = function () {
     var s = UI.st, set = s.settings, cur = E.monthOf(UI.today()), start = E.monthOf(set.systemStart), months = [], m = start;
@@ -193,6 +201,7 @@
     });
     var alloc = s.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + (i.annualBudget || 0); }, 0);
     h = UI.err() + '<div class="card"><div style="display:flex;justify-content:space-between"><span>موزَّع على البنود السنوية</span><b>' + f0(alloc) + ' / ' + f0(UI.annualTotal()) + '</b></div><div style="font-size:13px;color:#5b6475">غير الموزَّع: ' + f0(UI.annualTotal() - alloc) + '. الإجمالي مقفل؛ بند جديد في منتصف السنة يُموَّل بنقل من بند آخر.</div></div>' + h;
+    if (alloc === 0) h = '<button class="item" data-act="fillCharter"><span style="color:#1557b0">تعبئة ميزانيات الميثاق (٩٥٬٥٠٠)</span></button>' + h;
     return UI.page('البنود', h, '<button class="cta" data-act="saveItems">حفظ</button>');
   };
   S.exceptional = function () {

@@ -226,6 +226,19 @@
       if (!confirm('اعتماد الأرصدة الافتتاحية وقفلها؟ بعد القفل لا تُعدَّل إلا بتأكيد صريح.')) return;
       A.saveAccounts(true).then(function () { UI.st.accounts.forEach(function (a) { a.locked = true; }); return UI.save({ accounts: 1 }); }).then(function () { UI.toast('تم القفل'); UI.render(); });
     },
+    fillCharter: function () {
+      var B = { 'السكن': 28300, 'الملابس والعناية': 9000, 'البيت': 8000, 'ألعاب الأطفال': 400, 'السيارات': 7900, 'الفواتير': 7500, 'التموين الكبير': 5900, 'السفر': 5000, 'مصروف عائلة': 4000, 'التعليم': 3600, 'الترفيه': 3000, 'صندوق الإخوة': 2600, 'العائلة': 2000, 'الصحة': 1700, 'المواسم': 2200, 'العطاء': 1500, 'الرسوم الحكومية': 1100, 'متفرقات': 1000, 'الهوايات': 800 };
+      var tot = Object.keys(B).reduce(function (t, k) { return t + B[k]; }, 0);
+      if (tot > UI.annualTotal() + 0.99 && !confirm('مجموع الميثاق ' + UI.f0(tot) + ' أكبر من الميزانية السنوية الحالية ' + UI.f0(UI.annualTotal()) + '. تعبئة على أي حال؟ (ارفع القسط إلى ' + UI.f2(tot / 12) + ' ليطابقها)')) return;
+      UI.st.items.forEach(function (i) { if (i.pot === 'annual' && B[i.name] != null) i.annualBudget = B[i.name]; });
+      UI.save({ items: 1 }).then(function () { UI.toast('عُبّئت ميزانيات الميثاق'); UI.render(); });
+    },
+    openFromActual: function (t) {
+      var a = E.byId(UI.st.accounts, t.dataset.id), b = E.balances(UI.st), v = prompt('رصيد «' + a.name + '» الفعلي الآن في البنك أو الكاش', ''); if (v == null || v === '') return;
+      var act = UI.pf(v); if (isNaN(act)) return UI.toast('رقم غير صحيح');
+      var delta = E.riyal((b[a.id] || 0) - E.cents(a.opening || 0)); a.opening = E.riyal(E.cents(act) - E.cents(delta));
+      UI.save({ accounts: 1 }).then(function () { UI.toast('الافتتاحي = ' + UI.f2(a.opening)); UI.render(); });
+    },
     unlockOpen: function (t) { if (prompt('تعديل الرصيد الافتتاحي يغيّر كل الأرصدة اللاحقة. اكتب كلمة: تعديل') !== 'تعديل') return; E.byId(UI.st.accounts, t.dataset.id).locked = false; UI.save({ accounts: 1 }); UI.render(); },
     togglePay: function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.payment = !UI.isPay(a); UI.save({ accounts: 1 }); UI.render(); },
     archiveAcc: function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.archived = !a.archived; UI.save({ accounts: 1 }); UI.render(); },
@@ -237,7 +250,7 @@
     saveItems: function () {
       var its = UI.st.items, tot = 0;
       its.forEach(function (i) { if (i.pot === 'annual' && !i.archived) { var b = UI.pf(nv('ibud_' + i.id)); tot += isNaN(b) ? 0 : b; } });
-      if (tot > UI.annualTotal() + 0.004) return fail(['مجموع البنود السنوية ' + UI.f0(tot) + ' يتجاوز الميزانية المعتمدة ' + UI.f0(UI.annualTotal()) + ' بـ ' + UI.f0(tot - UI.annualTotal()) + '. خفّض بنداً آخر ليموّل الزيادة (الإجمالي والقسط مقفلان).']);
+      if (tot > UI.annualTotal() + 0.99) return fail(['مجموع البنود السنوية ' + UI.f0(tot) + ' يتجاوز الميزانية المعتمدة ' + UI.f0(UI.annualTotal()) + ' بـ ' + UI.f0(tot - UI.annualTotal()) + '. خفّض بنداً آخر ليموّل الزيادة (الإجمالي والقسط مقفلان).']);
       its.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = UI.pf(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
       UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
@@ -282,6 +295,7 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
     UI.st = s; UI.render();
+    try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });
   window.__app = { get state() { return UI.st; }, UI: UI };

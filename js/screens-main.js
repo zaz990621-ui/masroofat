@@ -73,11 +73,15 @@
     return UI.page(annual ? 'البنود السنوية' : 'وش صرفت؟', h);
   };
 
+  function carRows(D, it) {
+    var cs = UI.cars ? UI.cars() : []; if (!cs.length || !UI.isCarItem(it)) return '';
+    return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? cs[0].id : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
+  }
   /* ---------- لوحة المبلغ ---------- */
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0';
     var h = '<div class="amount sr" id="amtdisp">' + esc(amt) + '</div>' +
-      UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
+      UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
     return '<div class="page"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
   };
@@ -117,8 +121,7 @@
     var h = '<div class="amount sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
     h += '<div class="row"><span class="l">البند</span><span class="v">' + esc(it.name) + '</span></div>';
     if (!D.onCredit && !D.documentOnly) h += UI.rowSel('دفعت بـ', 'accountId', UI.accOpts(null, true), D.accountId);
-    var cs2 = UI.cars ? UI.cars() : [];
-    if (cs2.length && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'carId', cs2.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? cs2[0].id : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
+    h += carRows(D, it);
     h += UI.rowDate('التاريخ', 'date', D.date);
     if (kind === 'big') {
       var jr = E.jars(s).filter(function (i) { return i.complete; });

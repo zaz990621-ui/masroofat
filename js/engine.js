@@ -368,7 +368,8 @@
       if (o.kind === 'expense') used += cents(o.amount);
       else if (o.kind === 'refund') used -= cents(o.amount);
     });
-    return { budget: Number(it.annualBudget || 0), used: riyal(used), remaining: riyal(cents(it.annualBudget || 0) - used) };
+    var by = Number(state.settings.budgetYear || 2027), bud = year === by ? (it.annualBudget || 0) : 0;
+    return { budget: Number(bud), used: riyal(used), remaining: riyal(cents(bud) - used) };
   }
   function refundable(state, orig) {
     var got = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === orig.id; })
