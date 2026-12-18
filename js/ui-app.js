@@ -3,7 +3,7 @@
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc;
   var $ = function (s) { return document.querySelector(s); };
   var RESET = { transfer: 1, income: 1, debtNew: 1, jarNew: 1, closeMonth: 1, refundList: 1 };
-  var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, hq: 1, rq: 1 };
+  var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, hq: 1, mtext: 1, rq: 1 };
 
   UI.render = function () {
     var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
@@ -82,16 +82,18 @@
     var el = e.target; if (!el.id) return;
     if (el.id === 'impfile') return importFile(el.files[0]);
     if (el.id === 'dbfile') return UI.extra.dbFile(el.files[0]);
+    if (el.id === 'ffile') return UI.extra.formsFile(el.files[0]);
     if (el.tagName === 'SELECT' && el.value === '__new') { var id = UI.askPerson(); UI.D[el.id] = id || ''; return UI.render(); }
     UI.D[el.id] = el.value;
+    if (el.id === 'eitem' || el.id === 'itemId') { UI.D.tagIds = []; for (var k in UI.D) if (/^lt_/.test(k)) delete UI.D[k]; }
     if (el.tagName === 'SELECT' || el.type === 'date') UI.render();
   });
 
   /* ---------- الإجراءات ---------- */
   UI.loadEdit = function (o) {
   var n = (o.details || []).length;
-  UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id };
-  (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; });
+  UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id, tagIds: (o.tagIds || []).slice() };
+  (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; if (d.tagId) UI.D['lt_' + i] = d.tagId; });
 };
 var A = {
     back: function () { UI.back(); },
@@ -108,6 +110,14 @@ var A = {
       var D = UI.D, v = UI.pf(D.amountStr); if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);
       UI.cur.err = null; A.saveExpense();
     },
+    toggleTag: function (t) { var a = UI.D.tagIds = UI.D.tagIds || [], i = a.indexOf(t.dataset.id); if (i >= 0) a.splice(i, 1); else a.push(t.dataset.id); UI.render(); },
+    newTag: function () {
+      var it = E.item(UI.st, UI.cur.name === 'editOp' ? UI.D.eitem : UI.D.itemId), n = prompt('اسم الوسم الجديد'); if (!n || !n.trim()) return; n = n.trim();
+      it.tags = it.tags || []; var ex = it.tags.filter(function (x) { return x.name === n; })[0];
+      if (!ex) { ex = { id: E.newId('tg'), name: n }; it.tags.push(ex); } else ex.archived = false;
+      var a = UI.D.tagIds = UI.D.tagIds || []; if (a.indexOf(ex.id) < 0) a.push(ex.id);
+      UI.save({ items: 1 }).then(function () { UI.render(); });
+    },
     addLine: function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); },
     toggleOpts: function () { UI.D.showOpts = !UI.D.showOpts; UI.render(); },
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
@@ -121,6 +131,7 @@ var A = {
       if (UI.carAfterSave) UI.carAfterSave(input);
       var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
       UI.sortOps();
+      UI.lastSaved = { id: r.ops[0].id, at: Date.now() };
       UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     voidOp: function (t) {
@@ -135,8 +146,8 @@ var A = {
     editOpOpen: function (t) { UI.loadEdit(E.op(UI.st, t.dataset.id)); UI.go('editOp', { id: t.dataset.id }); },
     saveEditOp: function (t) {
       var D = UI.D, amt = UI.pf(D.eamt), det = [], n = D.nlines || 1;
-      for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0 }); }
-      var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, details: det.length ? det : undefined };
+      for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
+      var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, details: det.length ? det : undefined, tagIds: (D.tagIds || []).length ? D.tagIds.slice() : undefined };
       if (UI.cars && UI.cars().length) { patch.carId = D.ecar || undefined; var od = UI.pf(D.eodo); patch.odo = od > 0 ? od : undefined; }
       var r = E.editOp(UI.st, t.dataset.id, patch); if (!r.ok) return fail(r.errors);
       if (!r.changed.length) return A.back();
@@ -266,6 +277,9 @@ var A = {
       its.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = UI.pf(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
       UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
+    archiveTag: function (t) { var it = E.item(UI.st, t.dataset.item), g = it.tags.filter(function (x) { return x.id === t.dataset.id; })[0]; g.archived = !g.archived; UI.save({ items: 1 }); UI.render(); },
+    addTagTo: function (t) { var it = E.item(UI.st, t.dataset.id), n = prompt('اسم الوسم'); if (!n || !n.trim()) return; it.tags = it.tags || []; if (!it.tags.some(function (x) { return x.name === n.trim(); })) it.tags.push({ id: E.newId('tg'), name: n.trim() }); UI.save({ items: 1 }).then(function () { UI.render(); }); },
+    saveTags: function (t) { var it = E.item(UI.st, t.dataset.id); (it.tags || []).forEach(function (g) { var v = nv('tg_' + g.id).trim(); if (v) g.name = v; }); UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); }); },
     archiveItem: function (t) { var i = E.item(UI.st, t.dataset.id); i.archived = !i.archived; UI.save({ items: 1 }); UI.render(); },
     addItem: function (t) {
       var n = prompt('اسم البند الجديد'); if (!n || !n.trim()) return; var items = UI.st.items;

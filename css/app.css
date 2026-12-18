@@ -81,3 +81,14 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .dbp .del{display:flex;justify-content:center;align-items:center;gap:8px;width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.65);color:#fff;font-size:17px;padding:14px;font-family:inherit}
 
 .home .lastop{margin-top:8px;font-size:15px;opacity:.8;color:#fff}
+
+.home .lastop{transition:opacity .6s}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 4px}
+.chips .l{font-size:14px;color:#5b6475;margin-inline-end:4px}
+.chip{border:1px solid #c9d3e3;background:#fff;color:#14213d;border-radius:18px;padding:6px 14px;font:inherit;font-size:14px}
+.chip.on{background:#1557b0;border-color:#1557b0;color:#fff}
+.chip.add{color:#1557b0;border-style:dashed}
+.dbp .chips .l{color:rgba(255,255,255,.85)}
+.dbp .chip{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.5)}
+.dbp .chip.on{background:#fff;color:#1557b0}
+.dbp select.inl{width:100%;color:#fff}

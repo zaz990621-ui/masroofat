@@ -35,6 +35,18 @@
   };
   UI.err = function () { var e = UI.cur.err; return e && e.length ? '<div class="err">' + e.map(UI.esc).join('<br>') + '</div>' : ''; };
 
+
+  /* ---------- الوسوم (لكل بند، هوية ثابتة + اسم قابل للتعديل) ---------- */
+  UI.tagName = function (itemId, tid) { var it = UI.st.items.filter(function (i) { return i.id === itemId; })[0], t = it && (it.tags || []).filter(function (x) { return x.id === tid; })[0]; return t ? t.name : ''; };
+  UI.tagNames = function (o) { return (o.tagIds || []).map(function (t) { return UI.tagName(o.itemId, t); }).filter(Boolean); };
+  UI.tagChips = function (it, sel) {
+    sel = sel || [];
+    return '<div class="chips"><span class="l">الوسوم</span>' + (it.tags || []).filter(function (t) { return !t.archived || sel.indexOf(t.id) >= 0; }).map(function (t) { return '<button class="chip' + (sel.indexOf(t.id) >= 0 ? ' on' : '') + '" data-act="toggleTag" data-id="' + t.id + '">' + UI.esc(t.name) + '</button>'; }).join('') + '<button class="chip add" data-act="newTag">＋ وسم</button></div>';
+  };
+  UI.lineTag = function (it, i, D) {
+    var ts = (it.tags || []).filter(function (t) { return !t.archived; }); if (!ts.length) return '';
+    return '<select class="inl" id="lt_' + i + '" style="width:100%;margin-top:6px"><option value="">بدون وسم</option>' + ts.map(function (t) { return '<option value="' + t.id + '"' + (D['lt_' + i] === t.id ? ' selected' : '') + '>' + UI.esc(t.name) + '</option>'; }).join('') + '</select>';
+  };
   /* ---------- صفوف النماذج ---------- */
   UI.rowSel = function (label, id, opts, val, sub) {
     var t = (opts.filter(function (o) { return String(o.v) === String(val); })[0] || { t: '—' }).t;

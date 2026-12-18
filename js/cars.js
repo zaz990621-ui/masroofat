@@ -69,9 +69,10 @@
     h += '<div class="sect">الصيانة الدورية</div>';
     h += (c.maint || []).map(function (m) {
       var st = mstat(c, m), col = st.cls === 'late' ? '#d23a52' : st.cls === 'soon' ? '#b36a00' : '#5b6475';
-      return '<div class="item"><span>' + esc(m.name) + '<div class="s">كل ' + km(m.every) + ' · آخر مرة عند ' + f0(m.lastOdo) + '</div><div class="s" style="color:' + col + '">' + (st.left <= 0 ? 'متأخرة ' + km(-st.left) : 'باقي ' + km(st.left)) + '</div></span><span style="display:flex;gap:8px"><button class="mini sec" data-go="maintNew" data-p=\'{"car":"' + c.id + '","id":"' + m.id + '"}\'>تعديل</button><button class="mini" data-act="maintDoneOpen" data-id="' + c.id + '" data-m="' + m.id + '">تم</button></span></div>';
+      return '<div class="item"><span>' + esc(m.name) + '<div class="s">كل ' + km(m.every) + ' · آخر مرة عند ' + f0(m.lastOdo) + '</div>' + ((m.log || []).length ? '<button class="mini sec" data-go="maintLog" data-p=\'{"car":"' + c.id + '","m":"' + m.id + '"}\' style="margin:4px 0">السجل (' + UI.ar(m.log.length) + ')</button>' : '') + '<div class="s" style="color:' + col + '">' + (st.left <= 0 ? 'متأخرة ' + km(-st.left) : 'باقي ' + km(st.left)) + '</div></span><span style="display:flex;gap:8px"><button class="mini sec" data-go="maintNew" data-p=\'{"car":"' + c.id + '","id":"' + m.id + '"}\'>تعديل</button><button class="mini" data-act="maintDoneOpen" data-id="' + c.id + '" data-m="' + m.id + '">تم</button></span></div>';
     }).join('') || '<div class="empty">لا بنود صيانة</div>';
     h += '<button class="item" data-go="maintNew" data-p=\'{"car":"' + c.id + '"}\'><span style="color:#1557b0">＋ بند صيانة</span></button>';
+    h += '<button class="item" data-act="maintPasteOpen"><span style="color:#1557b0">لصق قراءات صيانة سابقة</span></button>';
     var ops = UI.st.ops.filter(function (o) { return !o.voided && o.carId === c.id; }).slice().reverse().slice(0, 8);
     if (ops.length) h += '<div class="sect">آخر عمليات السيارة</div>' + ops.map(function (o) { return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + UI.opTitle(o) + '<div class="s">' + UI.dateShort(o.date) + (o.maintId ? ' · صيانة' : '') + '</div></span><span class="amt">' + f2(o.amount) + '</span></button>'; }).join('');
     return UI.page(esc(c.name), h, '<button class="cta sec" data-act="carEditOpen" data-id="' + c.id + '">تعديل السيارة</button>');
@@ -91,6 +92,61 @@
     return UI.page('تم: ' + esc(m.name), h, UI.err() + '<button class="cta" data-act="saveMaintDone" data-car="' + c.id + '" data-id="' + m.id + '">حفظ</button>');
   };
 
+
+  /* ---------- سجل الصيانة (قراءات سابقة) ---------- */
+  function logSorted(m) { return (m.log || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }); }
+  S.maintLog = function (p) {
+    var c = car(p.car), m = (c.maint || []).filter(function (x) { return x.id === p.m; })[0], l = logSorted(m), h = '';
+    var gaps = []; for (var i = 0; i < l.length - 1; i++) { var g = l[i].odo - l[i + 1].odo; if (g > 0) gaps.push(g); }
+    if (gaps.length) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>متوسط المسافة بين مرتين</span><b>' + km(gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length) + '</b></div><div style="font-size:13px;color:#5b6475;margin-top:4px">أقصر ' + km(Math.min.apply(null, gaps)) + ' · أطول ' + km(Math.max.apply(null, gaps)) + ' · ' + UI.ar(l.length) + ' مرة</div></div>';
+    h += l.map(function (x, i) { var g = l[i + 1] ? x.odo - l[i + 1].odo : 0; return '<div class="item"><span>' + UI.dateShort(x.date) + '<div class="s">' + km(x.odo) + (g > 0 ? ' · بعد ' + km(g) : '') + (x.amount ? ' · ' + f2(x.amount) : '') + '</div></span></div>'; }).join('');
+    return UI.page(esc(c.name) + ' · ' + esc(m.name), h);
+  };
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  UI.parseMaintLines = function (text) {
+    var out = [];
+    String(text || '').split(/\n/).forEach(function (ln) {
+      ln = ln.replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).trim(); if (!ln) return;
+      var d = null, m = ln.match(/(\d{1,2})\s*([A-Za-z]{3})[a-z]*\.?\s*(\d{4})/);
+      if (m && MON[m[2].toLowerCase()]) d = m[3] + '-' + ('0' + MON[m[2].toLowerCase()]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+      else { m = ln.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) d = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+      var rest = ln.replace(/(\d{1,2})\s*[A-Za-z]{3}[a-z]*\.?\s*\d{4}/, ' ').replace(/\d{1,2}\/\d{1,2}\/\d{4}/, ' ').replace(/\bAN\d+\b/i, ' ');
+      var o = rest.match(/\b(\d{4,7})\b/), code = (rest.replace(/\d+/g, ' ').match(/[A-Za-z\u0600-\u06FF]+/) || [''])[0];
+      if (d && o) out.push({ date: d, odo: Number(o[1]), code: code });
+    });
+    return out;
+  };
+  var CODE = [['tur', 'تور'], ['taur', 'تور'], ['term', 'تيرم'], ['pat', 'باتر']];
+  function autoCar(code) { var lc = code.toLowerCase(), ar = ''; CODE.some(function (c) { if (lc.indexOf(c[0]) === 0) { ar = c[1]; return true; } }); var t = ar || code; return UI.cars().filter(function (c) { return t && c.name.indexOf(t) >= 0; })[0]; }
+  S.maintPaste = function () {
+    var D = UI.D, h = '<div class="card" style="font-size:14px;color:#5b6475">الصق سطوراً مثل: <span style="direction:ltr;display:inline-block">23Nov2025 372306 Tur</span> (التاريخ، العداد، رمز السيارة). تُضاف إلى بند «زيت المحرك» ويُتجاهل المكرر.</div>';
+    h += '<textarea id="mtext" class="inl" rows="9" style="width:100%;direction:ltr;margin:8px 0" placeholder="الصق هنا">' + esc(D.mtext || '') + '</textarea>';
+    var rows = UI.parseMaintLines(D.mtext), codes = {};
+    rows.forEach(function (r) { codes[r.code] = (codes[r.code] || 0) + 1; });
+    Object.keys(codes).forEach(function (k) {
+      var opts = UI.cars().map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '__new', t: 'سيارة جديدة باسم «' + (k || 'غير محددة') + '»' }, { v: '__skip', t: 'تجاهل' }]);
+      var a = autoCar(k); h += UI.rowSel((k || 'بدون رمز') + ' (' + UI.ar(codes[k]) + ')', 'mc_' + (k || '_'), opts, D['mc_' + (k || '_')] || (a ? a.id : '__new'));
+    });
+    h += rows.length ? '<div style="font-size:13px;color:#5b6475">قُرئ ' + UI.ar(rows.length) + ' سطراً.</div>' : '';
+    return UI.page('لصق قراءات الصيانة', h, UI.err() + '<button class="cta" data-act="doMaintPaste"' + (rows.length ? '' : ' disabled') + '>إضافة للسجل</button>');
+  };
+  UI.extra.maintPasteOpen = function () { UI.D = {}; UI.go('maintPaste', {}); };
+  UI.extra.doMaintPaste = function () {
+    var D = UI.D, rows = UI.parseMaintLines(D.mtext), added = 0, dup = 0, map = {};
+    rows.forEach(function (r) {
+      var k = r.code || '_', sel = D['mc_' + k] || (autoCar(r.code) ? autoCar(r.code).id : '__new');
+      if (sel === '__skip') return;
+      if (sel === '__new') { if (!map[k]) { var nc = { id: uid('car'), name: r.code || 'غير محددة', odo: 0, odoAt: UI.today(), maint: [] }; UI.cars().push(nc); map[k] = nc.id; } sel = map[k]; }
+      var c = car(sel), m = (c.maint || []).filter(function (x) { return x.name.indexOf('زيت') >= 0; })[0];
+      if (!m) { m = { id: uid('m'), name: 'زيت المحرك', every: 7000, alert: 500, lastOdo: 0 }; c.maint = c.maint || []; c.maint.push(m); }
+      m.log = m.log || [];
+      if (m.log.some(function (x) { return x.odo === r.odo; })) { dup++; return; }
+      m.log.push({ date: r.date, odo: r.odo }); added++;
+      var top = logSorted(m)[0]; m.lastOdo = top.odo; m.lastDate = top.date;
+      if (r.odo > c.odo) { c.odo = r.odo; c.odoAt = r.date; }
+    });
+    saveSet().then(function () { UI.toast('أُضيف ' + UI.ar(added) + (dup ? ' · مكرر ' + UI.ar(dup) : '')); UI.back(); });
+  };
   /* ---------- الأفعال ---------- */
   var X = UI.extra;
   function fail(errs) { UI.cur.err = errs; UI.render(); }
@@ -142,6 +198,7 @@
       r = E.create(s, { kind: 'expense', amount: amt, date: D.mdate, itemId: it.id, accountId: D.macc, note: m.name, carId: c.id, maintId: m.id, odo: odo });
       if (!r.ok) return fail(r.errors); E.commit(s, r); UI.sortOps(); ops = r.ops;
     }
+    m.log = m.log || []; m.log.push({ date: D.mdate, odo: odo, amount: amt > 0 ? amt : undefined });
     m.lastOdo = odo; m.lastDate = D.mdate; if (odo > c.odo) { c.odo = odo; c.odoAt = D.mdate; }
     UI.save({ ops: ops, transfers: 1, settings: 1 }).then(function () { UI.toast('تم تسجيل الصيانة'); UI.back(); });
   };

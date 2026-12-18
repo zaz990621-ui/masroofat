@@ -150,7 +150,7 @@
 
   /* ---------- الإعدادات ---------- */
   S.settings = function () {
-    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
+    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['importForms', 'استيراد الفورمز', 'يربط عمليات الفورمز بالموجودة ويضيف الناقص'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
     return UI.page('الإعدادات', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
   };
   S.audit = function () {
@@ -196,13 +196,24 @@
     var s = UI.st, h = '';
     [['monthly', 'بنود شهرية'], ['annual', 'بنود سنوية']].forEach(function (g) {
       h += '<div class="sect">' + g[1] + '</div>' + s.items.filter(function (i) { return i.pot === g[0]; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).map(function (i) {
-        return '<div class="row"><input class="inl" id="iname_' + i.id + '" value="' + esc(i.name) + '" style="width:54%;text-align:right">' + (g[0] === 'annual' ? '<input class="inl" id="ibud_' + i.id + '" inputmode="decimal" placeholder="الميزانية" value="' + esc(i.annualBudget || '') + '" style="width:30%;direction:ltr">' : '') + '<button class="mini sec" data-act="archiveItem" data-id="' + i.id + '">' + (i.archived ? 'تفعيل' : 'أرشفة') + '</button></div>';
+        return '<div class="row"><input class="inl" id="iname_' + i.id + '" value="' + esc(i.name) + '" style="width:54%;text-align:right">' + (g[0] === 'annual' ? '<input class="inl" id="ibud_' + i.id + '" inputmode="decimal" placeholder="الميزانية" value="' + esc(i.annualBudget || '') + '" style="width:30%;direction:ltr">' : '') + '<button class="mini sec" data-go="itemTags" data-p=\'{"id":"' + i.id + '"}\'>وسوم' + ((i.tags || []).length ? ' ' + (i.tags || []).length : '') + '</button><button class="mini sec" data-act="archiveItem" data-id="' + i.id + '">' + (i.archived ? 'تفعيل' : 'أرشفة') + '</button></div>';
       }).join('') + '<button class="item" data-act="addItem" data-pot="' + g[0] + '"><span style="color:#1557b0">＋ بند جديد</span></button>';
     });
     var alloc = s.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + (i.annualBudget || 0); }, 0);
     h = UI.err() + '<div class="card"><div style="display:flex;justify-content:space-between"><span>موزَّع على البنود السنوية</span><b>' + f0(alloc) + ' / ' + f0(UI.annualTotal()) + '</b></div><div style="font-size:13px;color:#5b6475">غير الموزَّع: ' + f0(UI.annualTotal() - alloc) + '. الإجمالي مقفل؛ بند جديد في منتصف السنة يُموَّل بنقل من بند آخر.</div></div>' + h;
     if (alloc === 0) h = '<button class="item" data-act="fillCharter"><span style="color:#1557b0">تعبئة ميزانيات الميثاق (٩٥٬٥٠٠)</span></button>' + h;
     return UI.page('البنود', h, '<button class="cta" data-act="saveItems">حفظ</button>');
+  };
+  S.itemTags = function (p) {
+    var s = UI.st, it = E.item(s, p.id), yr = E.yearOf(UI.today()), h = '';
+    var ops = s.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && o.itemId === it.id && E.yearOf(o.date) === yr; });
+    h += '<div style="font-size:13px;color:#5b6475;padding:4px 2px 10px">وسوم «' + esc(it.name) + '». الاسم قابل للتعديل والعمليات القديمة تبقى مرتبطة به. الأرقام لسنة ' + UI.ar(yr) + '.</div>';
+    (it.tags || []).forEach(function (t) {
+      var l = ops.filter(function (o) { return (o.tagIds || []).indexOf(t.id) >= 0; }), sum = l.reduce(function (a, o) { return a + o.amount; }, 0);
+      h += '<div class="row"><input class="inl" id="tg_' + t.id + '" value="' + esc(t.name) + '" style="width:50%;text-align:right"><span class="v" style="width:30%">' + (l.length ? f0(sum) + ' · ' + UI.ar(l.length) : '—') + '</span><button class="mini sec" data-act="archiveTag" data-item="' + it.id + '" data-id="' + t.id + '">' + (t.archived ? 'إظهار' : 'إخفاء') + '</button></div>';
+    });
+    h += '<button class="item" data-act="addTagTo" data-id="' + it.id + '"><span style="color:#1557b0">＋ وسم جديد</span></button>';
+    return UI.page('وسوم ' + it.name, h, '<button class="cta" data-act="saveTags" data-id="' + it.id + '">حفظ</button>');
   };
   S.exceptional = function () {
     var s = UI.st, yr = E.yearOf(UI.today()), l = s.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && E.yearOf(o.date) === yr && E.burdenPot(s, o) === 'reserve'; }), tot = l.reduce(function (a, o) { return a + o.amount; }, 0);

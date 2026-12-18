@@ -4,9 +4,10 @@
 
   /* ---------- الرئيسية ---------- */
   function lastLine() {
-    var ops = UI.st.ops.filter(function (o) { return !o.voided && o.kind === 'expense'; }), o = ops[ops.length - 1];
-    if (!o) return '';
+    var ls = UI.lastSaved; if (!ls || Date.now() - ls.at > 6000) return '';
+    var o = UI.st.ops.filter(function (x) { return x.id === ls.id && !x.voided; })[0]; if (!o) return '';
     var it = E.item(UI.st, o.itemId);
+    clearTimeout(UI._lastT); UI._lastT = setTimeout(function () { var e = document.querySelector('.lastop'); if (e) { e.style.opacity = 0; setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 600); } UI.lastSaved = null; }, Math.max(300, 6000 - (Date.now() - ls.at)));
     return '<div class="lastop">' + f0(o.amount) + ' · ' + UI.esc(it ? it.name : '') + '</div>';
   }
   S.main = function () {
@@ -87,7 +88,7 @@
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0.00';
     var h = '<div class="amount sr" id="amtdisp">' + esc(amt) + '</div>' +
-      UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
+      UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.tagChips(it, D.tagIds) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     return '<div class="page"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
   };
@@ -118,8 +119,9 @@
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
     if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? cs[0].id : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
     var det = [], n = D.nlines || 1;
-    for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0 }); }
+    for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
     if (det.length) input.details = det;
+    if ((D.tagIds || []).length) input.tagIds = D.tagIds.slice();
     return input;
   };
   function entry(kind) {
@@ -127,7 +129,7 @@
     var h = '<div class="amount sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
     h += '<div class="row"><span class="l">البند</span><span class="v">' + esc(it.name) + '</span></div>';
     if (!D.onCredit && !D.documentOnly) h += UI.rowSel('دفعت بـ', 'accountId', UI.accOpts(null, true), D.accountId);
-    h += carRows(D, it);
+    h += carRows(D, it) + UI.tagChips(it, D.tagIds);
     h += UI.rowDate('التاريخ', 'date', D.date);
     if (kind === 'big') {
       var jr = E.jars(s).filter(function (i) { return i.complete; });
@@ -138,7 +140,7 @@
     var n = D.nlines || 1, sum = 0; h += '<div class="sect">التفاصيل (اختياري)</div>';
     for (var i = 0; i < n; i++) {
       var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
-      h += '<div class="card" style="padding:8px 12px"><input class="inl" id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="width:100%;text-align:right;margin-bottom:6px"><div style="display:flex;gap:8px"><input class="inl" id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="الكمية" style="width:40%;direction:ltr"><input class="inl" id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر الوحدة" style="width:60%;direction:ltr"></div></div>';
+      h += '<div class="card" style="padding:8px 12px"><input class="inl" id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="width:100%;text-align:right;margin-bottom:6px"><div style="display:flex;gap:8px"><input class="inl" id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="الكمية" style="width:40%;direction:ltr"><input class="inl" id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر الوحدة" style="width:60%;direction:ltr"></div>' + UI.lineTag(it, i, D) + '</div>';
     }
     h += '<button class="item" data-act="addLine"><span style="color:#1557b0">＋ سطر</span></button>';
     var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div style="font-size:13px;color:#5b6475;margin:4px 0">مجموع السطور ' + f2(sum) + (amt - sum > 0.004 ? ' · بدون تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : '') + '</div>';

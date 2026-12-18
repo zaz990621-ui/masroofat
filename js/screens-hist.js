@@ -15,6 +15,7 @@
     var b = [];
     if (o.kind === 'refund') b.push('مرتجع');
     if (o.supplier) b.push(esc(o.supplier)); else if (o.kind === 'expense' && o.personId) b.push(esc(UI.personName(o.personId)));
+    var tg = UI.tagNames(o); if (tg.length) b.push(tg.map(esc).join('، '));
     if (o.note) b.push(esc(o.note));
     return b.join(' · ');
   }
@@ -83,7 +84,8 @@
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
-    if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
+    var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
+    if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
     if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');
@@ -111,8 +113,9 @@
     if (it.pot === 'annual') h += UI.rowTog('استثنائي', 'eexc', !!D.eexc, 'يُخصم من الاحتياط لا من ميزانية البند');
     var cs = UI.cars ? UI.cars() : [];
     if (cs.length && UI.isCarItem && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'ecar', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.ecar || '') + UI.rowText('العداد (كلم)', 'eodo', D.eodo, 'اختياري', '', 'numeric');
+    h += UI.tagChips(it, D.tagIds);
     h += '<div class="sect" style="color:#fff;margin-top:14px">تفاصيل المشتريات</div>';
-    for (var i = 0; i < (D.nlines || 1); i++) h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>';
+    for (var i = 0; i < (D.nlines || 1); i++) h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>' + UI.lineTag(it, i, D);
     h += '<button class="del" data-act="addLine">＋ سطر</button>';
     var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc, isExceptional: !!D.eexc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
     if (!o.documentOnly) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);padding:10px 0">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه' : ' ولا يلزم تحويل') + '.</div>';
