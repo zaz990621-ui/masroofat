@@ -4,16 +4,17 @@
   else root.Storage = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var SCHEMA = 1;
-  var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people'];
+  var SCHEMA = 2;
+  var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people', 'jars', 'closes'];
 
   function memoryAdapter() {
-    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {} };
+    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {}, jars: {}, closes: {} };
     return {
       open: function () { return Promise.resolve(); },
       getAll: function (s) { return Promise.resolve(Object.keys(d[s]).map(function (k) { return JSON.parse(JSON.stringify(d[s][k])); })); },
       put: function (s, v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
       putMany: function (s, arr) { arr.forEach(function (v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); }); return Promise.resolve(); },
+      clear: function (s) { d[s] = {}; return Promise.resolve(); },
       get: function (s, k) { return Promise.resolve(d[s][k] ? JSON.parse(JSON.stringify(d[s][k])) : null); },
       _raw: d
     };
@@ -36,6 +37,7 @@
         });
       },
       getAll: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAll()); },
+      clear: function (s) { return wrap(tx(s, 'readwrite').objectStore(s).clear()); },
       get: function (s, k) { return wrap(tx(s, 'readonly').objectStore(s).get(k)).then(function (v) { return v || null; }); },
       put: function (s, v) { return wrap(tx(s, 'readwrite').objectStore(s).put(v)); },
       putMany: function (s, arr) {
@@ -48,27 +50,29 @@
     };
   }
 
+  var MONTHLY = [['مقاضي', 'charity0'], ['مطاعم'], ['بنزين'], ['تنقل'], ['صيدلية'], ['حلاق'], ['صدقة', 'charity'], ['أخرى']];
+  var ANNUAL = ['السكن', 'الملابس والعناية', 'البيت', 'السيارات', 'الفواتير', 'التموين الكبير', 'السفر', 'مصروف عائلة', 'التعليم', 'الترفيه', 'صندوق الإخوة', 'العائلة', 'الصحة', 'المواسم', 'العطاء', 'الرسوم الحكومية', 'متفرقات', 'الهوايات', 'ألعاب الأطفال'];
   function defaultState() {
+    var items = [], n = 0;
+    MONTHLY.forEach(function (m) { items.push({ id: 'm' + (++n), name: m[0], pot: 'monthly', order: n, key: m[1] === 'charity' ? 'charity' : undefined }); });
+    ANNUAL.forEach(function (a) { items.push({ id: 'a' + (++n), name: a, pot: 'annual', annualBudget: 0, order: n }); });
+    items.push({ id: 'big', name: 'شراء كبير', pot: 'offBudget', key: 'bigPurchase', order: 99 });
     return {
-      settings: { systemStart: '2027-01-01', dailyRates: {}, mainAccount: {}, annualBudgetTotal: 95500, reserveCap: 35000, salary: 0, annualTransfer: 8000 },
+      settings: { v: 2, systemStart: '2026-12-01', dailyRates: {}, annualBudgetTotal: 95500, reserveCap: 35000, salary: 0, annualTransfer: 8000, lastExport: '',
+        mainAccount: { monthly: 'acc_card', annual: 'acc_2', reserve: 'acc_3', jars: 'acc_4', future: 'acc_future', loans: 'acc_loans' } },
       accounts: [
         { id: 'acc_card', name: 'البطاقة الرقمية', pot: 'monthly', opening: 0 },
+        { id: 'acc_cur', name: 'الجاري', pot: 'monthly', opening: 0 },
         { id: 'acc_cash', name: 'كاش', pot: 'monthly', opening: 0 },
-        { id: 'acc_2', name: 'حساب٢ (السنوي)', pot: 'annual', opening: 0 },
-        { id: 'acc_3', name: 'حساب٣ (الاحتياط)', pot: 'reserve', opening: 0 },
+        { id: 'acc_2', name: 'حساب٢ السنوي', pot: 'annual', opening: 0 },
+        { id: 'acc_3', name: 'حساب٣ الاحتياط', pot: 'reserve', opening: 0 },
+        { id: 'acc_4', name: 'حساب٤ الحصالات', pot: 'jars', opening: 0 },
+        { id: 'acc_future', name: 'المستقبل', pot: 'future', opening: 0 },
         { id: 'acc_loans', name: 'وعاء السلف', pot: 'loans', opening: 0 }
       ],
-      items: [
-        { id: 'it_food', name: 'طعام ومشتريات يومية', pot: 'monthly', order: 1 },
-        { id: 'it_fuel', name: 'وقود', pot: 'monthly', order: 2 },
-        { id: 'it_annual', name: 'بند سنوي (عدّل اسمه)', pot: 'annual', annualBudget: 0, order: 3 },
-        { id: 'it_big', name: 'شراء كبير', pot: 'offBudget', key: 'bigPurchase', order: 4 }
-      ],
-      files: [], people: [], ops: [], transfers: []
+      items: items, files: [], people: [], jars: [], closes: [], ops: [], transfers: []
     };
   }
-  var DEFAULT_MAIN = { monthly: 'acc_card', annual: 'acc_2', reserve: 'acc_3' };
-
   function Store(adapter) { this.a = adapter; this.state = null; this.schema = SCHEMA; }
   Store.prototype.load = function () {
     var self = this;
@@ -77,9 +81,13 @@
     }).then(function (r) {
       var st = {};
       COLL.forEach(function (c, i) { st[c] = r[i + 1]; });
+      if (r[0] && r[0].value && r[0].value.v !== 2) {
+        /* ترحيل من 0.1: لا عمليات حقيقية بعد، فنبدأ بالتركيبة الجديدة ونحتفظ بالأرقام اليومية */
+        var old = r[0].value, hasOps = st.ops.some(function (o) { return !o.voided; });
+        if (!hasOps) { var d2 = defaultState(); d2.settings.dailyRates = old.dailyRates || {}; self.state = d2; return self.clearAll().then(function () { return self.saveAll(); }).then(function () { return self.state; }); }
+      }
       if (!r[0]) {
         var d = defaultState();
-        d.settings.mainAccount = DEFAULT_MAIN;
         self.state = d;
         return self.saveAll().then(function () { return self.state; });
       }
@@ -93,6 +101,15 @@
     var self = this, s = this.state;
     return Promise.all([this.a.put('meta', { key: 'settings', value: s.settings }), this.a.put('meta', { key: 'schema', value: SCHEMA })]
       .concat(COLL.map(function (c) { return self.a.putMany(c, s[c]); })));
+  };
+  Store.prototype.clearAll = function () {
+    var self = this;
+    return Promise.all(COLL.map(function (c) { return self.a.clear ? self.a.clear(c) : Promise.resolve(); }));
+  };
+  Store.prototype.importData = function (data) {
+    var self = this, d = defaultState(); Object.keys(d).forEach(function (k) { if (data[k] != null) d[k] = data[k]; });
+    d.settings.v = 2; self.state = d;
+    return self.clearAll().then(function () { return self.saveAll(); });
   };
   Store.prototype.saveSettings = function () { return this.a.put('meta', { key: 'settings', value: this.state.settings }); };
   Store.prototype.saveColl = function (c, arr) { return this.a.putMany(c, arr || this.state[c]); };

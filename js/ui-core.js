@@ -1,0 +1,103 @@
+/* أدوات الواجهة المشتركة: التنسيق، الأيقونات، الصفوف، التنقل */
+(function () {
+  'use strict';
+  var E = Engine;
+  var UI = window.UI = { st: null, store: null, stack: [], cur: { name: 'main', p: {} }, D: {}, screens: {} };
+  var AD = '٠١٢٣٤٥٦٧٨٩';
+  UI.ar = function (n) { return String(n).replace(/\d/g, function (d) { return AD[d]; }); };
+  UI.esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  UI.f0 = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+  UI.f2 = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  UI.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  UI.addDays = function (s, n) { var p = s.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+  var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  UI.monthName = function (ym) { var p = ym.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + UI.ar(p[0]); };
+  UI.dayName = function (s) { var p = s.split('-').map(Number); return DAYS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; };
+  UI.dateShort = function (s) { if (s === UI.today()) return 'اليوم'; var p = s.split('-').map(Number); return UI.ar(p[2]) + ' ' + MONTHS[p[1] - 1] + (p[0] !== Number(UI.today().slice(0, 4)) ? ' ' + UI.ar(p[0]) : ''); };
+  UI.dateLong = function (s) { var p = s.split('-').map(Number); return UI.dayName(s) + ' ' + UI.ar(p[2]) + ' ' + MONTHS[p[1] - 1]; };
+  UI.shiftMonth = function (ym, n) { var p = ym.split('-').map(Number), t = p[0] * 12 + p[1] - 1 + n; return Math.floor(t / 12) + '-' + pad(t % 12 + 1); };
+
+  var P = { back: 'M9 5l7 7-7 7', chev: 'M15 5l-7 7 7 7', menu: 'M4 7h16M4 12h16M4 17h10', warn: 'M12 8v5M12 16.5v.01M12 3l10 18H2z', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4.5-4.5', next: 'M9 5l7 7-7 7', prev: 'M15 5l-7 7 7 7', check: 'M5 12l5 5 9-10', x: 'M6 6l12 12M18 6L6 18' };
+  UI.ic = function (n, s) { s = s || 24; return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; };
+
+  /* ---------- هياكل الصفحات ---------- */
+  UI.page = function (title, body, foot, sub) {
+    return '<div class="page"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + title + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</h1></div><div class="body">' + body + '</div>' + (foot ? '<div class="foot">' + foot + '</div>' : '') + '</div>';
+  };
+  UI.err = function () { var e = UI.cur.err; return e && e.length ? '<div class="err">' + e.map(UI.esc).join('<br>') + '</div>' : ''; };
+
+  /* ---------- صفوف النماذج ---------- */
+  UI.rowSel = function (label, id, opts, val, sub) {
+    var t = (opts.filter(function (o) { return String(o.v) === String(val); })[0] || { t: '—' }).t;
+    return '<div class="row"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v">' + UI.esc(t) + UI.ic('chev', 18) + '</span><select class="ov" id="' + id + '">' + opts.map(function (o) { return '<option value="' + UI.esc(o.v) + '"' + (String(o.v) === String(val) ? ' selected' : '') + '>' + UI.esc(o.t) + '</option>'; }).join('') + '</select></div>';
+  };
+  UI.rowDate = function (label, id, val) {
+    return '<div class="row"><span class="l">' + label + '</span><span class="v">' + UI.dateShort(val) + UI.ic('chev', 18) + '</span><input class="ov" type="date" id="' + id + '" value="' + val + '"></div>';
+  };
+  UI.rowText = function (label, id, val, ph, list, mode) {
+    return '<div class="row"><label class="l" for="' + id + '">' + label + '</label><input class="inl" id="' + id + '" type="text" ' + (mode ? 'inputmode="' + mode + '" ' : '') + 'value="' + UI.esc(val || '') + '" placeholder="' + (ph || '') + '"' + (list ? ' list="' + list + '"' : '') + ' autocomplete="off"></div>';
+  };
+  UI.rowTog = function (label, key, on, sub) {
+    return '<div class="row" data-tog="' + key + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></div>';
+  };
+  UI.accOpts = function (pots) {
+    var order = { monthly: 1, annual: 2, reserve: 3, jars: 4, future: 5, loans: 6 };
+    return UI.st.accounts.filter(function (a) { return !a.archived && (!pots || pots.indexOf(a.pot) >= 0); }).sort(function (a, b) { return (order[a.pot] || 9) - (order[b.pot] || 9); }).map(function (a) { return { v: a.id, t: a.name }; });
+  };
+  UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
+  UI.toast = function (t) { var e = document.getElementById('toast'); e.textContent = t; e.hidden = false; clearTimeout(UI.toast.t); UI.toast.t = setTimeout(function () { e.hidden = true; }, 2200); };
+  UI.itemName = function (id) { var i = E.item(UI.st, id); return i ? i.name : '—'; };
+  UI.accName = function (id) { var a = E.account(UI.st, id); return a ? a.name : '—'; };
+  UI.personName = function (id) { var p = E.byId(UI.st.people, id); return p ? p.name : '—'; };
+  UI.potLabel = { monthly: 'شهري', annual: 'سنوي', offBudget: 'خارج الميزانية' };
+
+  /* ---------- التنقل والحفظ ---------- */
+  UI.go = function (name, p) { UI.stack.push(UI.cur); UI.cur = { name: name, p: p || {} }; UI.render(); window.scrollTo(0, 0); };
+  UI.back = function () { if (!UI.stack.length) return; UI.cur = UI.stack.pop(); UI.render(); };
+  UI.home = function () { UI.stack = []; UI.cur = { name: 'main', p: {} }; UI.D = {}; UI.render(); window.scrollTo(0, 0); };
+  UI.save = function (opts) {
+    opts = opts || {}; var s = UI.st, st = UI.store, p = [];
+    if (opts.ops) p.push(st.saveColl('ops', opts.ops));
+    ['transfers', 'jars', 'closes', 'people', 'accounts', 'items'].forEach(function (c) { if (opts[c] || opts.all) p.push(st.saveColl(c, s[c])); });
+    if (opts.settings || opts.all) p.push(st.saveSettings());
+    return Promise.all(p);
+  };
+  /* ترتيب عمليات الشهر في الذاكرة */
+  UI.sortOps = function () { UI.st.ops.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : (x.createdAt < y.createdAt ? -1 : 1); }); };
+  /* شخص من نص: يوجد بالاسم أو يُنشأ */
+  UI.personFromName = function (name) {
+    name = (name || '').trim(); if (!name) return null;
+    var p = UI.st.people.filter(function (x) { return x.name === name; })[0];
+    if (!p) { p = { id: E.newId('pe'), name: name, isFamily: false }; UI.st.people.push(p); }
+    return p;
+  };
+  UI.askPerson = function () { var n = prompt('اسم الشخص أو الجهة'); if (!n || !n.trim()) return null; var p = UI.personFromName(n); UI.save({ people: true }); return p.id; };
+  UI.badgeCount = function () {
+    var s = UI.st, n = E.pendingTransfers(s).length;
+    n += E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); }).length;
+    return n + UI.reminders().length;
+  };
+  UI.reminders = function () {
+    var s = UI.st, out = [], m = E.monthOf(UI.today());
+    var ch = s.items.filter(function (i) { return i.key === 'charity' && !i.archived; })[0];
+    if (ch && UI.today().slice(8) >= '15' && !s.ops.some(function (o) { return !o.voided && o.itemId === ch.id && E.monthOf(o.date) === m; }) && !(s.settings.dismissed || {})['charity' + m]) out.push({ key: 'charity' + m, text: 'الصدقة لم تُسجَّل هذا الشهر' });
+    return out;
+  };
+  UI.backupAge = function () {
+    var le = UI.st.settings.lastExport; if (!le) return { days: null, cls: 'r', text: 'لم تُصدَّر نسخة بعد' };
+    var d = Math.floor((Date.now() - Date.parse(le)) / 86400000);
+    return { days: d, cls: d >= 3 ? 'r' : d >= 1 ? '' : 'g', text: d < 1 ? 'نُسخت اليوم' : 'لم تُنسخ منذ ' + UI.ar(d) + (d === 1 ? ' يوم' : d === 2 ? ' يومين' : ' أيام') };
+  };
+  /* معاينة الأثر دون حفظ */
+  UI.preview = function (input) {
+    var s = UI.st, r = E.create(s, input);
+    if (!r.ok) return null;
+    var before = E.dailyNumber(s, input.date), n0 = s.ops.length, t0 = s.transfers.length;
+    r.ops.forEach(function (o) { s.ops.push(o); }); r.transfers.forEach(function (t) { s.transfers.push(t); });
+    var after = E.dailyNumber(s, input.date);
+    s.ops.length = n0; s.transfers.length = t0;
+    return { before: before, after: after, r: r };
+  };
+})();

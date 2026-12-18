@@ -1,0 +1,118 @@
+(function () {
+  'use strict';
+  var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc, f0 = UI.f0, f2 = UI.f2;
+  var KIND = { expense: 'مصروف', refund: 'مرتجع', income: 'دخل', transfer: 'تحويل', loan: 'سلفة', loanRepayment: 'سداد سلفة', debt: 'استلمت مبلغاً', debtPayment: 'سداد دين', debtForgive: 'إسقاط دين', settlement: 'تسوية إقفال', jarDeposit: 'إيداع حصالة' };
+  var INFLOW = { refund: 1, income: 1, loanRepayment: 1, debt: 1 };
+
+  function opTitle(o) {
+    if (o.itemId) return UI.itemName(o.itemId);
+    if (o.kind === 'jarDeposit') return 'إيداع في «' + esc((E.byId(UI.st.jars, o.jarId) || {}).name) + '»';
+    if (o.personId && (o.kind === 'loan' || o.kind === 'loanRepayment' || o.kind === 'debt' || o.kind === 'debtPayment')) return KIND[o.kind] + ' · ' + esc(UI.personName(o.personId));
+    return KIND[o.kind] || o.kind;
+  }
+  UI.opTitle = opTitle;
+  function opSub(o) {
+    var b = [];
+    if (o.kind === 'refund') b.push('مرتجع');
+    if (o.supplier) b.push(esc(o.supplier)); else if (o.kind === 'expense' && o.personId) b.push(esc(UI.personName(o.personId)));
+    if (o.note) b.push(esc(o.note));
+    return b.join(' · ');
+  }
+  function opRow(o) {
+    var tags = '';
+    if (o.documentOnly) tags += '<span class="pill">توثيق</span>';
+    if (o.onCredit) tags += '<span class="pill">لم يُدفع</span>';
+    if (o.isExceptional) tags += '<span class="pill">استثنائي</span>';
+    if (o.voided) tags += '<span class="pill v">ملغاة</span>';
+    var amt = o.kind === 'settlement' ? o.sign * o.amount : o.amount, plus = INFLOW[o.kind] || (o.kind === 'settlement' && o.sign > 0);
+    return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\' style="' + (o.voided ? 'opacity:.55' : '') + '"><span>' + opTitle(o) + tags + '<div class="s">' + opSub(o) + '</div></span><span class="amt ' + (plus ? 'in' : '') + '">' + (plus ? '+' : '') + f2(amt) + '</span></button>';
+  }
+  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '')).indexOf(q) >= 0; }
+  function tabs(cur) { return '<div class="seg">' + [['monthly', 'شهري'], ['annual', 'سنوي'], ['other', 'أخرى']].map(function (t) { return '<button data-hist="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
+
+  S.history = function (p) {
+    var s = UI.st, H = UI.H = UI.H || { tab: 'monthly', month: E.monthOf(UI.today()), q: '', search: false };
+    var q = (H.q || '').trim(), h = '';
+    var head = '<div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>السجل</h1><button class="ibtn" data-act="toggleSearch" aria-label="بحث">' + UI.ic('search', 24) + '</button></div>';
+    var ym = H.month, ops = s.ops.filter(function (o) { return E.monthOf(o.date) === ym; });
+    h += tabs(H.tab);
+    if (H.search) h += '<input class="field" id="hq" placeholder="ابحث باسم البند أو المورّد أو الملاحظة" value="' + esc(H.q) + '">';
+    var yr = Number(ym.slice(0, 4));
+    h += '<div style="display:flex;align-items:center;justify-content:space-between"><button class="ibtn" data-hist-m="-1" aria-label="السابق">' + UI.ic('next', 22) + '</button><div style="text-align:center"><div style="font-size:18px;font-weight:600">' + (H.tab === 'annual' ? UI.ar(yr) : UI.monthName(ym)) + '</div></div><button class="ibtn" data-hist-m="1" aria-label="التالي">' + UI.ic('prev', 22) + '</button></div>';
+    if (H.tab === 'monthly') {
+      var dn = E.dailyNumber(s, ym + '-' + String(E.daysInMonth(ym)).padStart(2, '0'));
+      var cl = E.closeOf(s, ym);
+      if (dn.ok) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف</span><span><b>' + f0(dn.spent) + '</b> <span style="color:#5b6475">/ ' + f0(dn.ceiling) + '</span></span></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, dn.spent / dn.ceiling * 100)) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:#5b6475"><span>اليومية ' + f0(dn.rate) + ' × ' + UI.ar(dn.days) + ' يوماً</span><span>' + (cl ? 'مُقفل' : ym === E.monthOf(UI.today()) ? 'الشهر الحالي · مفتوح' : 'مفتوح') + '</span></div></div>';
+      else h += '<div class="card" style="font-size:14px">لم يُحدَّد الرقم اليومي لهذا الشهر.</div>';
+      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || o.kind === 'settlement'; }).filter(function (o) { return matches(o, q); });
+      var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
+      var keys = Object.keys(days).sort().reverse();
+      h += keys.map(function (d) {
+        var dd = E.dailyNumber(s, d);
+        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span><span>' + (dd.ok ? 'رقم نهاية اليوم <b>' + f0(dd.number) + '</b>' : '') + '</span></div>' + days[d].slice().reverse().map(opRow).join('');
+      }).join('') || '<div class="empty">لا مصروفات في هذا الشهر</div>';
+    } else if (H.tab === 'annual') {
+      var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && matches(o, q); });
+      var total = 0, groups = [];
+      s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
+        var l = yops.filter(function (o) { return o.itemId === it.id; }); if (!l.length) return;
+        var ar = E.annualRemaining(s, it.id, yr), used = ar ? ar.used : l.reduce(function (a, o) { return a + (o.voided ? 0 : (o.kind === 'refund' ? -o.amount : o.amount)); }, 0);
+        if (ar) total += used;
+        groups.push('<div class="daysep" style="padding-top:18px"><span style="font-size:17px;color:#14213d;font-weight:600">' + esc(it.name) + '</span><span><b>' + f0(used) + '</b>' + (it.annualBudget ? ' / ' + f0(it.annualBudget) : '') + '</span></div>' + l.slice().reverse().map(opRow).join(''));
+      });
+      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(s.settings.annualBudgetTotal) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / s.settings.annualBudgetTotal * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">المبالغ المعتمدة ثابتة حتى ديسمبر ٢٠٢٧</div></div>';
+      h += groups.join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
+    } else {
+      var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();
+      h += '<div style="height:8px"></div>' + (oth.map(opRow).join('') || '<div class="empty">لا عمليات أخرى (تحويلات، دخل، سلف…)</div>');
+    }
+    return '<div class="page">' + head + '<div class="body">' + h + '</div></div>';
+  };
+
+  S.opDetail = function (p) {
+    var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('العملية', '<div class="empty">غير موجودة</div>');
+    var it = o.itemId && E.item(s, o.itemId), rows = '';
+    var R = function (l, v) { if (v) rows += '<div class="row"><span class="l">' + l + '</span><span class="v">' + v + '</span></div>'; };
+    rows += '<div class="amount">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
+    R('النوع', KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
+    R('التاريخ', UI.dateLong(o.date) + ' ' + UI.ar(o.date.slice(0, 4)));
+    if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
+    if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
+    R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
+    if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
+    R('ملاحظة', esc(o.note));
+    if (o.voided) R('الحالة', 'ملغاة');
+    var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
+    tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم' : 'أُلغي'); });
+    if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
+    var foot = UI.err();
+    if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
+    if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
+    return UI.page('تفاصيل العملية', rows, foot, it ? UI.potLabel[it.pot] + ' · ' + esc(it.name) : KIND[o.kind]);
+  };
+
+  /* ---------- المرتجع ---------- */
+  S.refundList = function () {
+    var s = UI.st, q = (UI.D.rq || '').trim();
+    var list = s.ops.filter(function (o) { return o.kind === 'expense' && !o.voided && !o.onCredit && E.refundable(s, o) > 0 && matches(o, q); }).slice().reverse().slice(0, 60);
+    var h = '<input class="field" id="rq" placeholder="ابحث باسم المورّد أو البند" value="' + esc(UI.D.rq || '') + '"><div style="font-size:14px;color:#5b6475;margin:6px 0">اختر العملية، ثم اكتب المبلغ المسترد كله أو جزءاً منه</div>';
+    h += list.map(function (o) { return '<button class="item" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'><span>' + esc(UI.itemName(o.itemId)) + '<div class="s">' + UI.dateShort(o.date) + ' · ' + UI.potLabel[E.item(s, o.itemId).pot] + (o.supplier ? ' · ' + esc(o.supplier) : '') + '</div></span><span class="amt">' + f2(o.amount) + '</span></button>'; }).join('') || '<div class="empty">لا عمليات قابلة للاسترداد</div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin-top:12px">الشهري: يدخل <b>رقم اليوم</b> فوراً. السنوي: يرجع لرصيد بنده الأصلي مهما كان تاريخ العملية.</div>';
+    return UI.page('مرتجع', h);
+  };
+  S.refundForm = function (p) {
+    var s = UI.st, o = E.op(s, p.id), D = UI.D;
+    if (D.refundFor !== o.id) { UI.D = D = { refundFor: o.id, ramount: String(E.riyal(E.refundable(s, o))), rdate: UI.today() < o.date ? o.date : UI.today(), raccount: o.accountId }; }
+    var it = E.item(s, o.itemId), amt = parseFloat(D.ramount) || 0;
+    var input = { kind: 'refund', amount: amt, date: D.rdate, originalOpId: o.id, accountId: D.raccount }, pv = UI.preview(input), imp = '';
+    if (pv) {
+      var burden = E.burdenPot(s, o);
+      imp = '<div class="impact"><b>الأثر</b>' + (burden === 'monthly' ? '<div>يزيد رقم اليوم ' + f2(amt) + ' من تاريخ الاسترداد</div><div dir="ltr" style="text-align:right">' + f0(pv.before.number) + ' ← ' + f0(pv.after.number) + '</div>' : '<div>يرجع لرصيد «' + esc(it.name) + '»</div><div>لا يتأثر رقم اليوم</div>') +
+        pv.r.transfers.map(function (t) { return '<div>تحويل معلّق ' + f2(t.amount) + ' من ' + esc(UI.accName(t.fromAccountId)) + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div>'; }).join('') + '</div>';
+    }
+    var h = '<div class="row"><span class="l">العملية</span><span class="v">' + esc(it.name) + ' · ' + f2(o.amount) + '</span></div>' +
+      '<div class="row"><label class="l" for="ramount">المبلغ المسترد</label><input class="inl" id="ramount" inputmode="decimal" value="' + esc(D.ramount) + '" style="direction:ltr"></div>' +
+      UI.rowDate('التاريخ', 'rdate', D.rdate) + UI.rowSel('وصل إلى', 'raccount', UI.accOpts(), D.raccount);
+    return UI.page('تسجيل الاسترداد', h, imp + UI.err() + '<button class="cta" data-act="saveRefund" data-id="' + o.id + '">تسجيل الاسترداد</button>');
+  };
+})();

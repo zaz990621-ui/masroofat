@@ -1,0 +1,224 @@
+(function () {
+  'use strict';
+  var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc;
+  var $ = function (s) { return document.querySelector(s); };
+  var RESET = { transfer: 1, income: 1, debtNew: 1, jarNew: 1, closeMonth: 1, refundList: 1 };
+  var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, hq: 1, rq: 1 };
+
+  UI.render = function () {
+    var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
+    $('#app').innerHTML = f(UI.cur.p);
+  };
+  function rerenderKeep() {
+    var a = document.activeElement, id = a && a.id, pos = a && a.selectionStart;
+    UI.render();
+    if (id) { var n = document.getElementById(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
+  }
+  function fail(errs) { UI.cur.err = errs; UI.render(); window.scrollTo(0, document.body.scrollHeight); }
+  function lastAcc(pot) { var l = UI.st.settings.lastAcc || {}; return l[pot] || UI.st.settings.mainAccount[pot === 'offBudget' ? 'reserve' : 'monthly']; }
+  function nv(id) { var e = document.getElementById(id); return e ? e.value : ''; }
+  var num = function (id) { var v = parseFloat(nv(id)); return isNaN(v) ? 0 : v; };
+
+  /* ---------- النقرات ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-go],[data-pick],[data-key],[data-act],[data-tog],[data-hist],[data-hist-m],[data-tmode],[data-dtab],[data-jmode],[data-cmshift]');
+    if (!t) return;
+    var d = t.dataset, s = UI.st;
+    if (d.go) {
+      if (RESET[d.go]) UI.D = {};
+      var p = d.p ? JSON.parse(d.p) : {};
+      if (d.go === 'transfer') { UI.D = {}; if (p.loan) UI.D = { tmode: 'loan', tdate: UI.today() }; }
+      if (d.go === 'categories' && !p.annual) UI.D = {};
+      return UI.go(d.go, p);
+    }
+    if (d.pick) {
+      var it = E.item(s, d.pick);
+      UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc(it.pot), note: '' };
+      return UI.go('amount');
+    }
+    if (d.key) {
+      var D = UI.D, k = d.key, a = D.amountStr || '';
+      if (k === '⌫') a = a.slice(0, -1);
+      else if (k === '.') { if (a.indexOf('.') < 0) a = (a || '0') + '.'; }
+      else if (!(a.indexOf('.') >= 0 && a.split('.')[1].length >= 2) && a.length < 9) a = (a === '0' ? '' : a) + k;
+      D.amountStr = a; var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = a || '0'; return;
+    }
+    if (d.tog) { UI.D[d.tog] = !UI.D[d.tog]; if (d.tog === 'onCredit' && UI.D.onCredit) UI.D.documentOnly = false; if (d.tog === 'documentOnly' && UI.D.documentOnly) UI.D.onCredit = false; return UI.render(); }
+    if (d.hist) { UI.H.tab = d.hist; return UI.render(); }
+    if (d.histM) { UI.H.month = UI.shiftMonth(UI.H.month, Number(d.histM) * (UI.H.tab === 'annual' ? 12 : 1)); return UI.render(); }
+    if (d.tmode) { UI.D.tmode = d.tmode; return UI.render(); }
+    if (d.dtab) { UI.D.dtab = d.dtab; return UI.render(); }
+    if (d.jmode) { UI.D.jmode = d.jmode; return UI.render(); }
+    if (d.cmshift) { UI.D.cmFor = UI.shiftMonth(UI.D.cmFor, Number(d.cmshift)); return UI.render(); }
+    if (d.act && A[d.act]) A[d.act](t);
+  });
+
+  /* ---------- الحقول ---------- */
+  document.addEventListener('input', function (e) {
+    var el = e.target; if (!el.id) return;
+    if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
+    UI.D[el.id] = el.value;
+    if (LIVE[el.id]) rerenderKeep();
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target; if (!el.id) return;
+    if (el.id === 'impfile') return importFile(el.files[0]);
+    if (el.tagName === 'SELECT' && el.value === '__new') { var id = UI.askPerson(); UI.D[el.id] = id || ''; return UI.render(); }
+    UI.D[el.id] = el.value;
+    if (el.tagName === 'SELECT' || el.type === 'date') UI.render();
+  });
+
+  /* ---------- الإجراءات ---------- */
+  var A = {
+    back: function () { UI.back(); },
+    home: function () { UI.home(); },
+    toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
+    amountNext: function () {
+      var D = UI.D, v = parseFloat(D.amountStr);
+      if (!(v > 0)) { return fail(['اكتب المبلغ أولاً']); }
+      UI.cur.err = null;
+      var it = E.item(UI.st, D.itemId);
+      UI.go(it.pot === 'monthly' ? 'entry' : it.pot === 'annual' ? 'entryAnnual' : 'entryBig');
+    },
+    logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
+    dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.key] = 1; UI.save({ settings: true }); UI.render(); },
+    saveExpense: function () {
+      var s = UI.st, input = UI.buildExpense(), created = false;
+      if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
+      var r = input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
+      if (!r.ok) { if (created) { /* الشخص يبقى، لا ضرر */ } return fail(r.errors); }
+      if (!input.jarId) E.commit(s, r);
+      var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
+      UI.sortOps();
+      UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+    },
+    voidOp: function (t) {
+      if (!confirm('إلغاء هذه العملية؟ تبقى في السجل مشطوبة ولا تُحسب.')) return;
+      var r = E.voidOp(UI.st, t.dataset.id); if (!r.ok) return fail(r.errors);
+      UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('أُلغيت'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
+    },
+    saveRefund: function (t) {
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'refund', amount: parseFloat(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم المرتجع'); UI.home(); });
+    },
+    saveTransfer: function () {
+      var D = UI.D, s = UI.st, input;
+      if (D.tmode === 'loan') input = { kind: 'loan', amount: parseFloat(D.tamount), date: D.tdate, personId: D.tperson, accountId: s.settings.mainAccount.loans, note: D.tnote || undefined };
+      else input = { kind: 'transfer', amount: parseFloat(D.tamount), date: D.tdate, fromAccountId: D.tfrom, toAccountId: D.tto, note: D.tnote || undefined };
+      var r = E.create(s, input); if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+    },
+    saveIncome: function () {
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'income', amount: parseFloat(D.iamount), date: D.idate, accountId: D.iacc, note: D.inote || undefined });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+    },
+    done: function (t) { E.markDone(UI.st, t.dataset.id, UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
+    saveDebt: function () {
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: parseFloat(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+    },
+    savePay: function (t) {
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debtPayment', amount: parseFloat(D.pamount), date: D.pdate, originalOpId: t.dataset.id, accountId: D.pacc });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم السداد'); UI.home(); });
+    },
+    forgive: function (t) {
+      if (!confirm('إسقاط الدين نهائياً يحرر المبلغ المحجوز. متأكد؟')) return;
+      var s = UI.st, d = E.op(s, t.dataset.id), r = E.create(s, { kind: 'debtForgive', amount: E.riyal(E.debtOutstanding(s, d)), date: UI.today(), originalOpId: d.id });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.save({ ops: r.ops }).then(function () { UI.toast('أُسقط'); UI.home(); });
+    },
+    saveLoanRepay: function (t) {
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'loanRepayment', amount: parseFloat(D.lamount), date: D.ldate, personId: t.dataset.id, accountId: D.lacc });
+      if (!r.ok) return fail(r.errors);
+      E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم'); UI.home(); });
+    },
+    fam: function (t) { var p = E.byId(UI.st.people, t.dataset.id); p.isFamily = !p.isFamily; UI.save({ people: 1 }); UI.render(); },
+    addPerson: function () { if (UI.askPerson()) UI.render(); },
+    saveJar: function () {
+      var D = UI.D, t = parseFloat(D.jtarget), open = parseFloat(D.jopen) || 0, inst;
+      if (!(D.jname || '').trim()) return fail(['اكتب اسم الحصالة']); if (!(t > 0)) return fail(['اكتب الهدف']);
+      if (D.jmode === 'months') { var m = parseFloat(D.jmonths); if (!(m > 0)) return fail(['اكتب عدد الأشهر']); inst = Math.ceil((t - open) / m); } else { inst = parseFloat(D.jinst); if (!(inst > 0)) return fail(['اكتب القسط الشهري']); }
+      E.jarCreate(UI.st, { name: D.jname.trim(), target: t, opening: open, installment: Math.max(0, inst) });
+      UI.save({ jars: 1 }).then(function () { UI.toast('أُنشئت'); UI.stack = []; UI.cur = { name: 'jars', p: {} }; UI.D = {}; UI.render(); });
+    },
+    saveJarDeposit: function (t) {
+      var D = UI.D, r = E.jarDeposit(UI.st, { jarId: t.dataset.id, amount: parseFloat(D.jdamount), fromAccountId: D.jdfrom, date: D.jddate });
+      if (!r.ok) return fail(r.errors); UI.sortOps(); UI.save({ ops: r.ops, jars: 1 }).then(function () { UI.toast('تم الإيداع'); UI.stack = []; UI.cur = { name: 'jars', p: {} }; UI.D = {}; UI.render(); });
+    },
+    jarBuy: function (t) { UI.D = { itemId: 'big', jarId: t.dataset.id, amountStr: '', date: UI.today(), accountId: UI.st.settings.mainAccount.monthly, note: '' }; UI.go('amount'); },
+    jarCancel: function (t) {
+      if (!confirm('إلغاء الحصالة؟ يرجع رصيدها للاحتياط بتحويل معلّق.')) return;
+      E.jarCancel(UI.st, t.dataset.id); UI.save({ jars: 1, transfers: 1 }).then(function () { UI.render(); });
+    },
+    doClose: function () {
+      var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب «الموجود فعلاً»']);
+      var pv = E.closePreview(s, D.cmFor, parseFloat(D.cmactual), parseFloat(D.cmrate) || 0);
+      if (!confirm('إقفال ' + UI.monthName(D.cmFor) + '؟\nتسوية ' + pv.settlement + ' · تحويل الشهري ' + pv.monthlyTransfer + '\nلا يُعاد فتح الشهر بعد الإقفال.')) return;
+      var sal = parseFloat(D.cmsal) || 0; if (sal) s.settings.salary = sal;
+      var r = E.closeMonth(s, D.cmFor, parseFloat(D.cmactual), parseFloat(D.cmrate), sal); if (!r.ok) return fail(r.errors);
+      UI.sortOps(); UI.save({ ops: r.ops, transfers: 1, closes: 1, settings: 1 }).then(function () { UI.go('closeTransfers', { m: D.cmFor }); });
+    },
+    saveMoney: function () {
+      var set = UI.st.settings; set.dailyRates = set.dailyRates || {};
+      document.querySelectorAll('[id^=rate_]').forEach(function (i) { var m = i.id.slice(5), v = parseFloat(i.value); if (v > 0) set.dailyRates[m] = v; else delete set.dailyRates[m]; });
+      ['salary', 'annualTransfer', 'reserveCap', 'annualBudgetTotal'].forEach(function (k) { var v = parseFloat(nv('set_' + k)); set[k] = isNaN(v) ? 0 : v; });
+      if (nv('set_systemStart')) set.systemStart = nv('set_systemStart');
+      UI.save({ settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
+    },
+    saveAccounts: function () {
+      UI.st.accounts.forEach(function (a) { var v = parseFloat(nv('open_' + a.id)); a.opening = isNaN(v) ? 0 : v; });
+      UI.save({ accounts: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
+    },
+    saveItems: function () {
+      UI.st.items.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = parseFloat(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
+      UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
+    },
+    archiveItem: function (t) { var i = E.item(UI.st, t.dataset.id); i.archived = !i.archived; UI.save({ items: 1 }); UI.render(); },
+    addItem: function (t) {
+      var n = prompt('اسم البند الجديد'); if (!n || !n.trim()) return; var items = UI.st.items;
+      items.push({ id: E.newId('it'), name: n.trim(), pot: t.dataset.pot, order: items.reduce(function (m, i) { return Math.max(m, i.order === 99 ? 0 : i.order || 0); }, 0) + 1, annualBudget: 0 });
+      UI.save({ items: 1 }).then(function () { UI.render(); });
+    },
+    export: function () {
+      var json = UI.store.exportJSON(), name = 'masroofat-' + UI.today() + '.json', done = function () { UI.st.settings.lastExport = new Date().toISOString(); UI.save({ settings: 1 }); UI.toast('تم التصدير'); UI.render(); };
+      var file; try { file = new File([json], name, { type: 'application/json' }); } catch (e) {}
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).then(done).catch(function () {}); return; }
+      var u = URL.createObjectURL(new Blob([json], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); done();
+    },
+    pickImport: function () { var f = document.getElementById('impfile'); if (f) f.click(); },
+    update: function () {
+      if (!navigator.serviceWorker) return UI.toast('غير مدعوم');
+      navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return UI.toast('لا تحديث'); return r.update().then(function () { if (r.waiting) { r.waiting.postMessage('skip'); UI.toast('جارٍ التحديث…'); setTimeout(function () { location.reload(); }, 800); } else UI.toast('أنت على أحدث إصدار'); }); });
+    },
+    reset: function () {
+      if (prompt('هذا يمسح كل بياناتك من هذا الجوال. اكتب كلمة: مسح') !== 'مسح') return;
+      UI.store.importData({}).then(function () { location.reload(); });
+    }
+  };
+  function importFile(f) {
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var j = JSON.parse(rd.result); if (j.app !== 'masroofat' || !j.data) throw new Error('x');
+        if (j.schema > Storage.SCHEMA) return fail(['هذه النسخة أحدث من التطبيق؛ حدّث التطبيق أولاً']);
+        if (!confirm('سيُستبدل كل ما في التطبيق الآن بمحتوى الملف (' + (j.data.ops || []).length + ' عملية). متابعة؟')) return;
+        UI.store.importData(j.data).then(function () { location.reload(); });
+      } catch (e) { fail(['الملف غير صالح']); }
+    };
+    rd.readAsText(f);
+  }
+
+  /* ---------- الإقلاع ---------- */
+  UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  UI.store.load().then(function (s) {
+    UI.st = s; UI.render();
+    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
+  }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });
+  window.__app = { get state() { return UI.st; }, UI: UI };
+})();

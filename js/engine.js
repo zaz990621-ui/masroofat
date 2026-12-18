@@ -221,10 +221,12 @@
         case 'loanRepayment': add(o.accountId, c); break;
         case 'debt': if (o.debtKind === 'cash') add(o.accountId, c); break;
         case 'debtPayment': add(o.accountId, -c); break;
+        case 'settlement': add(o.accountId, o.sign * c); break;
+        case 'jarDeposit': add(o.fromAccountId, -c); add(state.settings.mainAccount.jars, c); break;
       }
     });
     state.transfers.forEach(function (t) {
-      if (t.status === 'done') { add(t.fromAccountId, -cents(t.amount)); add(t.toAccountId, cents(t.amount)); }
+      if (t.status === 'done') { if (t.fromAccountId) add(t.fromAccountId, -cents(t.amount)); add(t.toAccountId, cents(t.amount)); }
     });
     return b;
   }
@@ -261,8 +263,9 @@
     state.accounts.forEach(function (a) { if (a.pot === pot) s += b[a.id]; });
     state.transfers.forEach(function (t) {
       if (t.status !== 'pending') return;
-      var pf = potOfAccount(state, t.fromAccountId), pt = potOfAccount(state, t.toAccountId);
+      var pf = t.fromAccountId ? potOfAccount(state, t.fromAccountId) : '__ext', pt = potOfAccount(state, t.toAccountId);
       if (pf === pt) return;
+      if (t.reason === 'salary') return;
       if (pt === pot) s += cents(t.amount);
       if (pf === pot) s -= cents(t.amount);
     });
@@ -282,11 +285,20 @@
       if (o.kind === 'expense') spent += cents(o.amount);
       else if (o.kind === 'refund') spent -= cents(o.amount);
     });
+    active(state).forEach(function (o) {
+      if (o.kind === 'settlement' && monthOf(o.date) === ym && o.date <= date) spent -= o.sign * cents(o.amount);
+    });
+    var pend = 0;
+    state.transfers.forEach(function (t) {
+      if (t.status !== 'pending' || t.reason !== 'reimburse' || (t.date && t.date > date)) return;
+      if (t.date && monthOf(t.date) !== ym) return;
+      if (potOfAccount(state, t.toAccountId) === 'monthly' && potOfAccount(state, t.fromAccountId) !== 'monthly') pend += cents(t.amount);
+    });
     var base = cents(rate) * d, ceiling = cents(rate) * N;
     return {
       ok: true, month: ym, day: d, days: N, rate: Number(rate),
-      number: riyal(base - spent), spent: riyal(spent),
-      ceiling: riyal(ceiling), remaining: riyal(ceiling - spent)
+      number: riyal(base - spent - pend), spent: riyal(spent), pending: riyal(pend),
+      ceiling: riyal(ceiling), remaining: riyal(ceiling - spent - pend)
     };
   }
 
@@ -321,6 +333,6 @@
     balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, annualRemaining: annualRemaining, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
-    pendingTransfers: pendingTransfers, markDone: markDone, burdenPot: burdenPot, item: item, account: account, op: op
+    pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op
   };
 });

@@ -1,0 +1,133 @@
+/* امتدادات المحرك: الحصالات، الشراء الكبير من حصالة، إقفال الشهر وتحويلات الراتب */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
+  else factory(root.Engine);
+})(typeof self !== 'undefined' ? self : this, function (E) {
+  'use strict';
+  var C = E.cents, R = E.riyal;
+
+  /* ---------- الحصالات ---------- */
+  function jarBalance(state, jarId) {
+    var j = E.byId(state.jars || [], jarId); if (!j) return 0;
+    var b = C(j.opening || 0);
+    E.active(state).forEach(function (o) {
+      if (o.kind === 'jarDeposit' && o.jarId === jarId) b += C(o.amount);
+    });
+    state.transfers.forEach(function (t) {
+      if (t.status === 'done' && t.jarShares) t.jarShares.forEach(function (sh) { if (sh.jarId === jarId) b += C(sh.amount); });
+    });
+    if (j.withdrawn) b -= C(j.withdrawn);
+    return b;
+  }
+  function jarInfo(state, jarId) {
+    var j = E.byId(state.jars, jarId), bal = jarBalance(state, jarId), left = C(j.target) - bal;
+    var inst = Math.max(0, Math.min(C(j.installment || 0), left));
+    return { jar: j, balance: R(bal), remaining: R(Math.max(0, left)), installment: R(inst), complete: left <= 0, months: inst > 0 ? Math.ceil(left / C(j.installment)) : 0 };
+  }
+  function jars(state) {
+    return (state.jars || []).filter(function (j) { return j.state === 'collecting' || j.state === 'complete'; }).map(function (j) {
+      var i = jarInfo(state, j.id);
+      if (i.complete && j.state === 'collecting') j.state = 'complete';
+      return i;
+    });
+  }
+  function jarDeposit(state, input) {
+    var j = E.byId(state.jars, input.jarId), i = j && jarInfo(state, j.id), e = [];
+    if (!j) e.push('اختر الحصالة');
+    else if (C(input.amount) > C(i.remaining)) e.push('المبلغ أكبر من المتبقي للهدف');
+    if (!(C(input.amount) > 0)) e.push('المبلغ مطلوب');
+    if (!E.account(state, input.fromAccountId)) e.push('اختر مصدر المال');
+    if (e.length) return { ok: false, errors: e };
+    var o = { id: E.newId('op'), kind: 'jarDeposit', jarId: j.id, amount: R(C(input.amount)), date: input.date, fromAccountId: input.fromAccountId, note: input.note || '', createdAt: new Date().toISOString(), uploadedAt: '' };
+    o.updatedAt = o.createdAt;
+    state.ops.push(o);
+    jarInfo(state, j.id);
+    return { ok: true, ops: [o] };
+  }
+  function jarCreate(state, d) {
+    var j = { id: E.newId('jar'), name: d.name, target: Number(d.target), opening: Number(d.opening || 0), installment: Number(d.installment || 0), state: 'collecting', withdrawn: 0 };
+    state.jars.push(j); return j;
+  }
+  function jarCancel(state, jarId) {
+    var j = E.byId(state.jars, jarId); if (!j) return { ok: false, errors: ['غير موجودة'] };
+    var bal = jarBalance(state, jarId);
+    j.state = 'cancelled';
+    var res = null;
+    if (bal > 0) {
+      var t = { id: E.newId('tr'), amount: R(bal), fromAccountId: E.mainAccount(state, 'jars'), toAccountId: E.mainAccount(state, 'reserve'), reason: 'jarExcess', sourceOpId: null, status: 'pending', doneDate: null, date: new Date().toISOString().slice(0, 10) };
+      state.transfers.push(t); j.withdrawn = R(bal);
+    }
+    return { ok: true };
+  }
+
+  /* شراء كبير: إن حُددت حصالة فالمبلغ يُغطّى منها، والزائد يرجع للاحتياط، والناقص يُغطّى من الاحتياط */
+  function purchaseFromJar(state, input) {
+    var j = E.byId(state.jars, input.jarId);
+    if (!j) return { ok: false, errors: ['اختر الحصالة'] };
+    var i = jarInfo(state, j.id);
+    if (!i.complete) return { ok: false, errors: ['الحصالة لم تكتمل بعد'] };
+    var base = Object.assign({}, input); delete base.jarId;
+    var r = E.create(state, Object.assign(base, { skipAutoTransfer: false }));
+    if (!r.ok) return r;
+    var op = r.ops[0];
+    op.jarId = j.id;
+    // استبدل التحويل المعلّق الافتراضي (من الاحتياط) بتحويلات الحصالة
+    r.transfers = [];
+    var amt = C(op.amount), bal = jarBalance(state, j.id), used = Math.min(bal, amt), excess = bal - used, short = amt - used;
+    var jarsAcc = E.mainAccount(state, 'jars'), resAcc = E.mainAccount(state, 'reserve');
+    var mk = function (from, to, v, reason) { if (v > 0 && from !== to) r.transfers.push({ id: E.newId('tr'), amount: R(v), fromAccountId: from, toAccountId: to, reason: reason, sourceOpId: op.id, status: 'pending', doneDate: null, date: op.date }); };
+    mk(jarsAcc, op.accountId, used, 'jarPurchase');
+    mk(resAcc, op.accountId, short, 'reimburse');
+    mk(jarsAcc, resAcc, excess, 'jarExcess');
+    j.state = 'executed'; j.withdrawn = R(bal);
+    E.commit(state, r);
+    return { ok: true, ops: r.ops, transfers: r.transfers, used: R(used), excess: R(excess), short: R(short) };
+  }
+
+  /* ---------- إقفال الشهر ---------- */
+  function closeOf(state, ym) { return (state.closes || []).filter(function (c) { return c.month === ym; })[0]; }
+  function closePreview(state, ym, actualHoldings, nextRate) {
+    var N = E.daysInMonth(ym), last = ym + '-' + (N < 10 ? '0' : '') + N;
+    var dn = E.dailyNumber(state, last);
+    if (!dn.ok) return { ok: false, errors: ['لا رقم يومي لهذا الشهر'] };
+    var p = ym.split('-').map(Number), ny = p[1] === 12 ? p[0] + 1 : p[0], nm = p[1] === 12 ? 1 : p[1] + 1;
+    var nym = ny + '-' + (nm < 10 ? '0' : '') + nm, ndays = E.daysInMonth(nym);
+    var expected = C(dn.remaining), actual = C(actualHoldings), diff = actual - expected;
+    var need = C(nextRate) * ndays, monthlyTransfer = need - actual;
+    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(expected), actual: R(actual), settlement: R(diff), nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0 };
+  }
+  function closeMonth(state, ym, actualHoldings, nextRate, salary) {
+    if (closeOf(state, ym)) return { ok: false, errors: ['الشهر مُقفل سابقاً'] };
+    var pv = closePreview(state, ym, actualHoldings, nextRate);
+    if (!pv.ok) return pv;
+    if (!(Number(nextRate) > 0)) return { ok: false, errors: ['اكتب اليومية للشهر القادم'] };
+    var now = new Date().toISOString(), last = ym + '-' + String(E.daysInMonth(ym)).padStart(2, '0');
+    var card = E.mainAccount(state, 'monthly');
+    var setOps = [];
+    if (C(pv.settlement) !== 0) {
+      var o = { id: E.newId('op'), kind: 'settlement', amount: Math.abs(pv.settlement), sign: pv.settlement > 0 ? 1 : -1, date: last, accountId: card, note: 'تسوية إقفال ' + ym, createdAt: now, updatedAt: now, uploadedAt: '' };
+      state.ops.push(o); setOps.push(o);
+    }
+    state.settings.dailyRates[pv.nextMonth] = Number(nextRate);
+    // تحويلات الراتب
+    var tr = [], mk = function (to, v, label, extra) { if (v > 0) { var t = Object.assign({ id: E.newId('tr'), amount: R(C(v)), fromAccountId: null, toAccountId: to, reason: 'salary', label: label, sourceOpId: null, status: 'pending', doneDate: null, date: last, forMonth: pv.nextMonth }, extra || {}); tr.push(t); state.transfers.push(t); } };
+    var sal = C(salary || state.settings.salary || 0);
+    var annual = C(state.settings.annualTransfer || 0), monthly = C(pv.monthlyTransfer);
+    var shares = [], instTotal = 0;
+    jars(state).forEach(function (i) { if (!i.complete && C(i.installment) > 0) { shares.push({ jarId: i.jar.id, amount: i.installment }); instTotal += C(i.installment); } });
+    var rest = sal - annual - monthly - instTotal;
+    mk(E.mainAccount(state, 'annual'), R(annual), 'السنوي');
+    mk(card, R(monthly), 'الشهري');
+    if (instTotal > 0) mk(E.mainAccount(state, 'jars'), R(instTotal), 'أقساط الحصالات', { jarShares: shares });
+    var cap = C(state.settings.reserveCap || 0), resBal = E.potBalance(state, 'reserve');
+    var toRes = rest, toFut = 0;
+    if (cap > 0 && rest > 0) { var room = Math.max(0, cap - resBal); if (rest > room) { toRes = room; toFut = rest - room; } }
+    if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
+    var rec = { id: E.newId('close'), month: ym, expectedRemaining: pv.expected, actualHoldings: pv.actual, settlement: pv.settlement, dailyRate: Number(nextRate), nextMonthDays: pv.nextDays, monthlyTransfer: pv.monthlyTransfer, closedAt: now, salary: R(sal), shortfall: rest < 0 ? R(-rest) : 0 };
+    state.closes.push(rec);
+    return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
+  }
+
+  Object.assign(E, { jarBalance: jarBalance, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth });
+  return E;
+});
