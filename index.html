@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="مصروفات">
+<meta name="theme-color" content="#1557b0">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<title>مصروفات</title>
+</head>
+<body>
+<div id="app"></div>
+<nav id="tabs">
+  <button data-go="main">الرئيسية</button>
+  <button data-go="add" class="plus">＋</button>
+  <button data-go="history">السجل</button>
+  <button data-go="pending">بانتظار<span id="pbadge" hidden></span></button>
+  <button data-go="settings">الإعدادات</button>
+</nav>
+<div id="toast" hidden></div>
+<script src="js/version.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

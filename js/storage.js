@@ -1,0 +1,102 @@
+/* التخزين المحلي: IndexedDB في الجوال، وذاكرة في الاختبارات. يحفظ فوراً دون إنترنت. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Storage = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var SCHEMA = 1;
+  var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people'];
+
+  function memoryAdapter() {
+    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {} };
+    return {
+      open: function () { return Promise.resolve(); },
+      getAll: function (s) { return Promise.resolve(Object.keys(d[s]).map(function (k) { return JSON.parse(JSON.stringify(d[s][k])); })); },
+      put: function (s, v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+      putMany: function (s, arr) { arr.forEach(function (v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); }); return Promise.resolve(); },
+      get: function (s, k) { return Promise.resolve(d[s][k] ? JSON.parse(JSON.stringify(d[s][k])) : null); },
+      _raw: d
+    };
+  }
+
+  function idbAdapter(name) {
+    var db = null;
+    function tx(stores, mode) { return db.transaction(stores, mode); }
+    function wrap(req) { return new Promise(function (res, rej) { req.onsuccess = function () { res(req.result); }; req.onerror = function () { rej(req.error); }; }); }
+    return {
+      open: function () {
+        return new Promise(function (res, rej) {
+          var r = indexedDB.open(name, SCHEMA);
+          r.onupgradeneeded = function () {
+            var d = r.result;
+            ['meta'].concat(COLL).forEach(function (s) { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'meta' ? 'key' : 'id' }); });
+          };
+          r.onsuccess = function () { db = r.result; res(); };
+          r.onerror = function () { rej(r.error); };
+        });
+      },
+      getAll: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAll()); },
+      get: function (s, k) { return wrap(tx(s, 'readonly').objectStore(s).get(k)).then(function (v) { return v || null; }); },
+      put: function (s, v) { return wrap(tx(s, 'readwrite').objectStore(s).put(v)); },
+      putMany: function (s, arr) {
+        return new Promise(function (res, rej) {
+          var t = tx(s, 'readwrite'), st = t.objectStore(s);
+          arr.forEach(function (v) { st.put(v); });
+          t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+        });
+      }
+    };
+  }
+
+  function defaultState() {
+    return {
+      settings: { systemStart: '2027-01-01', dailyRates: {}, mainAccount: {}, annualBudgetTotal: 95500, reserveCap: 35000, salary: 0, annualTransfer: 8000 },
+      accounts: [
+        { id: 'acc_card', name: 'البطاقة الرقمية', pot: 'monthly', opening: 0 },
+        { id: 'acc_cash', name: 'كاش', pot: 'monthly', opening: 0 },
+        { id: 'acc_2', name: 'حساب٢ (السنوي)', pot: 'annual', opening: 0 },
+        { id: 'acc_3', name: 'حساب٣ (الاحتياط)', pot: 'reserve', opening: 0 },
+        { id: 'acc_loans', name: 'وعاء السلف', pot: 'loans', opening: 0 }
+      ],
+      items: [
+        { id: 'it_food', name: 'طعام ومشتريات يومية', pot: 'monthly', order: 1 },
+        { id: 'it_fuel', name: 'وقود', pot: 'monthly', order: 2 },
+        { id: 'it_annual', name: 'بند سنوي (عدّل اسمه)', pot: 'annual', annualBudget: 0, order: 3 },
+        { id: 'it_big', name: 'شراء كبير', pot: 'offBudget', key: 'bigPurchase', order: 4 }
+      ],
+      files: [], people: [], ops: [], transfers: []
+    };
+  }
+  var DEFAULT_MAIN = { monthly: 'acc_card', annual: 'acc_2', reserve: 'acc_3' };
+
+  function Store(adapter) { this.a = adapter; this.state = null; this.schema = SCHEMA; }
+  Store.prototype.load = function () {
+    var self = this;
+    return this.a.open().then(function () {
+      return Promise.all([self.a.get('meta', 'settings')].concat(COLL.map(function (c) { return self.a.getAll(c); })));
+    }).then(function (r) {
+      var st = {};
+      COLL.forEach(function (c, i) { st[c] = r[i + 1]; });
+      if (!r[0]) {
+        var d = defaultState();
+        d.settings.mainAccount = DEFAULT_MAIN;
+        self.state = d;
+        return self.saveAll().then(function () { return self.state; });
+      }
+      st.settings = r[0].value;
+      st.ops.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : (x.createdAt < y.createdAt ? -1 : 1); });
+      self.state = st;
+      return st;
+    });
+  };
+  Store.prototype.saveAll = function () {
+    var self = this, s = this.state;
+    return Promise.all([this.a.put('meta', { key: 'settings', value: s.settings }), this.a.put('meta', { key: 'schema', value: SCHEMA })]
+      .concat(COLL.map(function (c) { return self.a.putMany(c, s[c]); })));
+  };
+  Store.prototype.saveSettings = function () { return this.a.put('meta', { key: 'settings', value: this.state.settings }); };
+  Store.prototype.saveColl = function (c, arr) { return this.a.putMany(c, arr || this.state[c]); };
+  Store.prototype.exportJSON = function () { return JSON.stringify({ app: 'masroofat', schema: SCHEMA, exportedAt: new Date().toISOString(), data: this.state }); };
+
+  return { Store: Store, memoryAdapter: memoryAdapter, idbAdapter: idbAdapter, SCHEMA: SCHEMA, defaultState: defaultState };
+});

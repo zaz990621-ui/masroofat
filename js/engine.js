@@ -1,0 +1,326 @@
+/* محرك الحساب: دوال نقية بلا واجهة ولا تخزين. كل المبالغ تُحسب بالهللات داخلياً. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Engine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var cents = function (v) { return Math.round(Number(v || 0) * 100); };
+  var riyal = function (c) { return c / 100; };
+
+  /* ---------- تواريخ (نصوص YYYY-MM-DD، بلا مناطق زمنية) ---------- */
+  var isDate = function (s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)); };
+  var monthOf = function (d) { return d.slice(0, 7); };
+  var yearOf = function (d) { return Number(d.slice(0, 4)); };
+  var dayOf = function (d) { return Number(d.slice(8, 10)); };
+  var daysInMonth = function (ym) { var p = ym.split('-').map(Number); return new Date(Date.UTC(p[0], p[1], 0)).getUTCDate(); };
+
+  /* ---------- أرقام تعريف ---------- */
+  var seq = 0;
+  function newId(prefix) {
+    var rnd = '';
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      var a = new Uint32Array(2); crypto.getRandomValues(a); rnd = a[0].toString(36) + a[1].toString(36);
+    } else rnd = Math.random().toString(36).slice(2, 10);
+    seq = (seq + 1) % 1296;
+    return prefix + '_' + Date.now().toString(36) + seq.toString(36) + rnd.slice(0, 5);
+  }
+
+  /* ---------- قراءة الحالة ---------- */
+  function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+  function item(state, id) { return byId(state.items, id); }
+  function account(state, id) { return byId(state.accounts, id); }
+  function op(state, id) { return byId(state.ops, id); }
+  function active(state) { return state.ops.filter(function (o) { return !o.voided; }); }
+  function potOfAccount(state, id) { var a = account(state, id); return a ? a.pot : null; }
+  function mainAccount(state, pot) { return (state.settings.mainAccount || {})[pot] || null; }
+
+  /* الوعاء الذي يتحمل كلفة العملية: البند يحدد، و«استثنائي» أو «خارج الميزانية» يذهبان للاحتياط */
+  function burdenPot(state, o) {
+    if (o.kind !== 'expense' && o.kind !== 'refund') return null;
+    var it = item(state, o.itemId);
+    if (!it) return null;
+    if (o.isExceptional) return 'reserve';
+    if (it.pot === 'offBudget') return 'reserve';
+    return it.pot;
+  }
+  function fileOf(state, id) { return id ? byId(state.files || [], id) : null; }
+  function insideTrip(state, o) {
+    var f = fileOf(state, o.fileId);
+    return !!(f && f.type === 'trip' && f.stopsDailyNumber);
+  }
+
+  /* ---------- التحقق ---------- */
+  function validate(state, input) {
+    var e = [];
+    var k = input.kind;
+    var KINDS = ['expense', 'refund', 'income', 'transfer', 'loan', 'loanRepayment', 'debt', 'debtPayment', 'debtForgive'];
+    if (KINDS.indexOf(k) < 0) { e.push('نوع عملية غير معروف'); return e; }
+    if (!(cents(input.amount) > 0)) e.push('المبلغ يجب أن يكون أكبر من صفر');
+    if (!isDate(input.date)) e.push('التاريخ غير صحيح');
+    if (state.settings.systemStart && isDate(input.date) && input.date < state.settings.systemStart && !input.allowBeforeStart)
+      e.push('التاريخ قبل بداية النظام');
+    if (k === 'expense') {
+      if (!item(state, input.itemId)) e.push('البند مطلوب');
+    }
+    if (k === 'expense') {
+      if (input.onCredit && input.documentOnly) e.push('لا يجتمع «لم أدفع» مع «توثيق فقط»');
+      if (input.onCredit && !input.personId) e.push('اختر من أخذت منه (المورّد) عند «لم أدفع حسابه»');
+      if (!input.onCredit && !input.documentOnly && !account(state, input.accountId)) e.push('اختر حساب الدفع');
+    }
+    if (k === 'refund') {
+      var orig = op(state, input.originalOpId);
+      if (!orig || orig.kind !== 'expense' || orig.voided) e.push('اختر المصروف الأصلي');
+      else {
+        if (orig.onCredit) e.push('لا يُسجَّل مرتجع على مصروف لم يُدفع بعد');
+        if (cents(input.amount) > refundable(state, orig)) e.push('المرتجع أكبر من المتبقي من المصروف');
+        if (!orig.documentOnly && !account(state, input.accountId || orig.accountId)) e.push('اختر حساب الاسترداد');
+      }
+    }
+    if (k === 'income' || k === 'loan' || k === 'loanRepayment') {
+      if (!account(state, input.accountId)) e.push('اختر الحساب');
+    }
+    if (k === 'loan' || k === 'loanRepayment') {
+      if (!input.personId) e.push('اختر الشخص');
+    }
+    if (k === 'loanRepayment') {
+      if (cents(input.amount) > loanOutstanding(state, input.personId)) e.push('السداد أكبر من القائم على الشخص');
+    }
+    if (k === 'transfer') {
+      if (!account(state, input.fromAccountId) || !account(state, input.toAccountId)) e.push('اختر الحسابين');
+      else if (input.fromAccountId === input.toAccountId) e.push('الحسابان متطابقان');
+    }
+    if (k === 'debt') {
+      if (!input.personId) e.push('اختر الشخص أو الجهة');
+      if (input.debtKind !== 'goods' && !account(state, input.accountId)) e.push('اختر حساب الاستلام');
+    }
+    if (k === 'debtPayment' || k === 'debtForgive') {
+      var d = op(state, input.originalOpId);
+      if (!d || d.kind !== 'debt' || d.voided) e.push('اختر الدين');
+      else {
+        if (cents(input.amount) > debtOutstanding(state, d)) e.push('المبلغ أكبر من المتبقي من الدين');
+        if (k === 'debtPayment' && !account(state, input.accountId)) e.push('اختر حساب السداد');
+      }
+    }
+    return e;
+  }
+
+  /* ---------- التحويلات المعلّقة ---------- */
+  function pendingFor(state, o) {
+    var out = [];
+    if (o.voided || o.documentOnly) return out;
+    var mk = function (from, to, reason) {
+      out.push({ id: newId('tr'), amount: o.amount, fromAccountId: from, toAccountId: to, reason: reason, sourceOpId: o.id, status: 'pending', doneDate: null, date: o.date });
+    };
+    if (o.kind === 'expense' && !o.onCredit) {
+      var B = burdenPot(state, o), P = potOfAccount(state, o.accountId);
+      if (B && P && B !== P && mainAccount(state, B)) mk(mainAccount(state, B), o.accountId, 'reimburse');
+    }
+    if (o.kind === 'refund') {
+      var orig = op(state, o.originalOpId);
+      var L = o.accountId || (orig && orig.accountId);
+      var B2 = burdenPot(state, o), P2 = potOfAccount(state, L);
+      if (B2 && P2 && B2 !== P2 && mainAccount(state, B2)) mk(L, mainAccount(state, B2), 'refundLanding');
+    }
+    if (o.kind === 'debtPayment') {
+      var d = op(state, o.originalOpId);
+      var R = d && d.reservePot, P3 = potOfAccount(state, o.accountId);
+      if (R && P3 && R !== P3 && mainAccount(state, R)) mk(mainAccount(state, R), o.accountId, 'reimburse');
+    }
+    return out;
+  }
+
+  /* ---------- إنشاء عملية (يرجع ما يجب إضافته، ولا يعدّل الحالة) ---------- */
+  function create(state, input) {
+    var errors = validate(state, input);
+    if (errors.length) return { ok: false, errors: errors };
+    var o = Object.assign({}, input);
+    o.id = o.id || newId('op');
+    o.amount = riyal(cents(o.amount));
+    o.createdAt = o.createdAt || new Date().toISOString();
+    o.updatedAt = o.createdAt;
+    o.uploadedAt = '';
+    if (o.kind === 'refund') {
+      var orig = op(state, o.originalOpId);
+      o.itemId = orig.itemId; o.isExceptional = orig.isExceptional; o.documentOnly = !!orig.documentOnly;
+      o.accountId = o.accountId || orig.accountId;
+    }
+    var ops = [o], extra = [];
+    if (o.kind === 'expense' && o.onCredit) {
+      var it = item(state, o.itemId);
+      var pot = burdenPot(state, o);
+      var debt = {
+        id: newId('op'), kind: 'debt', debtKind: 'goods', date: o.date, amount: o.amount, personId: o.personId,
+        expenseOpId: o.id, itemId: o.itemId, reservePot: pot, dueDate: input.dueDate || '', reminderDate: input.reminderDate || '',
+        note: o.note || '', createdAt: o.createdAt, updatedAt: o.createdAt, uploadedAt: ''
+      };
+      ops.push(debt);
+    }
+    if (o.kind === 'debt' && o.debtKind !== 'goods') {
+      o.debtKind = 'cash'; o.reservePot = potOfAccount(state, o.accountId);
+    }
+    var temp = { ops: state.ops.concat(ops), items: state.items, accounts: state.accounts, settings: state.settings, files: state.files, transfers: state.transfers };
+    ops.forEach(function (x) { extra = extra.concat(pendingFor(temp, x)); });
+    return { ok: true, ops: ops, transfers: extra };
+  }
+  function commit(state, result) {
+    result.ops.forEach(function (o) { state.ops.push(o); });
+    result.transfers.forEach(function (t) { state.transfers.push(t); });
+    return state;
+  }
+
+  /* ---------- إلغاء عملية (أرشفة لا حذف) ---------- */
+  function voidOp(state, id, now) {
+    var o = op(state, id);
+    if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
+    if (o.voided) return { ok: true, changed: [] };
+    var changed = [o];
+    var related = active(state).filter(function (x) {
+      return x.originalOpId === o.id || x.expenseOpId === o.id;
+    });
+    if (o.kind === 'expense' && o.onCredit) {
+      var debt = active(state).filter(function (x) { return x.kind === 'debt' && x.expenseOpId === o.id; })[0];
+      if (debt && debtPaid(state, debt) > 0) return { ok: false, errors: ['عليه سدادات؛ ألغِها أولاً'] };
+    }
+    if (o.kind === 'expense') {
+      if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; }))
+        return { ok: false, errors: ['عليه مرتجع؛ ألغِه أولاً'] };
+    }
+    if (o.kind === 'debt') {
+      if (active(state).some(function (x) { return (x.kind === 'debtPayment' || x.kind === 'debtForgive') && x.originalOpId === o.id; }))
+        return { ok: false, errors: ['عليه سدادات؛ ألغِها أولاً'] };
+    }
+    if (o.kind === 'loan') {
+      if (active(state).some(function (x) { return x.kind === 'loanRepayment' && x.personId === o.personId && x.date >= o.date; }) &&
+          loanOutstanding(state, o.personId) - cents(o.amount) < 0)
+        return { ok: false, errors: ['إلغاء السلفة يجعل القائم سالباً؛ ألغِ السدادات أولاً'] };
+    }
+    var stamp = now || new Date().toISOString();
+    changed.forEach(function (x) { x.voided = true; x.updatedAt = stamp; x.uploadedAt = ''; });
+    related.forEach(function (x) { if (x.kind === 'debt' && x.expenseOpId === o.id) { x.voided = true; x.updatedAt = stamp; x.uploadedAt = ''; changed.push(x); } });
+    state.transfers.forEach(function (t) {
+      if (t.status === 'pending' && changed.some(function (c) { return c.id === t.sourceOpId; })) t.status = 'void';
+    });
+    return { ok: true, changed: changed };
+  }
+
+  /* ---------- الأرصدة ---------- */
+  function balances(state) {
+    var b = {};
+    state.accounts.forEach(function (a) { b[a.id] = cents(a.opening || 0); });
+    var add = function (id, c) { if (id in b) b[id] += c; };
+    active(state).forEach(function (o) {
+      var c = cents(o.amount);
+      if (o.documentOnly) return;
+      switch (o.kind) {
+        case 'expense': if (!o.onCredit) add(o.accountId, -c); break;
+        case 'refund': add(o.accountId, c); break;
+        case 'income': add(o.accountId, c); break;
+        case 'transfer': add(o.fromAccountId, -c); add(o.toAccountId, c); break;
+        case 'loan': add(o.accountId, -c); break;
+        case 'loanRepayment': add(o.accountId, c); break;
+        case 'debt': if (o.debtKind === 'cash') add(o.accountId, c); break;
+        case 'debtPayment': add(o.accountId, -c); break;
+      }
+    });
+    state.transfers.forEach(function (t) {
+      if (t.status === 'done') { add(t.fromAccountId, -cents(t.amount)); add(t.toAccountId, cents(t.amount)); }
+    });
+    return b;
+  }
+
+  function debtPaid(state, d) {
+    return active(state).filter(function (x) { return x.kind === 'debtPayment' && x.originalOpId === d.id; })
+      .reduce(function (s, x) { return s + cents(x.amount); }, 0);
+  }
+  function debtForgiven(state, d) {
+    return active(state).filter(function (x) { return x.kind === 'debtForgive' && x.originalOpId === d.id; })
+      .reduce(function (s, x) { return s + cents(x.amount); }, 0);
+  }
+  function debtOutstanding(state, d) { return cents(d.amount) - debtPaid(state, d) - debtForgiven(state, d); }
+  function debts(state) {
+    return active(state).filter(function (o) { return o.kind === 'debt'; }).map(function (d) {
+      return { debt: d, outstanding: riyal(debtOutstanding(state, d)) };
+    });
+  }
+  function reserved(state, pot) {
+    return active(state).filter(function (o) { return o.kind === 'debt' && o.reservePot === pot; })
+      .reduce(function (s, d) { return s + debtOutstanding(state, d); }, 0);
+  }
+  function loanOutstanding(state, personId) {
+    return active(state).reduce(function (s, o) {
+      if (o.personId !== personId) return s;
+      if (o.kind === 'loan') return s + cents(o.amount);
+      if (o.kind === 'loanRepayment') return s - cents(o.amount);
+      return s;
+    }, 0);
+  }
+
+  function potBalance(state, pot) {
+    var b = balances(state), s = 0;
+    state.accounts.forEach(function (a) { if (a.pot === pot) s += b[a.id]; });
+    state.transfers.forEach(function (t) {
+      if (t.status !== 'pending') return;
+      var pf = potOfAccount(state, t.fromAccountId), pt = potOfAccount(state, t.toAccountId);
+      if (pf === pt) return;
+      if (pt === pot) s += cents(t.amount);
+      if (pf === pot) s -= cents(t.amount);
+    });
+    return s;
+  }
+  function potAvailable(state, pot) { return potBalance(state, pot) - reserved(state, pot); }
+
+  /* ---------- رقم اليوم (الشهري) ---------- */
+  function dailyNumber(state, date) {
+    var ym = monthOf(date), rate = (state.settings.dailyRates || {})[ym];
+    if (rate == null || !(cents(rate) > 0)) return { ok: false, reason: 'noRate' };
+    var N = daysInMonth(ym), d = dayOf(date);
+    var spent = 0;
+    active(state).forEach(function (o) {
+      if (o.documentOnly || monthOf(o.date) !== ym || o.date > date) return;
+      if (burdenPot(state, o) !== 'monthly' || insideTrip(state, o)) return;
+      if (o.kind === 'expense') spent += cents(o.amount);
+      else if (o.kind === 'refund') spent -= cents(o.amount);
+    });
+    var base = cents(rate) * d, ceiling = cents(rate) * N;
+    return {
+      ok: true, month: ym, day: d, days: N, rate: Number(rate),
+      number: riyal(base - spent), spent: riyal(spent),
+      ceiling: riyal(ceiling), remaining: riyal(ceiling - spent)
+    };
+  }
+
+  /* ---------- البنود السنوية ---------- */
+  function annualRemaining(state, itemId, year) {
+    var it = item(state, itemId);
+    if (!it || it.pot !== 'annual') return null;
+    var used = 0;
+    active(state).forEach(function (o) {
+      if (o.documentOnly || o.itemId !== itemId || yearOf(o.date) !== year || o.isExceptional) return;
+      if (o.kind === 'expense') used += cents(o.amount);
+      else if (o.kind === 'refund') used -= cents(o.amount);
+    });
+    return { budget: Number(it.annualBudget || 0), used: riyal(used), remaining: riyal(cents(it.annualBudget || 0) - used) };
+  }
+  function refundable(state, orig) {
+    var got = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === orig.id; })
+      .reduce(function (s, x) { return s + cents(x.amount); }, 0);
+    return cents(orig.amount) - got;
+  }
+
+  function pendingTransfers(state) { return state.transfers.filter(function (t) { return t.status === 'pending'; }); }
+  function markDone(state, transferId, date) {
+    var t = byId(state.transfers, transferId);
+    if (!t || t.status !== 'pending') return false;
+    t.status = 'done'; t.doneDate = date; return true;
+  }
+
+  return {
+    cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
+    newId: newId, validate: validate, create: create, commit: commit, voidOp: voidOp,
+    balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
+    dailyNumber: dailyNumber, annualRemaining: annualRemaining, refundable: refundable,
+    debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
+    pendingTransfers: pendingTransfers, markDone: markDone, burdenPot: burdenPot, item: item, account: account, op: op
+  };
+});
