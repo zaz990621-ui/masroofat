@@ -15,6 +15,7 @@
       put: function (s, v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
       putMany: function (s, arr) { arr.forEach(function (v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); }); return Promise.resolve(); },
       clear: function (s) { d[s] = {}; return Promise.resolve(); },
+      del: function (s, ids) { ids.forEach(function (i) { delete d[s][i]; }); return Promise.resolve(); },
       get: function (s, k) { return Promise.resolve(d[s][k] ? JSON.parse(JSON.stringify(d[s][k])) : null); },
       _raw: d
     };
@@ -38,6 +39,13 @@
       },
       getAll: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAll()); },
       clear: function (s) { return wrap(tx(s, 'readwrite').objectStore(s).clear()); },
+      del: function (s, ids) {
+        return new Promise(function (res, rej) {
+          var t = tx(s, 'readwrite'), st = t.objectStore(s);
+          ids.forEach(function (i) { st.delete(i); });
+          t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+        });
+      },
       get: function (s, k) { return wrap(tx(s, 'readonly').objectStore(s).get(k)).then(function (v) { return v || null; }); },
       put: function (s, v) { return wrap(tx(s, 'readwrite').objectStore(s).put(v)); },
       putMany: function (s, arr) {
@@ -111,6 +119,7 @@
     d.settings.v = 2; self.state = d;
     return self.clearAll().then(function () { return self.saveAll(); });
   };
+  Store.prototype.deleteIds = function (c, ids) { return ids.length ? this.a.del(c, ids) : Promise.resolve(); };
   Store.prototype.saveSettings = function () { return this.a.put('meta', { key: 'settings', value: this.state.settings }); };
   Store.prototype.saveColl = function (c, arr) { return this.a.putMany(c, arr || this.state[c]); };
   Store.prototype.exportJSON = function () { return JSON.stringify({ app: 'masroofat', schema: SCHEMA, exportedAt: new Date().toISOString(), data: this.state }); };

@@ -57,7 +57,11 @@
   };
   UI.annualTotal = function () { return Math.round((UI.st.settings.annualTransfer || 0) * 12 * 100) / 100; };
   UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
-  UI.toast = function (t) { var e = document.getElementById('toast'); e.textContent = t; e.hidden = false; clearTimeout(UI.toast.t); UI.toast.t = setTimeout(function () { e.hidden = true; }, 2200); };
+  UI.toast = function (t, undo) {
+    var e = document.getElementById('toast'); e.textContent = t; e.className = undo ? 'u' : ''; UI.undoFn = undo || null;
+    if (undo) { var b = document.createElement('button'); b.className = 'tundo'; b.dataset.act = 'toastUndo'; b.textContent = 'تراجع'; e.appendChild(b); }
+    e.hidden = false; clearTimeout(UI.toast.t); UI.toast.t = setTimeout(function () { e.hidden = true; UI.undoFn = null; }, undo ? 7000 : 2200);
+  };
   UI.itemName = function (id) { var i = E.item(UI.st, id); return i ? i.name : '—'; };
   UI.accName = function (id) { var a = E.account(UI.st, id); return a ? a.name : '—'; };
   UI.personName = function (id) { var p = E.byId(UI.st.people, id); return p ? p.name : '—'; };

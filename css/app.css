@@ -45,8 +45,8 @@ body{overscroll-behavior:none}
 .home .hd{display:flex;align-items:center;justify-content:space-between}
 .home .chipb{align-self:center;margin-top:10px;height:34px;padding:0 14px;border-radius:17px;background:rgba(255,255,255,.16);display:flex;align-items:center;gap:8px;font-size:14px;color:#fff;border:0;font-family:inherit}
 .home .dot{width:8px;height:8px;border-radius:4px;background:#ffd23f}.home .dot.g{background:#5be3a1}.home .dot.r{background:#ff6b6b}
-.home .badge{height:40px;padding:0 12px;border-radius:20px;background:#ffd23f;color:#3d2b00;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;border:0;font-family:inherit}
-.home .num{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.home .num h1{margin:0;font-size:88px;line-height:1.2;font-weight:300;direction:ltr}
+.home .badge{height:34px;padding:0 12px 0 10px;border-radius:17px;background:rgba(255,255,255,.14);color:rgba(255,255,255,.9);display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400;border:0;font-family:inherit}.home .badge b{min-width:22px;height:22px;border-radius:11px;background:rgba(255,255,255,.28);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff}.home .mt{display:flex;align-items:center;gap:8px;font-size:16px}.home .bdot{width:10px;height:10px;border-radius:5px;border:0;padding:0;background:rgba(255,255,255,.28);position:relative}.home .bdot:after{content:"";position:absolute;inset:-14px}.home .bdot.g{background:rgba(91,227,161,.7)}.home .bdot.r{background:rgba(255,120,120,.9)}.home .bdot:not(.g):not(.r){background:rgba(255,210,63,.7)}
+.home .num{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.home .num>div:first-child{opacity:.38}.home .num h1{margin:0;font-size:88px;line-height:1.2;font-weight:300;direction:ltr}
 .days{display:flex;gap:8px;position:relative;margin-bottom:34px;border:0;background:none;color:#fff;font-family:inherit;width:100%;padding:0}
 .days:before{content:"";position:absolute;left:0;right:0;top:112px;height:1px;background:rgba(255,255,255,.7)}
 .dcol{flex:1;position:relative;height:224px}.dcol .st{position:absolute;left:50%;margin-left:-20px;display:flex;flex-direction:column;gap:3px;bottom:112px}.dcol .st i{width:40px;height:14px;border-radius:3px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.55))}
@@ -54,9 +54,13 @@ body{overscroll-behavior:none}
 .dcol .lb{position:absolute;left:0;right:0;text-align:center;top:122px}.dcol .lb div:first-child{font-size:14px;opacity:.8}.dcol .lb div:last-child{font-size:17px;direction:ltr}
 .dcol .lb.up{top:auto;bottom:122px}
 .circles{display:flex;justify-content:space-between;margin-bottom:8px}
-.circ{width:76px;height:76px;border-radius:38px;display:flex;align-items:center;justify-content:center;background:#fff;color:#1557b0;box-shadow:0 8px 20px rgba(8,25,70,.3);border:0}.circ.o{background:none;color:#fff;border:2px solid rgba(255,255,255,.8);box-shadow:none}
+.circ{width:76px;height:76px;border-radius:38px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.55));color:#1557b0;box-shadow:0 6px 16px rgba(8,25,70,.18);border:0}.circ.o{background:none;color:rgba(255,255,255,.8);border:2px solid rgba(255,255,255,.55);box-shadow:none}
 #toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#14213d;color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;z-index:99}
 .empty{color:#5b6475;text-align:center;padding:30px 0;font-size:15px}
 input[type=text],input[type=number],input[type=date],textarea{font-family:inherit}
 .field{width:100%;height:46px;border:1px solid #c5ccd8;border-radius:12px;padding:0 12px;font-size:17px;font-family:inherit;margin:6px 0}
 .foot .impact,.foot .err{margin:0 0 10px}
+
+#toast{display:flex;align-items:center;gap:14px}#toast .tundo{background:none;border:0;color:#ffd23f;font-family:inherit;font-size:14px;font-weight:600;padding:4px 2px}
+#toast[hidden]{display:none}
+#toast.u{bottom:auto;top:calc(24px + env(safe-area-inset-top))}

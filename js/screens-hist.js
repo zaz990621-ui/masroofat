@@ -34,7 +34,7 @@
     var s = UI.st, H = UI.H = UI.H || { tab: 'monthly', month: E.monthOf(UI.today()), q: '', search: false };
     var q = (H.q || '').trim(), h = '';
     var head = '<div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>السجل</h1><button class="ibtn" data-act="toggleSearch" aria-label="بحث">' + UI.ic('search', 24) + '</button></div>';
-    var ym = H.month, ops = s.ops.filter(function (o) { return E.monthOf(o.date) === ym; });
+    var ym = H.month, vcount = s.ops.filter(function (o) { return o.voided && E.monthOf(o.date) === ym; }).length, ops = s.ops.filter(function (o) { return E.monthOf(o.date) === ym && (H.showVoid || !o.voided); });
     h += tabs(H.tab);
     if (H.search) h += '<input class="field" id="hq" placeholder="ابحث باسم البند أو المورّد أو الملاحظة" value="' + esc(H.q) + '">';
     var yr = Number(ym.slice(0, 4));
@@ -52,7 +52,7 @@
         return '<div class="daysep"><span>' + UI.dateLong(d) + '</span><span>' + (dd.ok ? 'رقم نهاية اليوم <b>' + f0(dd.number) + '</b>' : '') + '</span></div>' + days[d].slice().reverse().map(opRow).join('');
       }).join('') || '<div class="empty">لا مصروفات في هذا الشهر</div>';
     } else if (H.tab === 'annual') {
-      var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && matches(o, q); });
+      var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
       var total = 0, groups = [];
       s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
         var l = yops.filter(function (o) { return o.itemId === it.id; }); if (!l.length) return;
@@ -66,6 +66,7 @@
       var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();
       h += '<div style="height:8px"></div>' + (oth.map(opRow).join('') || '<div class="empty">لا عمليات أخرى (تحويلات، دخل، سلف…)</div>');
     }
+    if (vcount) h += '<button class="mini sec" data-act="toggleVoided" style="margin:18px auto 0;display:block">' + (H.showVoid ? 'إخفاء الملغاة' : 'إظهار الملغاة (' + UI.ar(vcount) + ')') + '</button>';
     return '<div class="page">' + head + '<div class="body">' + h + '</div></div>';
   };
 
@@ -82,13 +83,14 @@
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
     R('ملاحظة', esc(o.note));
-    if (o.voided) R('الحالة', 'ملغاة');
+    if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
     tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم' : 'أُلغي'); });
     if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
     var foot = UI.err();
     if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
     if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
+    else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
     return UI.page('تفاصيل العملية', rows, foot, it ? UI.potLabel[it.pot] + ' · ' + esc(it.name) : KIND[o.kind]);
   };
 

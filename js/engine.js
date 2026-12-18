@@ -196,12 +196,45 @@
         return { ok: false, errors: ['إلغاء السلفة يجعل القائم سالباً؛ ألغِ السدادات أولاً'] };
     }
     var stamp = now || new Date().toISOString();
-    changed.forEach(function (x) { x.voided = true; x.updatedAt = stamp; x.uploadedAt = ''; });
-    related.forEach(function (x) { if (x.kind === 'debt' && x.expenseOpId === o.id) { x.voided = true; x.updatedAt = stamp; x.uploadedAt = ''; changed.push(x); } });
+    related.forEach(function (x) { if (x.kind === 'debt' && x.expenseOpId === o.id) changed.push(x); });
+    changed.forEach(function (x) { x.voided = true; x.voidedAt = stamp; x.updatedAt = stamp; x.uploadedAt = ''; });
     state.transfers.forEach(function (t) {
       if (t.status === 'pending' && changed.some(function (c) { return c.id === t.sourceOpId; })) t.status = 'void';
     });
     return { ok: true, changed: changed };
+  }
+
+  /* ---------- التراجع عن الإلغاء ---------- */
+  function unvoidOp(state, id, now) {
+    var o = op(state, id);
+    if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
+    if (!o.voided) return { ok: true, changed: [] };
+    var orig = o.originalOpId && op(state, o.originalOpId);
+    if (orig && orig.voided) return { ok: false, errors: ['المصروف الأصلي ملغى؛ استرجعه أولاً'] };
+    if (o.kind === 'refund' && orig && cents(o.amount) > refundable(state, orig)) return { ok: false, errors: ['لا يتسع المصروف الأصلي لهذا المرتجع'] };
+    var changed = [o];
+    state.ops.forEach(function (x) { if (x.voided && x.kind === 'debt' && x.expenseOpId === o.id) changed.push(x); });
+    var stamp = now || new Date().toISOString();
+    changed.forEach(function (x) { x.voided = false; delete x.voidedAt; x.updatedAt = stamp; x.uploadedAt = ''; });
+    state.transfers.forEach(function (t) {
+      if (t.status === 'void' && changed.some(function (c) { return c.id === t.sourceOpId; })) t.status = 'pending';
+    });
+    return { ok: true, changed: changed };
+  }
+
+  /* ---------- حذف نهائي (للملغاة فقط) ---------- */
+  function deleteOp(state, id) {
+    var o = op(state, id);
+    if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
+    if (!o.voided) return { ok: false, errors: ['ألغِ العملية أولاً'] };
+    var gone = [o.id];
+    state.ops.forEach(function (x) { if (x.voided && x.kind === 'debt' && x.expenseOpId === o.id) gone.push(x.id); });
+    var blocker = state.ops.some(function (x) { return !x.voided && (x.originalOpId === o.id || x.expenseOpId === o.id); });
+    if (blocker) return { ok: false, errors: ['عليه عمليات مرتبطة؛ احذفها أو ألغها أولاً'] };
+    var tr = state.transfers.filter(function (t) { return gone.indexOf(t.sourceOpId) >= 0; }).map(function (t) { return t.id; });
+    state.ops = state.ops.filter(function (x) { return gone.indexOf(x.id) < 0; });
+    state.transfers = state.transfers.filter(function (t) { return tr.indexOf(t.id) < 0; });
+    return { ok: true, opIds: gone, transferIds: tr };
   }
 
   /* ---------- الأرصدة ---------- */
@@ -329,7 +362,7 @@
 
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
-    newId: newId, validate: validate, create: create, commit: commit, voidOp: voidOp,
+    newId: newId, validate: validate, create: create, commit: commit, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, annualRemaining: annualRemaining, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,

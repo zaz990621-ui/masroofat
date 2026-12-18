@@ -101,10 +101,25 @@
       UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     voidOp: function (t) {
-      if (!confirm('إلغاء هذه العملية؟ تبقى في السجل مشطوبة ولا تُحسب.')) return;
-      var r = E.voidOp(UI.st, t.dataset.id); if (!r.ok) return fail(r.errors);
-      UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('أُلغيت'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
+      var id = t.dataset.id, r = E.voidOp(UI.st, id); if (!r.ok) return fail(r.errors);
+      UI.save({ ops: r.changed, transfers: 1 }).then(function () {
+        UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
+        UI.toast('أُلغيت العملية', function () { A.unvoidOp({ dataset: { id: id } }, true); });
+      });
     },
+    unvoidOp: function (t, quiet) {
+      var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);
+      UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('أُرجعت العملية'); UI.render(); });
+    },
+    deleteOp: function (t) {
+      if (!confirm('حذف العملية نهائياً؟ لا يمكن التراجع عن الحذف.')) return;
+      var r = E.deleteOp(UI.st, t.dataset.id); if (!r.ok) return fail(r.errors);
+      Promise.all([UI.store.deleteIds('ops', r.opIds), UI.store.deleteIds('transfers', r.transferIds)]).then(function () {
+        UI.toast('حُذفت نهائياً'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
+      });
+    },
+    toastUndo: function () { var f = UI.undoFn; UI.undoFn = null; document.getElementById('toast').hidden = true; if (f) f(); },
+    toggleVoided: function () { UI.H.showVoid = !UI.H.showVoid; UI.render(); },
     saveRefund: function (t) {
       var D = UI.D, s = UI.st, r = E.create(s, { kind: 'refund', amount: UI.pf(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount });
       if (!r.ok) return fail(r.errors);
