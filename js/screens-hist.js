@@ -48,8 +48,10 @@
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d) {
-        var dd = E.dailyNumber(s, d);
-        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span><span>' + (dd.ok ? 'رقم نهاية اليوم <b>' + f0(dd.number) + '</b>' : '') + '</span></div>' + days[d].slice().reverse().map(opRow).join('');
+        var dd = E.dailyNumber(s, d), pv = E.dayOf(d) > 1 ? E.dailyNumber(s, UI.addDays(d, -1)) : null, net = dd.ok ? (pv && pv.ok ? dd.number - pv.number : dd.number) : null;
+        var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '" title="صافي اليوم">' + (net < -0.004 ? '−' : '') + f2(Math.abs(net)) + '</span>';
+        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span>' + nt + '</div>' + days[d].slice().reverse().map(opRow).join('') +
+          (dd.ok ? '<div class="dayft"><span>رقم نهاية اليوم</span><b class="' + (dd.number < 0 ? 'neg' : '') + '">' + f2(dd.number) + '</b></div>' : '');
       }).join('') || '<div class="empty">لا مصروفات في هذا الشهر</div>';
     } else if (H.tab === 'annual') {
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
@@ -74,7 +76,7 @@
     var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('العملية', '<div class="empty">غير موجودة</div>');
     var it = o.itemId && E.item(s, o.itemId), rows = '';
     var R = function (l, v) { if (v) rows += '<div class="row"><span class="l">' + l + '</span><span class="v">' + v + '</span></div>'; };
-    rows += '<div class="amount">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
+    rows += '<div class="amount sr">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
     R('النوع', KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
     R('التاريخ', UI.dateLong(o.date) + ' ' + UI.ar(o.date.slice(0, 4)));
     if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
@@ -82,6 +84,7 @@
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
+    if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
     if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
@@ -89,9 +92,23 @@
     if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
     var foot = UI.err();
     if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
+    if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId) foot += '<button class="cta sec" data-act="editOpOpen" data-id="' + o.id + '">تعديل البند والدفع</button>';
     if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
     else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
     return UI.page('تفاصيل العملية', rows, foot, it ? UI.potLabel[it.pot] + ' · ' + esc(it.name) : KIND[o.kind]);
+  };
+
+  S.editOp = function (p) {
+    var s = UI.st, o = E.op(s, p.id), D = UI.D; if (!o) return UI.page('تعديل', '<div class="empty">غير موجودة</div>');
+    var pots = { monthly: 'شهري', annual: 'سنوي', offBudget: 'خارج الميزانية' }, io = [];
+    ['monthly', 'annual', 'offBudget'].forEach(function (pt) { s.items.filter(function (i) { return i.pot === pt && !i.archived; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { io.push({ v: i.id, t: pots[pt] + ' · ' + i.name }); }); });
+    var ao = UI.accOpts(null, true); if (o.accountId && !ao.some(function (a) { return a.v === o.accountId; })) ao.push({ v: o.accountId, t: UI.accName(o.accountId) });
+    var h = '<div class="amount sr">' + f2(o.amount) + '</div>' + UI.rowSel('البند', 'eitem', io, D.eitem);
+    if (!o.documentOnly) h += UI.rowSel('دفعت بـ', 'eacc', ao, D.eacc);
+    var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
+    if (!o.documentOnly) h += '<div class="impact">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه من ' + (PL[B]) + ' إلى ' + esc(UI.accName(D.eacc)) : ' ولا يلزم تحويل') + '.</div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin-top:8px">يُحدَّث الرقم اليومي وأرصدة الأوعية فوراً؛ يبقى الأصل محفوظاً في العملية.</div>';
+    return UI.page('تعديل العملية', h, UI.err() + '<button class="cta" data-act="saveEditOp" data-id="' + o.id + '">حفظ التعديل</button>');
   };
 
   /* ---------- المرتجع ---------- */

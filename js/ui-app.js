@@ -8,6 +8,22 @@
   UI.render = function () {
     var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
     $('#app').innerHTML = f(UI.cur.p);
+    UI.animNum();
+  };
+  /* حركة الرقم اليومي: ينزل (أو يصعد) من القيمة السابقة إلى الجديدة */
+  UI.animNum = function () {
+    var e = document.getElementById('dnum'); if (!e || e.dataset.from == null) return;
+    var a = Number(e.dataset.from), b = Number(e.dataset.to), dur = 1100, t0 = null;
+    delete e.dataset.from;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { e.textContent = UI.f0(b); return; }
+    function step(ts) {
+      if (!document.body.contains(e)) return;
+      if (t0 == null) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur), v = a + (b - a) * (1 - Math.pow(1 - k, 3));
+      e.textContent = UI.f0(k >= 1 ? b : v);
+      if (k < 1) requestAnimationFrame(step);
+    }
+    setTimeout(function () { requestAnimationFrame(step); }, 350);
   };
   function rerenderKeep() {
     var a = document.activeElement, id = a && a.id, pos = a && a.selectionStart;
@@ -96,6 +112,7 @@
       var r = input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
       if (!r.ok) { if (created) { /* الشخص يبقى، لا ضرر */ } return fail(r.errors); }
       if (!input.jarId) E.commit(s, r);
+      if (UI.carAfterSave) UI.carAfterSave(input);
       var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
       UI.sortOps();
       UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
@@ -106,6 +123,14 @@
         UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
         UI.toast('أُلغيت العملية', function () { A.unvoidOp({ dataset: { id: id } }, true); });
       });
+    },
+    editOpOpen: function (t) {
+      var o = E.op(UI.st, t.dataset.id); UI.D = { eitem: o.itemId, eacc: o.accountId }; UI.go('editOp', { id: o.id });
+    },
+    saveEditOp: function (t) {
+      var D = UI.D, r = E.editOp(UI.st, t.dataset.id, { itemId: D.eitem, accountId: D.eacc }); if (!r.ok) return fail(r.errors);
+      if (!r.changed.length) return A.back();
+      UI.save({ ops: r.changed, transfers: 1 }).then(function () { return UI.store.deleteIds('transfers', r.removed); }).then(function () { UI.toast('تم التعديل'); UI.back(); });
     },
     unvoidOp: function (t, quiet) {
       var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);

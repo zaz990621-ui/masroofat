@@ -12,7 +12,8 @@
     if (!dn.ok) {
       h += '<div class="num"><div style="font-size:18px">الرقم اليومي غير محدد</div><button class="mini" style="margin-top:14px;background:#fff;color:#1557b0" data-go="settingsMoney">حدّده الآن</button></div><div style="height:100px"></div>';
     } else {
-      h += '<div class="num"><div style="font-size:18px">متاح اليوم</div><h1>' + f0(dn.number) + '</h1></div>';
+      var pn = UI.lastNum, anim = pn != null && Math.abs(pn - dn.number) >= 0.005; UI.lastNum = dn.number;
+      h += '<div class="num"><div style="font-size:18px">متاح اليوم</div><h1 class="sr" id="dnum" style="font-size:' + (f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 8 ? 66 : f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 10 ? 54 : 46) + 'px;white-space:nowrap"' + (anim ? ' data-from="' + pn + '" data-to="' + dn.number + '"' : '') + '>' + f0(anim ? pn : dn.number) + '</h1></div>';
       var cols = '', vals = [];
       [0, 1, 2].forEach(function (i) {
         var d = UI.addDays(t, i), v = dn.number + dn.rate * i;
@@ -34,9 +35,9 @@
 
   S.menu = function () {
     var s = UI.st, nb = UI.badgeCount(), nd = E.debts(s).filter(function (d) { return d.outstanding > 0; }).length;
-    var rows = [['pending', 'بانتظار إجراء', nb], ['debts', 'الديون والسلف', nd], ['jars', 'حصالاتي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
+    var rows = [['pending', 'بانتظار إجراء', nb], ['debts', 'الديون والسلف', nd], ['cars', 'السيارات', UI.carDue ? UI.carDue() : 0], ['jars', 'حصالاتي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
     return UI.page('القائمة', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') +
-      '<div class="empty" style="font-size:13px">قريباً: السيارات، أغراضي، الملفات، الطلبات، الأرشيف، الأرقام السرية</div>');
+      '<div class="empty" style="font-size:13px">قريباً: أغراضي، الملفات، الطلبات، الأرشيف، الأرقام السرية</div>');
   };
 
   S.plus = function () {
@@ -75,7 +76,7 @@
   /* ---------- لوحة المبلغ ---------- */
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0';
-    var h = '<div class="amount" id="amtdisp">' + esc(amt) + '</div>' +
+    var h = '<div class="amount sr" id="amtdisp">' + esc(amt) + '</div>' +
       UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
     return '<div class="page"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
@@ -104,6 +105,8 @@
     if (D.onCredit) { var nm = (D.supplier || '').trim(), pr = nm && UI.st.people.filter(function (x) { return x.name === nm; })[0]; if (pr) input.personId = pr.id; else if (nm) input.personId = '__pending'; }
     else if (D.supplier) input.supplier = D.supplier;
     if (D.jarId) input.jarId = D.jarId;
+    var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
+    if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? cs[0].id : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
     var det = [], n = D.nlines || 1;
     for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0 }); }
     if (det.length) input.details = det;
@@ -111,9 +114,11 @@
   };
   function entry(kind) {
     var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st;
-    var h = '<div class="amount">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
+    var h = '<div class="amount sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
     h += '<div class="row"><span class="l">البند</span><span class="v">' + esc(it.name) + '</span></div>';
     if (!D.onCredit && !D.documentOnly) h += UI.rowSel('دفعت بـ', 'accountId', UI.accOpts(null, true), D.accountId);
+    var cs2 = UI.cars ? UI.cars() : [];
+    if (cs2.length && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'carId', cs2.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? cs2[0].id : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
     h += UI.rowDate('التاريخ', 'date', D.date);
     if (kind === 'big') {
       var jr = E.jars(s).filter(function (i) { return i.complete; });

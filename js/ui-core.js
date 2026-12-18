@@ -104,6 +104,7 @@
     var s = UI.st, out = [], m = E.monthOf(UI.today());
     var ch = s.items.filter(function (i) { return i.key === 'charity' && !i.archived; })[0];
     if (ch && UI.today().slice(8) >= '15' && !s.ops.some(function (o) { return !o.voided && o.itemId === ch.id && E.monthOf(o.date) === m; }) && !(s.settings.dismissed || {})['charity' + m]) out.push({ key: 'charity' + m, text: 'الصدقة لم تُسجَّل هذا الشهر' });
+    if (UI.carReminders) out = out.concat(UI.carReminders());
     return out;
   };
   UI.backupAge = function () {

@@ -204,6 +204,29 @@
     return { ok: true, changed: changed };
   }
 
+  /* ---------- تعديل البند ومصدر الدفع لمصروف مُدخَل ---------- */
+  function editOp(state, id, patch, now) {
+    var o = op(state, id);
+    if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
+    if (o.onCredit) return { ok: false, errors: ['مصروف «لم يُدفع» يُعدَّل بإلغائه وإعادة إدخاله'] };
+    if (o.jarId) return { ok: false, errors: ['مشتريات الحصالة تُعدَّل بإلغائها وإعادة إدخالها'] };
+    if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; })) return { ok: false, errors: ['عليه مرتجع؛ ألغِ المرتجع أولاً'] };
+    var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id; });
+    if (mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ ألغِ العملية وأعد إدخالها'] };
+    var itemId = patch.itemId || o.itemId, accountId = o.documentOnly ? o.accountId : (patch.accountId || o.accountId);
+    if (!item(state, itemId)) return { ok: false, errors: ['البند غير صحيح'] };
+    if (!o.documentOnly && !account(state, accountId)) return { ok: false, errors: ['اختر حساب الدفع'] };
+    if (itemId === o.itemId && accountId === o.accountId) return { ok: true, changed: [], removed: [], added: [] };
+    var stamp = now || new Date().toISOString();
+    o.edits = (o.edits || []).concat([{ at: stamp, itemId: o.itemId, accountId: o.accountId }]);
+    o.itemId = itemId; o.accountId = accountId; if (item(state, itemId).pot !== 'annual') o.isExceptional = false; o.updatedAt = stamp; o.uploadedAt = '';
+    var removed = mine.map(function (t) { return t.id; });
+    state.transfers = state.transfers.filter(function (t) { return removed.indexOf(t.id) < 0; });
+    var added = pendingFor(state, o);
+    added.forEach(function (t) { state.transfers.push(t); });
+    return { ok: true, changed: [o], removed: removed, added: added };
+  }
+
   /* ---------- التراجع عن الإلغاء ---------- */
   function unvoidOp(state, id, now) {
     var o = op(state, id);
@@ -362,7 +385,7 @@
 
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
-    newId: newId, validate: validate, create: create, commit: commit, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
+    newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, annualRemaining: annualRemaining, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
