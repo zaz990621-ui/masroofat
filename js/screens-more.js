@@ -90,16 +90,16 @@
   };
   S.jarNew = function () {
     var D = UI.D; if (D.jn == null) UI.D = D = { jn: 1, jmode: 'months', jmonths: '12' };
-    var t = parseFloat(D.jtarget) || 0, calc = '';
-    if (t > 0 && D.jmode === 'months' && parseFloat(D.jmonths) > 0) calc = f0(t - (parseFloat(D.jopen) || 0)) + ' ÷ ' + D.jmonths + ' = ' + f0(Math.ceil((t - (parseFloat(D.jopen) || 0)) / parseFloat(D.jmonths))) + ' ريال شهرياً';
-    if (t > 0 && D.jmode === 'inst' && parseFloat(D.jinst) > 0) calc = 'يكتمل بعد ' + UI.ar(Math.ceil((t - (parseFloat(D.jopen) || 0)) / parseFloat(D.jinst))) + ' شهراً';
+    var t = UI.pf(D.jtarget) || 0, calc = '';
+    if (t > 0 && D.jmode === 'months' && UI.pf(D.jmonths) > 0) calc = f0(t - (UI.pf(D.jopen) || 0)) + ' ÷ ' + D.jmonths + ' = ' + f0(Math.ceil((t - (UI.pf(D.jopen) || 0)) / UI.pf(D.jmonths))) + ' ريال شهرياً';
+    if (t > 0 && D.jmode === 'inst' && UI.pf(D.jinst) > 0) calc = 'يكتمل بعد ' + UI.ar(Math.ceil((t - (UI.pf(D.jopen) || 0)) / UI.pf(D.jinst))) + ' شهراً';
     return UI.page('حصالة جديدة', UI.rowText('الاسم', 'jname', D.jname, 'مثال: جوال جديد') + numRow('الهدف', 'jtarget', D.jtarget, '0') + numRow('رصيد افتتاحي', 'jopen', D.jopen, 'إن كان فيها مبلغ') +
       '<div class="seg"><button data-jmode="months" class="' + (D.jmode === 'months' ? 'on' : '') + '">عدد الأشهر</button><button data-jmode="inst" class="' + (D.jmode === 'inst' ? 'on' : '') + '">القسط الشهري</button></div>' +
       (D.jmode === 'months' ? numRow('عدد الأشهر', 'jmonths', D.jmonths) : numRow('القسط الشهري', 'jinst', D.jinst)) + (calc ? '<div class="impact" style="margin:14px 0 0">' + calc + '<br>يظهر كسطر في تحويلات إقفال الشهر حتى تضغط «تم»</div>' : ''), UI.err() + '<button class="cta" data-act="saveJar">إنشاء</button>');
   };
   S.jarDeposit = function (p) {
     var s = UI.st, i = E.jarInfo(s, p.id), D = UI.D; if (D.jdFor !== p.id) UI.D = D = { jdFor: p.id, jdamount: '', jddate: UI.today(), jdfrom: s.settings.mainAccount.reserve };
-    var a = parseFloat(D.jdamount) || 0, after = i.balance + a;
+    var a = UI.pf(D.jdamount) || 0, after = i.balance + a;
     return UI.page('إيداع إضافي', '<div class="card"><b>' + esc(i.jar.name) + '</b><div class="s" style="font-size:14px;color:#5b6475">الرصيد ' + f0(i.balance) + ' من ' + f0(i.jar.target) + ' · أعلى مبلغ مسموح ' + f0(i.remaining) + '</div></div>' + numRow('المبلغ', 'jdamount', D.jdamount) + UI.rowSel('من أين؟', 'jdfrom', UI.accOpts(['reserve', 'future', 'monthly']), D.jdfrom) + UI.rowDate('التاريخ', 'jddate', D.jddate) +
       (a > 0 ? '<div class="impact" style="margin:14px 0 0">الرصيد بعد الإيداع <b>' + f0(after) + '</b> من ' + f0(i.jar.target) + '<br>تحويل، وليس مصروفاً: لا يمس الشهري ولا السنوي</div>' : ''), UI.err() + '<button class="cta" data-act="saveJarDeposit" data-id="' + p.id + '">إيداع</button>');
   };
@@ -107,7 +107,7 @@
   /* ---------- إقفال الشهر ---------- */
   S.closeMonth = function () {
     var s = UI.st, D = UI.D; if (D.cmFor == null) {
-      var ym = E.monthOf(UI.today()); while (E.closeOf(s, ym) && ym < E.monthOf(UI.today())) ym = UI.shiftMonth(ym, 1);
+      var ym = UI.closeDue() || E.monthOf(UI.today());
       var cur = (s.settings.dailyRates || {})[ym];
       UI.D = D = { cmFor: ym, cmactual: '', cmrate: cur ? String(cur) : '', cmsal: String(s.settings.salary || '') };
     }
@@ -118,12 +118,12 @@
       return UI.page('إقفال ' + UI.monthName(ym2), h);
     }
     if (!dn.ok) return UI.page('إقفال الشهر', h + '<div class="empty">حدّد الرقم اليومي لهذا الشهر من الإعدادات أولاً</div>');
-    var pv = UI.closePv = E.closePreview(s, ym2, parseFloat(D.cmactual) || 0, parseFloat(D.cmrate) || 0);
+    var pv = UI.closePv = E.closePreview(s, ym2, UI.pf(D.cmactual) || 0, UI.pf(D.cmrate) || 0);
     h += '<div class="card"><div style="font-size:14px;color:#5b6475">المتبقي المتوقع</div><div class="amount" style="padding:0;font-size:40px">' + f0(dn.remaining) + '</div><div style="font-size:13px;color:#5b6475;text-align:center">صُرف ' + f0(dn.spent) + ' من ' + f0(dn.ceiling) + ' · يومية ' + f0(dn.rate) + ' × ' + N + ' يوماً</div></div>';
     h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
     h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);
-    if (D.cmactual !== '' && parseFloat(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(parseFloat(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + '</div></div>';
+    if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + '</div></div>';
     return UI.page('إقفال ' + UI.monthName(ym2), h, UI.err() + '<button class="cta" data-act="doClose">التالي · التحويلات</button>');
   };
   S.closeTransfers = function (p) {
@@ -150,22 +150,39 @@
 
   /* ---------- الإعدادات ---------- */
   S.settings = function () {
-    var rows = [['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
+    var rows = [['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
     return UI.page('الإعدادات', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
   };
   S.settingsMoney = function () {
     var s = UI.st, set = s.settings, cur = E.monthOf(UI.today()), start = E.monthOf(set.systemStart), months = [], m = start;
     while (m <= UI.shiftMonth(cur, 1) && months.length < 40) { months.push(m); m = UI.shiftMonth(m, 1); }
     var h = '<div class="sect">اليومية لكل شهر</div>' + months.map(function (m) { return numRow(UI.monthName(m), 'rate_' + m, (set.dailyRates || {})[m] || '', 'اليومية'); }).join('');
-    h += '<div class="sect">الراتب والتوزيع</div>' + numRow('الراتب الشهري', 'set_salary', set.salary || '') + numRow('حصة السنوي من الراتب', 'set_annualTransfer', set.annualTransfer || '') + numRow('سقف الاحتياط', 'set_reserveCap', set.reserveCap || '') + numRow('الميزانية السنوية المعتمدة', 'set_annualBudgetTotal', set.annualBudgetTotal || '');
+    h += '<div class="sect">الراتب والتوزيع</div>' + numRow('الراتب الشهري', 'set_salary', set.salary || '') + numRow('قسط السنوي الشهري', 'set_annualTransfer', set.annualTransfer || '') + '<div class="row"><span class="l">الميزانية السنوية المعتمدة<small>القسط × ١٢، تُحسب وحدها</small></span><span class="v"><b>' + f0(UI.annualTotal()) + '</b></span></div>' + numRow('سقف الاحتياط', 'set_reserveCap', set.reserveCap || '');
     h += '<div class="sect">بداية النظام</div><div class="row"><span class="l">لا تُقبل عمليات قبل</span><span class="v">' + UI.dateShort(set.systemStart) + '</span><input class="ov" type="date" id="set_systemStart" value="' + set.systemStart + '"></div>';
     return UI.page('الرقم اليومي والراتب', h, '<button class="cta" data-act="saveMoney">حفظ</button>');
   };
   S.settingsAccounts = function () {
-    var s = UI.st, b = E.balances(s);
-    var h = '<div style="font-size:13px;color:#5b6475;margin:6px 0">الرصيد الحالي = الافتتاحي + العمليات. ضع الافتتاحي كما هو في حسابك قبل أول عملية في التطبيق.</div>';
-    h += s.accounts.map(function (a) { return '<div class="sect" style="margin-bottom:0">' + esc(a.name) + ' · الرصيد الحالي ' + f2(E.riyal(b[a.id])) + '</div>' + numRow('افتتاحي', 'open_' + a.id, a.opening || 0); }).join('');
-    return UI.page('الحسابات والأرصدة', h, '<button class="cta" data-act="saveAccounts">حفظ</button>');
+    var s = UI.st, b = E.balances(s), pots = {};
+    var h = '<div style="font-size:13px;color:#5b6475;margin:6px 0">الوعاء قد يمتد على عدة حسابات (مثل الاحتياط في بنك١ وبرق وSTC). علامة «مصدر دفع» تتحكم بظهور الحساب في «دفعت بـ». الأرصدة الافتتاحية تُدخل مرة واحدة ثم تُقفل.</div>';
+    var order = ['monthly', 'annual', 'reserve', 'jars', 'future', 'loans'], any = false;
+    order.forEach(function (pot) {
+      var l = s.accounts.filter(function (a) { return a.pot === pot; }); if (!l.length) return;
+      var tot = l.reduce(function (t, a) { return t + (b[a.id] || 0); }, 0);
+      h += '<div class="sect">وعاء ' + UI.potNames[pot] + ' · ' + f2(E.riyal(tot)) + '</div>';
+      l.forEach(function (a) {
+        h += '<div class="card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + esc(a.name) + (a.archived ? ' (مؤرشف)' : '') + '</b><span style="color:#5b6475">' + f2(E.riyal(b[a.id] || 0)) + '</span></div>' +
+          '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="mini ' + (UI.isPay(a) ? '' : 'sec') + '" data-act="togglePay" data-id="' + a.id + '">' + (UI.isPay(a) ? '✓ مصدر دفع' : 'ليس مصدر دفع') + '</button><button class="mini sec" data-act="archiveAcc" data-id="' + a.id + '">' + (a.archived ? 'تفعيل' : 'أرشفة') + '</button></div>' +
+          (a.locked ? '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>' : numRow('افتتاحي', 'open_' + a.id, a.opening || 0)) + '</div>';
+      });
+    });
+    h += '<button class="item" data-go="accountNew"><span style="color:#1557b0">＋ حساب جديد</span></button>';
+    var un = s.accounts.some(function (a) { return !a.locked; });
+    return UI.page('الحسابات والأرصدة', h, un ? '<div style="display:flex;gap:8px"><button class="cta sec" data-act="saveAccounts">حفظ مؤقت</button><button class="cta" data-act="lockAccounts">اعتماد وقفل</button></div>' : '');
+  };
+  S.accountNew = function () {
+    var D = UI.D; if (D.acpot == null) D.acpot = 'reserve'; if (D.acpay == null) D.acpay = false;
+    var pots = Object.keys(UI.potNames).map(function (k) { return { v: k, t: UI.potNames[k] }; });
+    return UI.page('حساب جديد', UI.err() + UI.rowText('اسم الحساب', 'acname', D.acname || '', 'مثال: برق') + UI.rowSel('الوعاء الذي يتبعه', 'acpot', pots, D.acpot) + UI.rowTog('مصدر دفع', 'acpay', D.acpay, 'يظهر في «دفعت بـ»') + numRow('الرصيد الافتتاحي', 'acopen', D.acopen || '', '0.00'), '<button class="cta" data-act="saveAccountNew">حفظ</button>');
   };
   S.settingsItems = function () {
     var s = UI.st, h = '';
@@ -174,6 +191,8 @@
         return '<div class="row"><input class="inl" id="iname_' + i.id + '" value="' + esc(i.name) + '" style="width:54%;text-align:right">' + (g[0] === 'annual' ? '<input class="inl" id="ibud_' + i.id + '" inputmode="decimal" placeholder="الميزانية" value="' + esc(i.annualBudget || '') + '" style="width:30%;direction:ltr">' : '') + '<button class="mini sec" data-act="archiveItem" data-id="' + i.id + '">' + (i.archived ? 'تفعيل' : 'أرشفة') + '</button></div>';
       }).join('') + '<button class="item" data-act="addItem" data-pot="' + g[0] + '"><span style="color:#1557b0">＋ بند جديد</span></button>';
     });
+    var alloc = s.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + (i.annualBudget || 0); }, 0);
+    h = UI.err() + '<div class="card"><div style="display:flex;justify-content:space-between"><span>موزَّع على البنود السنوية</span><b>' + f0(alloc) + ' / ' + f0(UI.annualTotal()) + '</b></div><div style="font-size:13px;color:#5b6475">غير الموزَّع: ' + f0(UI.annualTotal() - alloc) + '. الإجمالي مقفل؛ بند جديد في منتصف السنة يُموَّل بنقل من بند آخر.</div></div>' + h;
     return UI.page('البنود', h, '<button class="cta" data-act="saveItems">حفظ</button>');
   };
   S.exceptional = function () {

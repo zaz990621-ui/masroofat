@@ -17,7 +17,7 @@
   function fail(errs) { UI.cur.err = errs; UI.render(); window.scrollTo(0, document.body.scrollHeight); }
   function lastAcc(pot) { var l = UI.st.settings.lastAcc || {}; return l[pot] || UI.st.settings.mainAccount[pot === 'offBudget' ? 'reserve' : 'monthly']; }
   function nv(id) { var e = document.getElementById(id); return e ? e.value : ''; }
-  var num = function (id) { var v = parseFloat(nv(id)); return isNaN(v) ? 0 : v; };
+  var num = function (id) { var v = UI.pf(nv(id)); return isNaN(v) ? 0 : v; };
 
   /* ---------- النقرات ---------- */
   document.addEventListener('click', function (e) {
@@ -50,19 +50,21 @@
     if (d.dtab) { UI.D.dtab = d.dtab; return UI.render(); }
     if (d.jmode) { UI.D.jmode = d.jmode; return UI.render(); }
     if (d.cmshift) { UI.D.cmFor = UI.shiftMonth(UI.D.cmFor, Number(d.cmshift)); return UI.render(); }
-    if (d.act && A[d.act]) A[d.act](t);
+    if (d.act && A[d.act]) A[d.act](t); else if (d.act && UI.extra && UI.extra[d.act]) UI.extra[d.act](t);
   });
 
   /* ---------- الحقول ---------- */
   document.addEventListener('input', function (e) {
     var el = e.target; if (!el.id) return;
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
+    var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
-    if (LIVE[el.id]) rerenderKeep();
+    if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id)) rerenderKeep();
   });
   document.addEventListener('change', function (e) {
     var el = e.target; if (!el.id) return;
     if (el.id === 'impfile') return importFile(el.files[0]);
+    if (el.id === 'dbfile') return UI.extra.dbFile(el.files[0]);
     if (el.tagName === 'SELECT' && el.value === '__new') { var id = UI.askPerson(); UI.D[el.id] = id || ''; return UI.render(); }
     UI.D[el.id] = el.value;
     if (el.tagName === 'SELECT' || el.type === 'date') UI.render();
@@ -74,12 +76,18 @@
     home: function () { UI.home(); },
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
     amountNext: function () {
-      var D = UI.D, v = parseFloat(D.amountStr);
+      var D = UI.D, v = UI.pf(D.amountStr);
       if (!(v > 0)) { return fail(['اكتب المبلغ أولاً']); }
       UI.cur.err = null;
       var it = E.item(UI.st, D.itemId);
       UI.go(it.pot === 'monthly' ? 'entry' : it.pot === 'annual' ? 'entryAnnual' : 'entryBig');
     },
+    quickSave: function () {
+      var D = UI.D, v = UI.pf(D.amountStr); if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);
+      UI.cur.err = null; A.saveExpense();
+    },
+    addLine: function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); },
+    toggleOpts: function () { UI.D.showOpts = !UI.D.showOpts; UI.render(); },
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
     dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.key] = 1; UI.save({ settings: true }); UI.render(); },
     saveExpense: function () {
@@ -98,30 +106,30 @@
       UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('أُلغيت'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
     },
     saveRefund: function (t) {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'refund', amount: parseFloat(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount });
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'refund', amount: UI.pf(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount });
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم المرتجع'); UI.home(); });
     },
     saveTransfer: function () {
       var D = UI.D, s = UI.st, input;
-      if (D.tmode === 'loan') input = { kind: 'loan', amount: parseFloat(D.tamount), date: D.tdate, personId: D.tperson, accountId: s.settings.mainAccount.loans, note: D.tnote || undefined };
-      else input = { kind: 'transfer', amount: parseFloat(D.tamount), date: D.tdate, fromAccountId: D.tfrom, toAccountId: D.tto, note: D.tnote || undefined };
+      if (D.tmode === 'loan') input = { kind: 'loan', amount: UI.pf(D.tamount), date: D.tdate, personId: D.tperson, accountId: s.settings.mainAccount.loans, note: D.tnote || undefined };
+      else input = { kind: 'transfer', amount: UI.pf(D.tamount), date: D.tdate, fromAccountId: D.tfrom, toAccountId: D.tto, note: D.tnote || undefined };
       var r = E.create(s, input); if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     saveIncome: function () {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'income', amount: parseFloat(D.iamount), date: D.idate, accountId: D.iacc, note: D.inote || undefined });
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'income', amount: UI.pf(D.iamount), date: D.idate, accountId: D.iacc, note: D.inote || undefined });
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     done: function (t) { E.markDone(UI.st, t.dataset.id, UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
     saveDebt: function () {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: parseFloat(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: UI.pf(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     savePay: function (t) {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debtPayment', amount: parseFloat(D.pamount), date: D.pdate, originalOpId: t.dataset.id, accountId: D.pacc });
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debtPayment', amount: UI.pf(D.pamount), date: D.pdate, originalOpId: t.dataset.id, accountId: D.pacc });
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم السداد'); UI.home(); });
     },
@@ -132,22 +140,22 @@
       E.commit(s, r); UI.save({ ops: r.ops }).then(function () { UI.toast('أُسقط'); UI.home(); });
     },
     saveLoanRepay: function (t) {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'loanRepayment', amount: parseFloat(D.lamount), date: D.ldate, personId: t.dataset.id, accountId: D.lacc });
+      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'loanRepayment', amount: UI.pf(D.lamount), date: D.ldate, personId: t.dataset.id, accountId: D.lacc });
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم'); UI.home(); });
     },
     fam: function (t) { var p = E.byId(UI.st.people, t.dataset.id); p.isFamily = !p.isFamily; UI.save({ people: 1 }); UI.render(); },
     addPerson: function () { if (UI.askPerson()) UI.render(); },
     saveJar: function () {
-      var D = UI.D, t = parseFloat(D.jtarget), open = parseFloat(D.jopen) || 0, inst;
+      var D = UI.D, t = UI.pf(D.jtarget), open = UI.pf(D.jopen) || 0, inst;
       if (!(D.jname || '').trim()) return fail(['اكتب اسم الحصالة']); if (!(t > 0)) return fail(['اكتب الهدف']);
-      if (D.jmode === 'months') { var m = parseFloat(D.jmonths); if (!(m > 0)) return fail(['اكتب عدد الأشهر']); inst = Math.ceil((t - open) / m); } else { inst = parseFloat(D.jinst); if (!(inst > 0)) return fail(['اكتب القسط الشهري']); }
+      if (D.jmode === 'months') { var m = UI.pf(D.jmonths); if (!(m > 0)) return fail(['اكتب عدد الأشهر']); inst = Math.ceil((t - open) / m); } else { inst = UI.pf(D.jinst); if (!(inst > 0)) return fail(['اكتب القسط الشهري']); }
       E.jarCreate(UI.st, { name: D.jname.trim(), target: t, opening: open, installment: Math.max(0, inst) });
-      UI.save({ jars: 1 }).then(function () { UI.toast('أُنشئت'); UI.stack = []; UI.cur = { name: 'jars', p: {} }; UI.D = {}; UI.render(); });
+      UI.save({ jars: 1 }).then(function () { UI.toast('أُنشئت'); UI.toList('jars'); });
     },
     saveJarDeposit: function (t) {
-      var D = UI.D, r = E.jarDeposit(UI.st, { jarId: t.dataset.id, amount: parseFloat(D.jdamount), fromAccountId: D.jdfrom, date: D.jddate });
-      if (!r.ok) return fail(r.errors); UI.sortOps(); UI.save({ ops: r.ops, jars: 1 }).then(function () { UI.toast('تم الإيداع'); UI.stack = []; UI.cur = { name: 'jars', p: {} }; UI.D = {}; UI.render(); });
+      var D = UI.D, r = E.jarDeposit(UI.st, { jarId: t.dataset.id, amount: UI.pf(D.jdamount), fromAccountId: D.jdfrom, date: D.jddate });
+      if (!r.ok) return fail(r.errors); UI.sortOps(); UI.save({ ops: r.ops, jars: 1 }).then(function () { UI.toast('تم الإيداع'); UI.toList('jars'); });
     },
     jarBuy: function (t) { UI.D = { itemId: 'big', jarId: t.dataset.id, amountStr: '', date: UI.today(), accountId: UI.st.settings.mainAccount.monthly, note: '' }; UI.go('amount'); },
     jarCancel: function (t) {
@@ -156,25 +164,41 @@
     },
     doClose: function () {
       var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب «الموجود فعلاً»']);
-      var pv = E.closePreview(s, D.cmFor, parseFloat(D.cmactual), parseFloat(D.cmrate) || 0);
+      var pv = E.closePreview(s, D.cmFor, UI.pf(D.cmactual), UI.pf(D.cmrate) || 0);
       if (!confirm('إقفال ' + UI.monthName(D.cmFor) + '؟\nتسوية ' + pv.settlement + ' · تحويل الشهري ' + pv.monthlyTransfer + '\nلا يُعاد فتح الشهر بعد الإقفال.')) return;
-      var sal = parseFloat(D.cmsal) || 0; if (sal) s.settings.salary = sal;
-      var r = E.closeMonth(s, D.cmFor, parseFloat(D.cmactual), parseFloat(D.cmrate), sal); if (!r.ok) return fail(r.errors);
+      var sal = UI.pf(D.cmsal) || 0; if (sal) s.settings.salary = sal;
+      var r = E.closeMonth(s, D.cmFor, UI.pf(D.cmactual), UI.pf(D.cmrate), sal); if (!r.ok) return fail(r.errors);
       UI.sortOps(); UI.save({ ops: r.ops, transfers: 1, closes: 1, settings: 1 }).then(function () { UI.go('closeTransfers', { m: D.cmFor }); });
     },
     saveMoney: function () {
       var set = UI.st.settings; set.dailyRates = set.dailyRates || {};
-      document.querySelectorAll('[id^=rate_]').forEach(function (i) { var m = i.id.slice(5), v = parseFloat(i.value); if (v > 0) set.dailyRates[m] = v; else delete set.dailyRates[m]; });
-      ['salary', 'annualTransfer', 'reserveCap', 'annualBudgetTotal'].forEach(function (k) { var v = parseFloat(nv('set_' + k)); set[k] = isNaN(v) ? 0 : v; });
+      document.querySelectorAll('[id^=rate_]').forEach(function (i) { var m = i.id.slice(5), v = UI.pf(i.value); if (v > 0) set.dailyRates[m] = v; else delete set.dailyRates[m]; });
+      ['salary', 'annualTransfer', 'reserveCap'].forEach(function (k) { var v = UI.pf(nv('set_' + k)); set[k] = isNaN(v) ? 0 : v; });
+      set.annualBudgetTotal = UI.annualTotal();
       if (nv('set_systemStart')) set.systemStart = nv('set_systemStart');
       UI.save({ settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
-    saveAccounts: function () {
-      UI.st.accounts.forEach(function (a) { var v = parseFloat(nv('open_' + a.id)); a.opening = isNaN(v) ? 0 : v; });
-      UI.save({ accounts: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
+    saveAccounts: function (quiet) {
+      UI.st.accounts.forEach(function (a) { if (a.locked) return; var v = UI.pf(nv('open_' + a.id)); a.opening = isNaN(v) ? 0 : v; });
+      return UI.save({ accounts: 1 }).then(function () { if (quiet !== true) { UI.toast('تم الحفظ'); UI.render(); } });
+    },
+    lockAccounts: function () {
+      if (!confirm('اعتماد الأرصدة الافتتاحية وقفلها؟ بعد القفل لا تُعدَّل إلا بتأكيد صريح.')) return;
+      A.saveAccounts(true).then(function () { UI.st.accounts.forEach(function (a) { a.locked = true; }); return UI.save({ accounts: 1 }); }).then(function () { UI.toast('تم القفل'); UI.render(); });
+    },
+    unlockOpen: function (t) { if (prompt('تعديل الرصيد الافتتاحي يغيّر كل الأرصدة اللاحقة. اكتب كلمة: تعديل') !== 'تعديل') return; E.byId(UI.st.accounts, t.dataset.id).locked = false; UI.save({ accounts: 1 }); UI.render(); },
+    togglePay: function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.payment = !UI.isPay(a); UI.save({ accounts: 1 }); UI.render(); },
+    archiveAcc: function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.archived = !a.archived; UI.save({ accounts: 1 }); UI.render(); },
+    saveAccountNew: function () {
+      var D = UI.D, n = (D.acname || '').trim(); if (!n) return fail(['اكتب اسم الحساب']);
+      var v = UI.pf(D.acopen); UI.st.accounts.push({ id: E.newId('acc'), name: n, pot: D.acpot, payment: !!D.acpay, opening: isNaN(v) ? 0 : v });
+      UI.save({ accounts: 1 }).then(function () { UI.toast('أُضيف'); UI.D = {}; UI.back(); });
     },
     saveItems: function () {
-      UI.st.items.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = parseFloat(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
+      var its = UI.st.items, tot = 0;
+      its.forEach(function (i) { if (i.pot === 'annual' && !i.archived) { var b = UI.pf(nv('ibud_' + i.id)); tot += isNaN(b) ? 0 : b; } });
+      if (tot > UI.annualTotal() + 0.004) return fail(['مجموع البنود السنوية ' + UI.f0(tot) + ' يتجاوز الميزانية المعتمدة ' + UI.f0(UI.annualTotal()) + ' بـ ' + UI.f0(tot - UI.annualTotal()) + '. خفّض بنداً آخر ليموّل الزيادة (الإجمالي والقسط مقفلان).']);
+      its.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = UI.pf(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
       UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
     archiveItem: function (t) { var i = E.item(UI.st, t.dataset.id); i.archived = !i.archived; UI.save({ items: 1 }); UI.render(); },

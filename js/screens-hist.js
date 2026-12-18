@@ -60,7 +60,7 @@
         if (ar) total += used;
         groups.push('<div class="daysep" style="padding-top:18px"><span style="font-size:17px;color:#14213d;font-weight:600">' + esc(it.name) + '</span><span><b>' + f0(used) + '</b>' + (it.annualBudget ? ' / ' + f0(it.annualBudget) : '') + '</span></div>' + l.slice().reverse().map(opRow).join(''));
       });
-      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(s.settings.annualBudgetTotal) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / s.settings.annualBudgetTotal * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">المبالغ المعتمدة ثابتة حتى ديسمبر ٢٠٢٧</div></div>';
+      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(UI.annualTotal()) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (UI.annualTotal() || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">المبالغ المعتمدة ثابتة حتى ديسمبر ٢٠٢٧</div></div>';
       h += groups.join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
     } else {
       var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();
@@ -80,6 +80,7 @@
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
+    if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
     R('ملاحظة', esc(o.note));
     if (o.voided) R('الحالة', 'ملغاة');
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
@@ -103,7 +104,7 @@
   S.refundForm = function (p) {
     var s = UI.st, o = E.op(s, p.id), D = UI.D;
     if (D.refundFor !== o.id) { UI.D = D = { refundFor: o.id, ramount: String(E.riyal(E.refundable(s, o))), rdate: UI.today() < o.date ? o.date : UI.today(), raccount: o.accountId }; }
-    var it = E.item(s, o.itemId), amt = parseFloat(D.ramount) || 0;
+    var it = E.item(s, o.itemId), amt = UI.pf(D.ramount) || 0;
     var input = { kind: 'refund', amount: amt, date: D.rdate, originalOpId: o.id, accountId: D.raccount }, pv = UI.preview(input), imp = '';
     if (pv) {
       var burden = E.burdenPot(s, o);

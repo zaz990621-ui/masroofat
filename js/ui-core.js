@@ -5,6 +5,13 @@
   var UI = window.UI = { st: null, store: null, stack: [], cur: { name: 'main', p: {} }, D: {}, screens: {} };
   var AD = '٠١٢٣٤٥٦٧٨٩';
   UI.ar = function (n) { return String(n).replace(/\d/g, function (d) { return AD[d]; }); };
+  /* تطبيع الأرقام: ١٢٠٠ و 1200 و ١٬٢٠٠٫٥٠ تُقرأ كلها */
+  UI.nd = function (t) {
+    t = String(t == null ? '' : t).replace(/[\u0660-\u0669]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (c) { return c.charCodeAt(0) - 0x6F0; }).replace(/[\u066C\u200E\u200F\s]/g, '').replace(/\u066B/g, '.').replace(/\u060C/g, ',');
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, ''); else t = t.replace(/,/g, '.');
+    return t;
+  };
+  UI.pf = function (v) { return parseFloat(UI.nd(v)); };
   UI.esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   UI.f0 = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   UI.f2 = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -42,10 +49,13 @@
   UI.rowTog = function (label, key, on, sub) {
     return '<div class="row" data-tog="' + key + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></div>';
   };
-  UI.accOpts = function (pots) {
+  UI.isPay = function (a) { return a.payment !== undefined ? !!a.payment : ['monthly', 'annual', 'reserve'].indexOf(a.pot) >= 0; };
+  UI.potNames = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
+  UI.accOpts = function (pots, payOnly) {
     var order = { monthly: 1, annual: 2, reserve: 3, jars: 4, future: 5, loans: 6 };
-    return UI.st.accounts.filter(function (a) { return !a.archived && (!pots || pots.indexOf(a.pot) >= 0); }).sort(function (a, b) { return (order[a.pot] || 9) - (order[b.pot] || 9); }).map(function (a) { return { v: a.id, t: a.name }; });
+    return UI.st.accounts.filter(function (a) { return !a.archived && (!pots || pots.indexOf(a.pot) >= 0) && (!payOnly || UI.isPay(a)); }).sort(function (a, b) { return (order[a.pot] || 9) - (order[b.pot] || 9); }).map(function (a) { return { v: a.id, t: a.name }; });
   };
+  UI.annualTotal = function () { return Math.round((UI.st.settings.annualTransfer || 0) * 12 * 100) / 100; };
   UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
   UI.toast = function (t) { var e = document.getElementById('toast'); e.textContent = t; e.hidden = false; clearTimeout(UI.toast.t); UI.toast.t = setTimeout(function () { e.hidden = true; }, 2200); };
   UI.itemName = function (id) { var i = E.item(UI.st, id); return i ? i.name : '—'; };
@@ -55,7 +65,8 @@
 
   /* ---------- التنقل والحفظ ---------- */
   UI.go = function (name, p) { UI.stack.push(UI.cur); UI.cur = { name: name, p: p || {} }; UI.render(); window.scrollTo(0, 0); };
-  UI.back = function () { if (!UI.stack.length) return; UI.cur = UI.stack.pop(); UI.render(); };
+  UI.back = function () { if (!UI.stack.length) return UI.home(); UI.cur = UI.stack.pop(); UI.render(); window.scrollTo(0, 0); };
+  UI.toList = function (name) { UI.stack = [{ name: 'main', p: {} }]; UI.cur = { name: name, p: {} }; UI.D = {}; UI.render(); window.scrollTo(0, 0); };
   UI.home = function () { UI.stack = []; UI.cur = { name: 'main', p: {} }; UI.D = {}; UI.render(); window.scrollTo(0, 0); };
   UI.save = function (opts) {
     opts = opts || {}; var s = UI.st, st = UI.store, p = [];
@@ -78,6 +89,12 @@
     var s = UI.st, n = E.pendingTransfers(s).length;
     n += E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); }).length;
     return n + UI.reminders().length;
+  };
+  UI.closeDue = function () {
+    var s = UI.st, t = UI.today(), ym = E.monthOf(t), N = E.daysInMonth(ym), d = E.dayOf(t), tgt = null;
+    if (d >= N) tgt = ym; else if (d <= 5) tgt = UI.shiftMonth(ym, -1);
+    if (!tgt || tgt < E.monthOf(s.settings.systemStart) || E.closeOf(s, tgt)) return null;
+    return tgt;
   };
   UI.reminders = function () {
     var s = UI.st, out = [], m = E.monthOf(UI.today());
