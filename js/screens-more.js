@@ -157,7 +157,7 @@
 
   /* ---------- الإعدادات ---------- */
   S.settings = function () {
-    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['archive', 'الأرشيف (٢٠١٨ ـ ٢٠٢٦)', UI.st.archive.length ? UI.ar(UI.st.archive.length) + ' عملية، حسب السنة والبند' : 'لم يُستورد بعد'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['tools', 'أدوات الاستيراد والإصلاح', 'للاستخدام النادر: استيراد، وضبط الأرصدة من الفعلي'], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
+    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['archive', 'الأرشيف (٢٠١٨ ـ ٢٠٢٦)', UI.st.archive.length ? UI.ar(UI.st.archive.length) + ' عملية، حسب السنة والبند' : 'لم يُستورد بعد'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['tools', 'أدوات الاستيراد والإصلاح', 'للاستخدام النادر: استيراد، وضبط الأرصدة من الفعلي'], ['charter', 'سياسة الاستخدام (الميثاق)', 'الأسلوب المحاسبي للتطبيق، الإصدار ' + CHARTER_VERSION], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
     return UI.page('الإعدادات', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
   };
   S.audit = function () {
@@ -208,7 +208,6 @@
     });
     var alloc = s.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + (i.annualBudget || 0); }, 0);
     h = UI.err() + '<div class="card"><div style="display:flex;justify-content:space-between"><span>موزَّع على البنود السنوية</span><b>' + f0(alloc) + ' / ' + f0(UI.annualTotal()) + '</b></div><div style="font-size:13px;color:#5b6475">غير الموزَّع: ' + f0(UI.annualTotal() - alloc) + '. الإجمالي مقفل؛ بند جديد في منتصف السنة يُموَّل بنقل من بند آخر.</div></div>' + h;
-    if (alloc === 0) h = '<button class="item" data-act="fillCharter"><span style="color:#1557b0">تعبئة ميزانيات الميثاق (٩٥٬٥٠٠)</span></button>' + h;
     return UI.page('البنود', h, '<button class="cta" data-act="saveItems">حفظ</button>');
   };
   S.itemTags = function (p) {
@@ -225,6 +224,16 @@
   S.exceptional = function () {
     var s = UI.st, yr = E.yearOf(UI.today()), l = s.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && E.yearOf(o.date) === yr && E.burdenPot(s, o) === 'reserve'; }), tot = l.reduce(function (a, o) { return a + o.amount; }, 0);
     return UI.page('تقرير الاستثنائي', '<div class="card" style="display:flex;justify-content:space-between"><span>مجموع ما سُحب من الاحتياط</span><b>' + f2(tot) + '</b></div>' + (l.slice().reverse().map(function (o) { return '<div class="item"><span>' + esc(UI.itemName(o.itemId)) + '<div class="s">' + UI.dateShort(o.date) + (o.isExceptional ? ' · استثنائي' : ' · شراء كبير') + '</div></span><span class="amt">' + f2(o.amount) + '</span></div>'; }).join('') || '<div class="empty">لا شيء</div>'));
+  };
+  S.charter = function () {
+    var h = '<div style="font-size:13px;color:#5b6475;margin:0 0 10px">الإصدار ' + CHARTER_VERSION + ' · يتحدّث مع كل تحديث للتطبيق.</div>';
+    CHARTER.forEach(function (b) {
+      if (b[0] === 'h2') h += '<div class="sect" style="font-size:17px;font-weight:700;margin-top:18px">' + esc(b[1]) + '</div>';
+      else if (b[0] === 'h3') h += '<div style="font-weight:700;margin:12px 0 4px">' + esc(b[1]) + '</div>';
+      else if (b[0] === 'li') h += '<div style="display:flex;gap:8px;margin:4px 0;line-height:1.7"><span>•</span><span>' + esc(b[1]) + '</span></div>';
+      else h += '<div style="margin:6px 0;line-height:1.8">' + esc(b[1]) + '</div>';
+    });
+    return UI.page('سياسة الاستخدام', h);
   };
   S.about = function () {
     var h = '<div class="row"><span class="l">رقم الإصدار</span><span class="v">' + APP_VERSION + '</span></div><div class="row"><span class="l">صيغة البيانات</span><span class="v">' + Storage.SCHEMA + '</span></div>';

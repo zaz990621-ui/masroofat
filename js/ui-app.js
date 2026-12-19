@@ -258,13 +258,6 @@ var A = {
       if (!confirm('اعتماد الأرصدة الافتتاحية وقفلها؟ بعد القفل لا تُعدَّل إلا بتأكيد صريح.')) return;
       A.saveAccounts(true).then(function () { UI.st.accounts.forEach(function (a) { a.locked = true; }); return UI.save({ accounts: 1 }); }).then(function () { UI.toast('تم القفل'); UI.render(); });
     },
-    fillCharter: function () {
-      var B = { 'السكن': 28300, 'الملابس والعناية': 9000, 'البيت': 8000, 'ألعاب الأطفال': 400, 'السيارات': 7900, 'الفواتير': 7500, 'التموين الكبير': 5900, 'السفر': 5000, 'مصروف عائلة': 4000, 'التعليم': 3600, 'الترفيه': 3000, 'صندوق الإخوة': 2600, 'العائلة': 2000, 'الصحة': 1700, 'المواسم': 2200, 'العطاء': 1500, 'الرسوم الحكومية': 1100, 'متفرقات': 1000, 'الهوايات': 800 };
-      var tot = Object.keys(B).reduce(function (t, k) { return t + B[k]; }, 0);
-      if (tot > UI.annualTotal() + 0.99 && !confirm('مجموع الميثاق ' + UI.f0(tot) + ' أكبر من الميزانية السنوية الحالية ' + UI.f0(UI.annualTotal()) + '. تعبئة على أي حال؟ (ارفع القسط إلى ' + UI.f2(tot / 12) + ' ليطابقها)')) return;
-      UI.st.items.forEach(function (i) { if (i.pot === 'annual' && B[i.name] != null) i.annualBudget = B[i.name]; });
-      UI.save({ items: 1 }).then(function () { UI.toast('عُبّئت ميزانيات الميثاق'); UI.render(); });
-    },
     openFromActual: function (t) {
       var a = E.byId(UI.st.accounts, t.dataset.id), b = E.balances(UI.st), v = prompt('رصيد «' + a.name + '» الفعلي الآن في البنك أو الكاش', ''); if (v == null || v === '') return;
       var act = UI.pf(v); if (isNaN(act)) return UI.toast('رقم غير صحيح'); if (!confirm('سيصبح رصيد «' + a.name + '» في التطبيق ' + UI.f2(act) + ' الآن، ويُحسب الافتتاحي تلقائياً ليطابق ذلك (الافتتاحي الجديد ' + UI.f2(E.riyal(E.cents(act) - E.cents(E.riyal((b[a.id] || 0) - E.cents(a.opening || 0))))) + '). متابعة؟')) return;
