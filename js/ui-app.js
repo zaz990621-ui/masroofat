@@ -273,10 +273,10 @@ var A = {
       UI.save({ accounts: 1 }).then(function () { UI.toast('أُضيف'); UI.D = {}; UI.back(); });
     },
     saveItems: function () {
-      var its = UI.st.items, tot = 0;
-      its.forEach(function (i) { if (i.pot === 'annual' && !i.archived) { var b = UI.pf(nv('ibud_' + i.id)); tot += isNaN(b) ? 0 : b; } });
-      if (tot > UI.annualTotal() + 0.99) return fail(['مجموع البنود السنوية ' + UI.f0(tot) + ' يتجاوز الميزانية المعتمدة ' + UI.f0(UI.annualTotal()) + ' بـ ' + UI.f0(tot - UI.annualTotal()) + '. خفّض بنداً آخر ليموّل الزيادة (الإجمالي والقسط مقفلان).']);
-      its.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual') { var b = UI.pf(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
+      var its = UI.st.items, tot = 0, lk = UI.budgetLocked(E.yearOf(UI.today()));
+      if (!lk) its.forEach(function (i) { if (i.pot === 'annual' && !i.archived) { var b = UI.pf(nv('ibud_' + i.id)); tot += isNaN(b) ? 0 : b; } });
+      if (!lk && tot > UI.annualTotal() + 0.99) return fail(['مجموع البنود السنوية ' + UI.f0(tot) + ' يتجاوز الميزانية المعتمدة ' + UI.f0(UI.annualTotal()) + ' بـ ' + UI.f0(tot - UI.annualTotal()) + '. خفّض بنداً آخر ليموّل الزيادة (الإجمالي والقسط مقفلان).']);
+      its.forEach(function (i) { var n = nv('iname_' + i.id).trim(); if (n) i.name = n; if (i.pot === 'annual' && !lk) { var b = UI.pf(nv('ibud_' + i.id)); i.annualBudget = isNaN(b) ? 0 : b; } });
       UI.save({ items: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
     archiveTag: function (t) { var it = E.item(UI.st, t.dataset.item), g = it.tags.filter(function (x) { return x.id === t.dataset.id; })[0]; g.archived = !g.archived; UI.save({ items: 1 }); UI.render(); },
@@ -327,7 +327,7 @@ var A = {
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
-    UI.st = s; UI.render();
+    UI.st = s; try { UI.activateYears(); } catch (x) {} UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });

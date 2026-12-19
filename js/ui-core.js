@@ -125,6 +125,8 @@
     var s = UI.st, out = [], m = E.monthOf(UI.today());
     var ch = s.items.filter(function (i) { return i.key === 'charity' && !i.archived; })[0];
     if (ch && UI.today().slice(8) >= '15' && !s.ops.some(function (o) { return !o.voided && o.itemId === ch.id && E.monthOf(o.date) === m; }) && !(s.settings.dismissed || {})['charity' + m]) out.push({ key: 'charity' + m, text: 'الصدقة لم تُسجَّل هذا الشهر' });
+    var T = UI.budgetTarget && UI.budgetTarget(), td = UI.today();
+    if (T && !UI.budgetLocked(T) && (td.slice(5, 7) === '12' || td.slice(5, 7) === '01') && !(s.settings.dismissed || {})['budget' + T]) out.push({ key: 'budget' + T, text: 'ميزانية ' + T + ' لم تُعتمد بعد', go: 'budgetWindow' });
     if (UI.carReminders) out = out.concat(UI.carReminders());
     return out;
   };

@@ -375,10 +375,12 @@
   /* ---------- البنود السنوية ---------- */
   /* ميزانية البند لسنة: المخصّصة للسنة إن وُجدت، أو ميزانيات البنود لسنة الميزانية، أو لسنة بداية النظام (سنة انتقالية بنفس الميزانيات) */
   function annualBudgetOf(state, it, year) {
-    var set = state.settings || {}, yb = set.yearBudgets && set.yearBudgets[year];
-    if (yb && yb[it.id] != null) return Number(yb[it.id]) || 0;
-    var by = Number(set.budgetYear || 2027), sy = Number(String(set.systemStart || '').slice(0, 4)) || by;
-    return (year === by || year === sy) ? Number(it.annualBudget || 0) : 0;
+    var set = state.settings || {}, yb = set.yearBudgets && set.yearBudgets[year], base;
+    if (yb && yb[it.id] != null) base = cents(yb[it.id]);
+    else { var by = Number(set.budgetYear || 2027), sy = Number(String(set.systemStart || '').slice(0, 4)) || by; base = (year === by || year === sy) ? cents(it.annualBudget || 0) : 0; }
+    var m = set.yearMeta && set.yearMeta[year];
+    if (m && m.moves) m.moves.forEach(function (x) { if (x.to === it.id) base += cents(x.amount); if (x.from === it.id) base -= cents(x.amount); });
+    return riyal(base);
   }
   function annualRemaining(state, itemId, year) {
     var it = item(state, itemId);
