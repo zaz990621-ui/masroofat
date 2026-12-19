@@ -258,7 +258,7 @@ var A = {
     },
     openFromActual: function (t) {
       var a = E.byId(UI.st.accounts, t.dataset.id), b = E.balances(UI.st), v = prompt('رصيد «' + a.name + '» الفعلي الآن في البنك أو الكاش', ''); if (v == null || v === '') return;
-      var act = UI.pf(v); if (isNaN(act)) return UI.toast('رقم غير صحيح');
+      var act = UI.pf(v); if (isNaN(act)) return UI.toast('رقم غير صحيح'); if (!confirm('سيصبح رصيد «' + a.name + '» في التطبيق ' + UI.f2(act) + ' الآن، ويُحسب الافتتاحي تلقائياً ليطابق ذلك (الافتتاحي الجديد ' + UI.f2(E.riyal(E.cents(act) - E.cents(E.riyal((b[a.id] || 0) - E.cents(a.opening || 0))))) + '). متابعة؟')) return;
       var delta = E.riyal((b[a.id] || 0) - E.cents(a.opening || 0)); a.opening = E.riyal(E.cents(act) - E.cents(delta));
       UI.save({ accounts: 1 }).then(function () { UI.toast('الافتتاحي = ' + UI.f2(a.opening)); UI.render(); });
     },

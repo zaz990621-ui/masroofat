@@ -180,7 +180,7 @@
       l.forEach(function (a) {
         h += '<div class="card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + esc(a.name) + (a.archived ? ' (مؤرشف)' : '') + '</b><span style="color:#5b6475">' + f2(E.riyal(b[a.id] || 0)) + '</span></div>' +
           '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="mini ' + (UI.isPay(a) ? '' : 'sec') + '" data-act="togglePay" data-id="' + a.id + '">' + (UI.isPay(a) ? '✓ مصدر دفع' : 'ليس مصدر دفع') + '</button><button class="mini sec" data-act="archiveAcc" data-id="' + a.id + '">' + (a.archived ? 'تفعيل' : 'أرشفة') + '</button></div>' +
-          (a.locked ? '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>' : numRow('افتتاحي', 'open_' + a.id, a.opening || 0)) + '</div>';
+          (a.locked ? '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>' + '<button class="mini" data-act="openFromActual" data-id="' + a.id + '">اضبط من الرصيد الفعلي</button>' : numRow('افتتاحي', 'open_' + a.id, a.opening || 0)) + '</div>';
       });
     });
     h += '<button class="item" data-go="accountNew"><span style="color:#1557b0">＋ حساب جديد</span></button>';
