@@ -120,6 +120,12 @@ var A = {
     },
     pickRecip: function (t) { UI.D.supplier = t.dataset.name; UI.render(); },
     newRecip: function () { var n = prompt('اسم فرد العائلة'); if (!n || !n.trim()) return; var p = UI.personFromName(n); p.isFamily = true; UI.D.supplier = p.name; UI.save({ people: true }); UI.render(); },
+    editTrAcc: function (t) {
+      var s = UI.st, tr = E.byId(s.transfers, t.dataset.id), pot = E.potOfAccount(s, tr.toAccountId), l = s.accounts.filter(function (a) { return !a.archived && a.pot === pot; });
+      var v = prompt('إلى أي حساب وصل التحويل فعلاً؟ اكتب الرقم:\n' + l.map(function (a, i) { return (i + 1) + ' - ' + a.name + (a.id === tr.toAccountId ? ' (الحالي)' : ''); }).join('\n'), ''); if (!v) return;
+      var a = l[Number(UI.pf(v)) - 1]; if (!a) return UI.toast('رقم غير صحيح');
+      tr.toAccountId = a.id; UI.save({ transfers: 1 }).then(function () { UI.toast('تم التعديل'); UI.render(); });
+    },
     addLine: function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); },
     toggleOpts: function () { UI.D.showOpts = !UI.D.showOpts; UI.render(); },
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
@@ -188,7 +194,7 @@ var A = {
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
-    done: function (t) { E.markDone(UI.st, t.dataset.id, UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
+    done: function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), dv = UI.D['tto_' + t.dataset.id]; if (tr && dv) tr.toAccountId = dv; E.markDone(UI.st, t.dataset.id, UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
     saveDebt: function () {
       var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: UI.pf(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
       if (!r.ok) return fail(r.errors);

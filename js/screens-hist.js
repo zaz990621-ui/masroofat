@@ -91,7 +91,7 @@
     R('ملاحظة', esc(o.note));
     if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
-    tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم' : 'أُلغي'); });
+    tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', (t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم · ' + f2(t.amount) : 'أُلغي') + (t.status !== 'cancelled' ? ' · ' + (t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + ' ← ' + esc(UI.accName(t.toAccountId)) + ' <button class="mini sec" data-act="editTrAcc" data-id="' + t.id + '">تغيير الحساب</button>' : '')); });
     if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
     var foot = UI.err();
     if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';

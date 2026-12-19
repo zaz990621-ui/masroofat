@@ -94,6 +94,12 @@
   /* ترتيب عمليات الشهر في الذاكرة */
   UI.sortOps = function () { UI.st.ops.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : (x.createdAt < y.createdAt ? -1 : 1); }); };
   /* شخص من نص: يوجد بالاسم أو يُنشأ */
+  /* قائمة حسابات الوجهة لتحويل معلّق: نفس وعاء الوجهة الأصلية */
+  UI.trDest = function (t) {
+    var pot = E.potOfAccount ? E.potOfAccount(UI.st, t.toAccountId) : null;
+    var l = UI.st.accounts.filter(function (a) { return !a.archived && a.pot === pot; }); if (l.length < 2) return '';
+    return '<select class="inl" id="tto_' + t.id + '" style="max-width:110px">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tto_' + t.id] || t.toAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
+  };
   UI.FAMILY_ITEMS = ['مصروف عائلة', 'العائلة', 'صندوق الإخوة', 'العطاء'];
   UI.personFromName = function (name) {
     name = (name || '').trim(); if (!name) return null;
