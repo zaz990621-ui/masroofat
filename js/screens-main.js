@@ -42,7 +42,7 @@
 
   S.menu = function () {
     var s = UI.st, nb = UI.badgeCount(), nd = E.debts(s).filter(function (d) { return d.outstanding > 0; }).length;
-    var rows = [['pending', 'بانتظار إجراء', nb], ['debts', 'الديون والسلف', nd], ['cars', 'السيارات', UI.carDue ? UI.carDue() : 0], ['jars', 'حصالاتي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
+    var rows = [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['debts', 'الديون والسلف', nd], ['cars', 'السيارات', UI.carDue ? UI.carDue() : 0], ['jars', 'حصالاتي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
     return UI.page('القائمة', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') +
       '<div class="empty" style="font-size:13px">قريباً: أغراضي، الملفات، الطلبات، الأرشيف، الأرقام السرية</div>');
   };
