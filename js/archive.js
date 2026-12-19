@@ -122,6 +122,7 @@
     var dc = -1; lh.forEach(function (x, i) { if (dc < 0 && /^(desc|description|details|memo|وصف|الوصف|تفاصيل)/.test(x)) dc = i; });
     var body = rs.slice(1);
     if (dc < 0) { var best = 0; for (var c = 0; c < h.length; c++) { if ([ix.id, ix.date, ix.cat, ix.amt, ix.note].indexOf(c) >= 0) continue; var k = body.filter(function (r) { return (r[c] || '').trim() && isNaN(Number(String(r[c]).replace(/,/g, ''))); }).length; if (k > best) { best = k; dc = c; } } }
+    if (dc < 0 && ix.note >= 0) dc = ix.note; /* لا عمود وصف: الوصف هو الملاحظة الكاملة */
     var out = {}, n = 0; if (dc < 0) return { rows: out, count: 0, col: '' };
     body.forEach(function (r) { var d = (r[dc] || '').trim(); if (!d) return; var id = (r[ix.id] || '').trim(), dt = isoAny(r[ix.date]), a = num(r[ix.amt]); if (!id || !dt || a == null) return; out[id] = { desc: d, date: dt, amount: Math.abs(a) }; n++; });
     return { rows: out, count: n, col: h[dc] || ('عمود ' + (dc + 1)) };
@@ -151,14 +152,14 @@
       var parts = [], bad = false;
       if (o.an && fm[o.an]) { var s = fm[o.an]; if (!s.date || (days(s.date, o.date) <= 1)) parts.push(s.desc); else { bad = true; plan.mismatch.push(o.an + ' (تاريخ مختلف)'); } }
       if (o.an && sm[o.an] && !(fm[o.an] && fm[o.an].desc)) parts.push(sm[o.an].desc);
-      o.lines.forEach(function (l) { var s = dbd[l.id]; if (!s) { var m = sm[l.id]; if (m) plan.lines.push({ o: o, l: l, d: m.desc }); return; } if (okD(s, l.date, l.amount)) plan.lines.push({ o: o, l: l, d: s.desc }); else { bad = true; plan.mismatch.push(l.id); } });
+      o.lines.forEach(function (l) { var s = dbd[l.id]; if (!s) { var m = sm[l.id]; if (m) plan.lines.push({ o: o, l: l, d: m.desc }); return; } if (okD(s, l.date, l.amount)) { if (s.desc !== l.rawNote) plan.lines.push({ o: o, l: l, d: s.desc }); } else { bad = true; plan.mismatch.push(l.id); } });
       if (!o.lines.length) {
         (o.dbNeg ? o.dbNeg.split('+') : []).forEach(function (id) {
           var s = dbd[id] || null, m = sm[id] || null;
-          if (s) { var single = !o.an; if (okD(s, o.date, o.amount, !single)) parts.push(single ? s.desc : 'Daily: ' + s.desc); else { bad = true; plan.mismatch.push(id); } }
+          if (s) { var single = !o.an; if (okD(s, o.date, o.amount, !single)) { if (s.desc !== o.rawNote) parts.push(single ? s.desc : 'Daily: ' + s.desc); } else { bad = true; plan.mismatch.push(id); } }
           else if (m) parts.push(m.desc);
         });
-        if (!o.dbNeg && o.src === 'DB' && dbd[o.id]) { var s2 = dbd[o.id]; if (okD(s2, o.date, o.amount)) parts.push(s2.desc); else { bad = true; plan.mismatch.push(o.id); } }
+        if (!o.dbNeg && o.src === 'DB' && dbd[o.id]) { var s2 = dbd[o.id]; if (okD(s2, o.date, o.amount)) { if (s2.desc !== o.rawNote) parts.push(s2.desc); } else { bad = true; plan.mismatch.push(o.id); } }
       }
       if (!bad && parts.length) plan.ops.push({ o: o, d: parts.join(' | ') });
     });
