@@ -336,7 +336,7 @@ var A = {
   UI.store.load().then(function (s) {
     UI.st = s; UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
-    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
+    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });
   window.__app = { get state() { return UI.st; }, UI: UI };
 })();
