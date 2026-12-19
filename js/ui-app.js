@@ -118,12 +118,15 @@ var A = {
       var a = UI.D.tagIds = UI.D.tagIds || []; if (a.indexOf(ex.id) < 0) a.push(ex.id);
       UI.save({ items: 1 }).then(function () { UI.render(); });
     },
+    pickRecip: function (t) { UI.D.supplier = t.dataset.name; UI.render(); },
+    newRecip: function () { var n = prompt('اسم فرد العائلة'); if (!n || !n.trim()) return; var p = UI.personFromName(n); p.isFamily = true; UI.D.supplier = p.name; UI.save({ people: true }); UI.render(); },
     addLine: function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); },
     toggleOpts: function () { UI.D.showOpts = !UI.D.showOpts; UI.render(); },
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
     dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.key] = 1; UI.save({ settings: true }); UI.render(); },
     saveExpense: function () {
       var s = UI.st, input = UI.buildExpense(), created = false;
+      var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
       var r = input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
       if (!r.ok) { if (created) { /* الشخص يبقى، لا ضرر */ } return fail(r.errors); }

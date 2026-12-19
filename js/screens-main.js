@@ -135,7 +135,12 @@
       var jr = E.jars(s).filter(function (i) { return i.complete; });
       if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
     }
-    h += UI.rowText('المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, D.onCredit ? 'اسم من أخذت منه' : 'اكتب أو اختر', 'peoplelist');
+    var famItem = !D.onCredit && UI.FAMILY_ITEMS.indexOf(it.name) >= 0;
+    if (famItem) {
+      var fam = s.people.filter(function (p) { return p.isFamily; });
+      h += '<div class="chips"><span class="l">المستلم</span>' + fam.map(function (p) { return '<button class="chip' + (D.supplier === p.name ? ' on' : '') + '" data-act="pickRecip" data-name="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" data-act="newRecip">＋ فرد جديد</button></div>';
+    }
+    h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, D.onCredit ? 'اسم من أخذت منه' : famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أو اختر', 'peoplelist');
     h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
     var n = D.nlines || 1, sum = 0; h += '<div class="sect">التفاصيل (اختياري)</div>';
     for (var i = 0; i < n; i++) {

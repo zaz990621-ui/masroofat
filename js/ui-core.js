@@ -94,6 +94,7 @@
   /* ترتيب عمليات الشهر في الذاكرة */
   UI.sortOps = function () { UI.st.ops.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : (x.createdAt < y.createdAt ? -1 : 1); }); };
   /* شخص من نص: يوجد بالاسم أو يُنشأ */
+  UI.FAMILY_ITEMS = ['مصروف عائلة', 'العائلة', 'صندوق الإخوة', 'العطاء'];
   UI.personFromName = function (name) {
     name = (name || '').trim(); if (!name) return null;
     var p = UI.st.people.filter(function (x) { return x.name === name; })[0];
