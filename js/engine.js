@@ -373,17 +373,28 @@
   }
 
   /* ---------- البنود السنوية ---------- */
+  /* ميزانية البند لسنة: المخصّصة للسنة إن وُجدت، أو ميزانيات البنود لسنة الميزانية، أو لسنة بداية النظام (سنة انتقالية بنفس الميزانيات) */
+  function annualBudgetOf(state, it, year) {
+    var set = state.settings || {}, yb = set.yearBudgets && set.yearBudgets[year];
+    if (yb && yb[it.id] != null) return Number(yb[it.id]) || 0;
+    var by = Number(set.budgetYear || 2027), sy = Number(String(set.systemStart || '').slice(0, 4)) || by;
+    return (year === by || year === sy) ? Number(it.annualBudget || 0) : 0;
+  }
   function annualRemaining(state, itemId, year) {
     var it = item(state, itemId);
     if (!it || it.pot !== 'annual') return null;
-    var used = 0;
+    var used = 0, arch = 0;
     active(state).forEach(function (o) {
       if (o.documentOnly || o.itemId !== itemId || yearOf(o.date) !== year || o.isExceptional) return;
       if (o.kind === 'expense') used += cents(o.amount);
       else if (o.kind === 'refund') used -= cents(o.amount);
     });
-    var by = Number(state.settings.budgetYear || 2027), bud = year === by ? (it.annualBudget || 0) : 0;
-    return { budget: Number(bud), used: riyal(used), remaining: riyal(cents(bud) - used) };
+    (state.archive || []).forEach(function (o) {
+      if (o.year !== year || o.item !== it.name) return;
+      if (o.kind === 'مصروف') arch += cents(o.amount); else if (o.kind === 'استرداد') arch -= cents(o.amount);
+    });
+    var bud = annualBudgetOf(state, it, year);
+    return { budget: Number(bud), used: riyal(used + arch), archive: riyal(arch), remaining: riyal(cents(bud) - used - arch) };
   }
   function refundable(state, orig) {
     var got = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === orig.id; })
@@ -402,7 +413,7 @@
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
-    dailyNumber: dailyNumber, annualRemaining: annualRemaining, refundable: refundable,
+    dailyNumber: dailyNumber, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
     pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op
   };
