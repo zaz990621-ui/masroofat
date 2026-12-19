@@ -4,11 +4,11 @@
   else root.Storage = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var SCHEMA = 2;
-  var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people', 'jars', 'closes'];
+  var SCHEMA = 3;
+  var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people', 'jars', 'closes', 'archive'];
 
   function memoryAdapter() {
-    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {}, jars: {}, closes: {} };
+    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {}, jars: {}, closes: {}, archive: {} };
     return {
       open: function () { return Promise.resolve(); },
       getAll: function (s) { return Promise.resolve(Object.keys(d[s]).map(function (k) { return JSON.parse(JSON.stringify(d[s][k])); })); },
@@ -78,7 +78,7 @@
         { id: 'acc_future', name: 'المستقبل', pot: 'future', opening: 0 },
         { id: 'acc_loans', name: 'وعاء السلف', pot: 'loans', opening: 0 }
       ],
-      items: items, files: [], people: [], jars: [], closes: [], ops: [], transfers: []
+      items: items, files: [], people: [], jars: [], closes: [], archive: [], ops: [], transfers: []
     };
   }
   function Store(adapter) { this.a = adapter; this.state = null; this.schema = SCHEMA; }
