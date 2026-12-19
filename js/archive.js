@@ -208,6 +208,28 @@
     return '<div class="item" data-act="arcOp" data-id="' + esc(o.id) + '"><span>' + UI.dateShort(o.date) + ' · ' + esc(o.item || o.kind) + (o.tag ? ' · ' + esc(o.tag) : '') + b +
       '<div class="s">' + esc(o.desc || o.note || o.rawNote || '') + ' ' + esc(o.pay || '') + '</div></span><b>' + (o.kind === 'استرداد' ? '−' : '') + f2(o.amount) + '</b></div>';
   }
+
+  /* ---------- دمج الأرشيف في السجل (للقراءة فقط) ---------- */
+  UI.arcRow = opRow;
+  function arcMatch(o, q) { return !q || [o.desc, o.note, o.item, o.tag, o.rawNote, o.pay, o.id, o.an, o.car].join(' ').toLowerCase().indexOf(q.toLowerCase()) >= 0; }
+  UI.archHist = function (tab, ym, yr, q) {
+    var arc = UI.st.archive; if (!arc || !arc.length) return '';
+    var h = '', title = function (t, n) { return '<div class="sect">' + t + (n != null ? ' · ' + UI.ar(n) : '') + '</div>'; };
+    if (tab === 'annual') {
+      var by = {}; arc.forEach(function (o) { if (o.year !== yr || !EXP[o.kind] || !arcMatch(o, q)) return; var k = o.item || '—'; by[k] = by[k] || { v: 0, n: 0 }; by[k].v += EXP[o.kind] * o.amount; by[k].n++; });
+      var ks = Object.keys(by).sort(function (a, b) { return by[b].v - by[a].v; });
+      if (ks.length) h += title('الأرشيف · ' + UI.ar(yr), ks.reduce(function (t, k) { return t + by[k].n; }, 0)) + ks.map(function (k) { return '<div class="item" data-act="arcCell" data-y="' + yr + '" data-item="' + esc(k) + '"><span>' + esc(k) + '<div class="s">' + UI.ar(by[k].n) + ' عملية · أرشيف</div></span><b>' + f2(by[k].v) + '</b></div>'; }).join('');
+    } else {
+      var want = tab === 'monthly';
+      var l = arc.filter(function (o) { return o.date.slice(0, 7) === ym && !!EXP[o.kind] === want && arcMatch(o, q); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      if (l.length) h += title('الأرشيف', l.length) + l.slice(0, 300).map(opRow).join('');
+    }
+    if (q) {
+      var all = arc.filter(function (o) { return arcMatch(o, q); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      if (all.length) h += title('نتائج الأرشيف لكل السنوات', all.length) + all.slice(0, 100).map(opRow).join('') + (all.length > 100 ? '<div style="font-size:13px;color:#5b6475;margin:6px 0">أعرض أحدث ١٠٠. للمزيد: الإعدادات ← الأرشيف.</div>' : '');
+    }
+    return h;
+  };
   S.archive = function () {
     var A = UI.A, all = UI.st.archive, h = '';
     if (!all.length) return UI.page('الأرشيف', '<div class="card" style="font-size:14px;color:#5b6475">لا أرشيف بعد. من الإعدادات: استيراد الأرشيف.</div>');
@@ -247,7 +269,7 @@
   UI.extra.arcView = function (t) { UI.A.view = t.dataset.v; UI.A.item = ''; UI.render(); };
   UI.extra.arcItem = function (t) { UI.A.item = t.dataset.item; UI.render(); };
   UI.extra.arcItemClear = function () { UI.A.item = ''; UI.render(); };
-  UI.extra.arcCell = function (t) { UI.A.year = t.dataset.y; UI.A.item = t.dataset.item; UI.A.view = 'items'; UI.render(); };
+  UI.extra.arcCell = function (t) { UI.A.year = t.dataset.y; UI.A.item = t.dataset.item; UI.A.view = 'items'; if (UI.cur.name !== 'archive') UI.go('archive', {}); else UI.render(); };
   UI.extra.arcOp = function (t) { UI.go('arcOp', { id: t.dataset.id }); };
   document.addEventListener('input', function (e) {
     if (e.target.id !== 'arq') return; UI.A.q = e.target.value; var pos = e.target.selectionStart; UI.render(); var n = document.getElementById('arq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }
