@@ -100,7 +100,7 @@
     var l = UI.st.accounts.filter(function (a) { return !a.archived && a.pot === pot; }); if (l.length < 2) return '';
     return '<select class="inl" id="tto_' + t.id + '" style="max-width:110px">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tto_' + t.id] || t.toAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
   };
-  UI.potCls = function (it) { return it ? (it.pot === 'annual' ? ' pot-annual' : it.pot === 'offBudget' ? ' pot-off' : '') : ''; };
+  UI.potCls = function (it) { return it ? (it.pot === 'annual' ? ' pot-annual' : it.pot === 'offBudget' ? ' pot-off' : ' pot-monthly') : ''; };
   UI.potPill = function (it) { return it ? '<span class="potpill">' + (it.pot === 'annual' ? 'سنوي' : it.pot === 'offBudget' ? 'خارج الميزانية' : 'شهري') + '</span>' : ''; };
   UI.FAMILY_ITEMS = ['مصروف عائلة', 'العائلة', 'صندوق الإخوة', 'العطاء'];
   UI.personFromName = function (name) {
