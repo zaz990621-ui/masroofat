@@ -121,7 +121,7 @@
     var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc, isExceptional: !!D.eexc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
     if (!o.documentOnly) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);padding:10px 0">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه' : ' ولا يلزم تحويل') + '.</div>';
     h += '<button class="del" data-act="voidOp" data-id="' + o.id + '">' + 'إلغاء العملية</button>' + UI.err();
-    return '<div class="page dbp"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + '</h1><button class="sv" data-act="saveEditOp" data-id="' + o.id + '">حفظ</button></div><div class="body">' + h + '</div></div>';
+    return '<div class="page dbp' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + UI.potPill(it) + '</h1><button class="sv" data-act="saveEditOp" data-id="' + o.id + '">حفظ</button></div><div class="body">' + h + '</div></div>';
   };
   /* ---------- المرتجع ---------- */
   S.refundList = function () {

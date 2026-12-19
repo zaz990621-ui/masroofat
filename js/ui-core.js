@@ -30,8 +30,8 @@
   UI.ic = function (n, s) { s = s || 24; return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; };
 
   /* ---------- هياكل الصفحات ---------- */
-  UI.page = function (title, body, foot, sub) {
-    return '<div class="page"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + title + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</h1></div><div class="body">' + body + '</div>' + (foot ? '<div class="foot">' + foot + '</div>' : '') + '</div>';
+  UI.page = function (title, body, foot, sub, cls) {
+    return '<div class="page' + (cls || '') + '"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + title + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</h1></div><div class="body">' + body + '</div>' + (foot ? '<div class="foot">' + foot + '</div>' : '') + '</div>';
   };
   UI.err = function () { var e = UI.cur.err; return e && e.length ? '<div class="err">' + e.map(UI.esc).join('<br>') + '</div>' : ''; };
 
@@ -100,6 +100,8 @@
     var l = UI.st.accounts.filter(function (a) { return !a.archived && a.pot === pot; }); if (l.length < 2) return '';
     return '<select class="inl" id="tto_' + t.id + '" style="max-width:110px">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tto_' + t.id] || t.toAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
   };
+  UI.potCls = function (it) { return it ? (it.pot === 'annual' ? ' pot-annual' : it.pot === 'offBudget' ? ' pot-off' : '') : ''; };
+  UI.potPill = function (it) { return it ? '<span class="potpill">' + (it.pot === 'annual' ? 'سنوي' : it.pot === 'offBudget' ? 'خارج الميزانية' : 'شهري') + '</span>' : ''; };
   UI.FAMILY_ITEMS = ['مصروف عائلة', 'العائلة', 'صندوق الإخوة', 'العطاء'];
   UI.personFromName = function (name) {
     name = (name || '').trim(); if (!name) return null;
