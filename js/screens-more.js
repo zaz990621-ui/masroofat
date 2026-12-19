@@ -145,7 +145,7 @@
     h += '<div class="row"><span class="l">عدد العمليات</span><span class="v">' + UI.st.ops.length + '</span></div>';
     h += '<div style="font-size:13px;color:#5b6475;margin:12px 0">قريباً: الرفع التلقائي إلى Drive. حالياً التصدير يدوي، والشريط في الرئيسية يتحول للأحمر بعد ٣ أيام.</div>';
     h += '<div class="sect">استعادة</div><button class="cta sec" data-act="pickImport">استعادة من ملف</button><input id="impfile" type="file" accept=".json,application/json" hidden>';
-    return UI.page('النسخة الاحتياطية', h + UI.err(), '<button class="cta" data-act="export">تصدير نسخة الآن</button>');
+    return UI.page('النسخة الاحتياطية', h + UI.err(), '<button class="cta" data-act="export">تصدير نسخة الآن</button><button class="cta sec" data-act="exportDownload">تنزيل مباشر (إن ظهر الملف صغيراً)</button>');
   };
 
   /* ---------- الإعدادات ---------- */

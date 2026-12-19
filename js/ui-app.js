@@ -286,10 +286,15 @@ var A = {
       items.push({ id: E.newId('it'), name: n.trim(), pot: t.dataset.pot, order: items.reduce(function (m, i) { return Math.max(m, i.order === 99 ? 0 : i.order || 0); }, 0) + 1, annualBudget: 0 });
       UI.save({ items: 1 }).then(function () { UI.render(); });
     },
+    exportDownload: function () {
+      var json = UI.store.exportJSON(), name = 'masroofat-' + UI.today() + '.json';
+      var u = URL.createObjectURL(new Blob([json], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      UI.st.settings.lastExport = new Date().toISOString(); UI.save({ settings: 1 }); UI.toast('تم التنزيل: ' + Math.round(json.length / 1024) + ' ك.ب'); UI.render();
+    },
     export: function () {
       var json = UI.store.exportJSON(), name = 'masroofat-' + UI.today() + '.json', done = function () { UI.st.settings.lastExport = new Date().toISOString(); UI.save({ settings: 1 }); UI.toast('تم التصدير'); UI.render(); };
       var file; try { file = new File([json], name, { type: 'application/json' }); } catch (e) {}
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).then(done).catch(function () {}); return; }
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).then(done).catch(function () {}); return; }
       var u = URL.createObjectURL(new Blob([json], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); done();
     },
     pickImport: function () { var f = document.getElementById('impfile'); if (f) f.click(); },
