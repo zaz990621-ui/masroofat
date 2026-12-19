@@ -132,7 +132,7 @@
     if (ix('ID') < 0 || ix('البند') < 0 || ix('القيمة') < 0) return null; var out = {}, n = 0;
     rs.slice(1).forEach(function (r) {
       var id = (r[ix('ID')] || '').trim(); if (!/^AN\d+/.test(id)) return; var item = (r[ix('البند')] || '').trim(), g = function (c) { var k = ix(c); return k >= 0 ? (r[k] || '').trim() : ''; };
-      var d = [g(item), g('نوع الصيانة'), g('وصف الغرض')].filter(Boolean).join(' · '); if (!d) return;
+      var d = [g('تفريع بند 1'), g('تفريع بند 2'), g('نوع الصيانة'), g('وصف الغرض')].filter(Boolean).join(' · '); if (!d) return;
       out[id] = { desc: d, date: isoAny(g('التاريخ')) || '', amount: Math.abs(num(g('القيمة')) || 0) }; n++;
     });
     return { rows: out, count: n };
@@ -150,7 +150,7 @@
     UI.st.archive.forEach(function (o) {
       var parts = [], bad = false;
       if (o.an && fm[o.an]) { var s = fm[o.an]; if (!s.date || (days(s.date, o.date) <= 1)) parts.push(s.desc); else { bad = true; plan.mismatch.push(o.an + ' (تاريخ مختلف)'); } }
-      if (o.an && sm[o.an]) parts.push(sm[o.an].desc);
+      if (o.an && sm[o.an] && !(fm[o.an] && fm[o.an].desc)) parts.push(sm[o.an].desc);
       o.lines.forEach(function (l) { var s = dbd[l.id]; if (!s) { var m = sm[l.id]; if (m) plan.lines.push({ o: o, l: l, d: m.desc }); return; } if (okD(s, l.date, l.amount)) plan.lines.push({ o: o, l: l, d: s.desc }); else { bad = true; plan.mismatch.push(l.id); } });
       if (!o.lines.length) {
         (o.dbNeg ? o.dbNeg.split('+') : []).forEach(function (id) {
