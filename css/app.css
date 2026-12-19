@@ -118,3 +118,21 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .page.pot-monthly:not(.dbp) .top .potpill,.page.pot-annual:not(.dbp) .top .potpill,.page.pot-off:not(.dbp) .top .potpill{background:rgba(255,255,255,.25);color:#fff}
 .page.dbp .top .ibtn{color:#14213d}.page.dbp .top .sv{color:#1557b0;font-weight:700}
 .page.dbp.pot-annual .top .sv{color:#9a4f0a}.page.dbp.pot-off .top .sv{color:#5a3fb0}
+
+/* 0.2.18: الهوية الكاملة (تدرّج) لتفاصيل العملية ونموذج المصروف */
+.dbp .bigamt{font-size:52px;font-weight:200;text-align:center;direction:ltr;padding:0 0 10px;color:#fff}
+.dbp .sect{color:#fff;margin-top:14px}
+.dbp .item{color:#fff;border-bottom:1px solid rgba(255,255,255,.65)}
+.dbp .top h1{display:flex;flex-direction:column;align-items:center}.dbp .top h1 .sub{font-size:13px;font-weight:400;color:#5b6475}
+.dbp .top h1{flex:1}
+.page.dbp .foot{background:none}
+.page.dbp .foot .cta:not(.sec){background:#fff;color:#1557b0}
+.page.dbp.pot-annual .foot .cta:not(.sec){color:#9a4f0a}.page.dbp.pot-off .foot .cta:not(.sec){color:#5a3fb0}
+.page.dbp .foot .cta.sec{background:rgba(255,255,255,.22);color:#fff}
+.page.dbp .foot .cta.danger{background:rgba(110,0,25,.3);color:#fff}
+.page.dbp .foot .impact{background:rgba(255,255,255,.2);color:#fff}.page.dbp .foot .impact.warn{background:rgba(255,255,255,.9);color:#8a4b00}
+.page.dbp .foot .err{background:rgba(255,255,255,.92)}
+.page.dbp .row .v button.mini{background:rgba(255,255,255,.25);color:#fff;border:0}
+.dbp .bigamt.sr::before{opacity:.85}
+.page.dbp .foot .cta.danger{color:#fff!important;background:rgba(110,0,25,.32)!important}
+.page.dbp.pot-annual .ico{color:#e8801a}.page.dbp.pot-off .ico{color:#6b4fc4}
