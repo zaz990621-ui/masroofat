@@ -34,12 +34,14 @@
     var s = UI.st, t = E.byId(s.transfers, p.id); if (!t) return UI.page('تحويل', '<div class="card">غير موجود</div>');
     var R = function (l, v) { return v ? '<div class="row"><span class="l">' + l + '</span><span class="v">' + v + '</span></div>' : ''; };
     var h = '<div class="card"><div style="display:flex;justify-content:space-between"><span>' + esc(title(t)) + '</span><b>' + f2(t.amount) + '</b></div></div>';
-    h += R('الحالة', ST[t.status]) + R('السبب', esc(WHY[t.reason] || t.reason || '')) + R('من', t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + R('إلى', esc(UI.accName(t.toAccountId))) + R('تاريخ العملية', t.date ? UI.dateShort(t.date) : '') + R('تاريخ التنفيذ', t.doneDate ? UI.dateShort(t.doneDate) : '');
+    h += R('الحالة', ST[t.status]) + R('السبب', esc(WHY[t.reason] || t.reason || '')) + R('من', t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + R('إلى', esc(UI.accName(t.toAccountId))) + R('تاريخ العملية', t.date ? UI.dateShort(t.date) : '');
+    if (t.status !== 'cancelled') h += UI.rowDate(t.status === 'done' ? 'تاريخ التنفيذ (تاريخ البنك)' : 'تاريخ التنفيذ', 'trd_' + t.id, UI.D['trd_' + t.id] || t.doneDate || UI.today());
     var foot = '';
     if (t.sourceOpId && E.op(s, t.sourceOpId)) foot += '<button class="cta sec" data-go="opDetail" data-p=\'{"id":"' + t.sourceOpId + '"}\'>فتح العملية المصدر</button>';
     if (t.status !== 'cancelled') foot += '<button class="cta sec" data-act="editTrAcc" data-id="' + t.id + '">تغيير حساب الوجهة</button>';
     if (t.status !== 'cancelled' && t.fromAccountId) foot += '<button class="cta sec" data-act="editTrFrom" data-id="' + t.id + '">تغيير حساب المصدر</button>';
     if (t.status === 'pending') foot += '<button class="cta" data-act="done" data-id="' + t.id + '">تم</button><button class="cta sec" data-act="cancelTr" data-id="' + t.id + '">إلغاء التحويل</button>';
+    if (t.status === 'done') foot += '<button class="cta" data-act="saveTrDate" data-id="' + t.id + '">حفظ تاريخ التنفيذ</button>';
     if (t.status === 'done') foot += '<button class="cta sec" data-act="undoTr" data-id="' + t.id + '">تراجع (إعادته معلّقاً)</button>';
     if (t.status === 'cancelled') foot += '<button class="cta sec" data-act="undoTr" data-id="' + t.id + '">استعادة كمعلّق</button>';
     return UI.page('تفاصيل التحويل', h, foot);
@@ -48,6 +50,7 @@
     t.status = st; if (st !== 'done') t.doneDate = null;
     UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast(msg); UI.render(); });
   }
+  UI.extra.saveTrDate = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), d = UI.D['trd_' + t.dataset.id]; if (!tr || !d) return UI.toast('اختر التاريخ'); tr.doneDate = d; UI.save({ transfers: 1 }).then(function () { UI.toast('حُفظ التاريخ'); UI.render(); }); };
   UI.extra.trTab = function (t) { UI.T.tab = t.dataset.v; UI.render(); };
   UI.extra.cancelTr = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id); if (!tr || tr.status !== 'pending') return; if (confirm('إلغاء هذا التحويل؟ لن يؤثر على الأرصدة.')) setStatus(tr, 'cancelled', 'أُلغي'); };
   UI.extra.undoTr = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id); if (!tr) return; if (confirm('إعادة التحويل إلى «معلّق»؟ ' + (tr.status === 'done' ? 'سيُرفع أثره من الأرصدة حتى تنفّذه من جديد.' : ''))) setStatus(tr, 'pending', 'أُعيد معلّقاً'); };
