@@ -126,7 +126,7 @@
   };
   function entry(kind) {
     var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st;
-    var h = '<div class="amount sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
+    var h = '<div class="ico">' + UI.itemIcon(it.name, 44) + '</div><div class="bigamt sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
     h += '<div class="row"><span class="l">البند</span><span class="v">' + esc(it.name) + '</span></div>';
     if (!D.onCredit && !D.documentOnly) h += UI.rowSel('دفعت بـ', 'accountId', UI.accOpts(null, true), D.accountId);
     h += carRows(D, it) + UI.tagChips(it, D.tagIds);
@@ -145,10 +145,10 @@
     var n = D.nlines || 1, sum = 0; h += '<div class="sect">التفاصيل (اختياري)</div>';
     for (var i = 0; i < n; i++) {
       var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
-      h += '<div class="card" style="padding:8px 12px"><input class="inl" id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="width:100%;text-align:right;margin-bottom:6px"><div style="display:flex;gap:8px"><input class="inl" id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="الكمية" style="width:40%;direction:ltr"><input class="inl" id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر الوحدة" style="width:60%;direction:ltr"></div>' + UI.lineTag(it, i, D) + '</div>';
+      h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>' + UI.lineTag(it, i, D);
     }
-    h += '<button class="item" data-act="addLine"><span style="color:#1557b0">＋ سطر</span></button>';
-    var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div style="font-size:13px;color:#5b6475;margin:4px 0">مجموع السطور ' + f2(sum) + (amt - sum > 0.004 ? ' · بدون تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : '') + '</div>';
+    h += '<button class="del" data-act="addLine">＋ سطر</button>';
+    var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);margin:4px 0">مجموع السطور ' + f2(sum) + (amt - sum > 0.004 ? ' · بدون تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : '') + '</div>';
     var act = [kind === 'annual' && D.isExceptional ? 'استثنائي' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
     h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
     if (D.showOpts || act.length) {
@@ -158,7 +158,7 @@
     }
     h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     var impact = impactHtml(D, it);
-    return UI.page('تفاصيل المصروف' + UI.potPill(it), h, impact + UI.err() + '<button class="cta" data-act="saveExpense">حفظ</button>', null, UI.potCls(it));
+    return UI.page('تفاصيل المصروف' + UI.potPill(it), h, impact + UI.err() + '<button class="cta" data-act="saveExpense">حفظ</button>', null, ' dbp' + UI.potCls(it));
   }
   S.entry = function () { return entry('monthly'); };
   S.entryAnnual = function () { return entry('annual'); };

@@ -78,7 +78,7 @@
     var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('العملية', '<div class="empty">غير موجودة</div>');
     var it = o.itemId && E.item(s, o.itemId), rows = '';
     var R = function (l, v) { if (v) rows += '<div class="row"><span class="l">' + l + '</span><span class="v">' + v + '</span></div>'; };
-    rows += '<div class="amount sr">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
+    rows += (it ? '<div class="ico">' + UI.itemIcon(it.name, 44) + '</div>' : '') + '<div class="bigamt sr">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
     R('النوع', KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
     R('التاريخ', UI.dateLong(o.date) + ' ' + UI.ar(o.date.slice(0, 4)));
     if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
@@ -98,7 +98,7 @@
     if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId) foot += '<button class="cta sec" data-act="editOpOpen" data-id="' + o.id + '">تعديل البند والدفع</button>';
     if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
     else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
-    return UI.page('تفاصيل العملية', rows, foot, it ? UI.potLabel[it.pot] + ' · ' + esc(it.name) : KIND[o.kind]);
+    return UI.page('تفاصيل العملية' + UI.potPill(it), rows, foot, it ? esc(it.name) : KIND[o.kind], it ? ' dbp' + UI.potCls(it) : '');
   };
 
   S.editOp = function (p) {
