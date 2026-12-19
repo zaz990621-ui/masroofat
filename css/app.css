@@ -92,3 +92,21 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .dbp .chip{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.5)}
 .dbp .chip.on{background:#fff;color:#1557b0}
 .dbp select.inl{width:100%;color:#fff}
+
+/* هوية الأوعية: الشهري أزرق (الأساس)، السنوي كهرماني، خارج الميزانية بنفسجي */
+.potpill{display:inline-block;margin-inline-start:8px;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;vertical-align:middle;background:#e8f0fc;color:#1557b0}
+.page.pot-annual .potpill{background:#fdeacf;color:#9a4f0a}.page.pot-off .potpill{background:#ece6fb;color:#5a3fb0}
+.page.pot-annual .cta:not(.sec){background:#c2680f}.page.pot-annual .cta.sec{background:#fdf0e1;color:#9a4f0a}
+.page.pot-annual .chip.on{background:#fdf0e1;border-color:#c2680f;color:#9a4f0a}
+.page.pot-annual .row .v,.page.pot-annual .row select{color:#9a4f0a}
+.page.pot-annual .top{border-bottom:3px solid #f2b366}
+.page.pot-off .cta:not(.sec){background:#6b4fc4}.page.pot-off .cta.sec{background:#efeafb;color:#5a3fb0}
+.page.pot-off .chip.on{background:#efeafb;border-color:#6b4fc4;color:#5a3fb0}
+.page.pot-off .top{border-bottom:3px solid #b9a6ec}
+.page.dbp.pot-annual{background:linear-gradient(155deg,#ffb35c 0%,#f28a2e 55%,#d9602a 100%)!important}
+.page.dbp.pot-off{background:linear-gradient(155deg,#a58cf0 0%,#7f62dc 55%,#5a3fb0 100%)!important}
+.page.dbp .potpill{background:rgba(255,255,255,.25);color:#fff}
+.page.dbp .row .v,.page.dbp .row select{color:#fff}
+.page.dbp.pot-annual .top{background:#fff1df;border-bottom:0}.page.dbp.pot-off .top{background:#f1ecfc;border-bottom:0}
+.page.dbp .top .potpill{background:#fdeacf;color:#9a4f0a}.page.dbp.pot-off .top .potpill{background:#e5dcfa;color:#5a3fb0}
+.page.dbp.pot-annual .top .ibtn{color:#9a4f0a}.page.dbp.pot-off .top .ibtn{color:#5a3fb0}
