@@ -87,10 +87,10 @@
   /* ---------- لوحة المبلغ ---------- */
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0.00';
-    var h = '<div class="amount sr" id="amtdisp">' + esc(amt) + '</div>' +
+    var h = '<div class="ico">' + UI.itemIcon(it.name, 34) + '</div><div class="bigamt sr" id="amtdisp">' + esc(amt) + '</div>' +
       UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.tagChips(it, D.tagIds) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
-    return '<div class="page' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + UI.potPill(it) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
+    return '<div class="page dbp qa' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + UI.potPill(it) + '</h1></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="foot" style="display:flex;gap:8px"><button class="cta sec" style="flex:1" data-act="amountNext">تفاصيل</button><button class="cta" style="flex:2" data-act="quickSave">حفظ</button></div></div>';
   };
 
   /* ---------- تفاصيل المصروف (شهري/سنوي/كبير) ---------- */
