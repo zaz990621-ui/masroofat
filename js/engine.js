@@ -389,12 +389,16 @@
       if (o.kind === 'expense') used += cents(o.amount);
       else if (o.kind === 'refund') used -= cents(o.amount);
     });
+    var missing = 0;
     (state.archive || []).forEach(function (o) {
       if (o.year !== year || o.item !== it.name) return;
-      if (o.kind === 'مصروف') arch += cents(o.amount); else if (o.kind === 'استرداد') arch -= cents(o.amount);
+      if (o.sup === undefined) { missing++; return; }
+      if (!/exp$/i.test(o.sup)) return; /* ما لم يموّله السنوي لا يدخل ميزانيته (الميثاق 2.6) */
+      var amt = o.supAmt != null ? o.supAmt : o.amount;
+      if (o.kind === 'مصروف') arch += cents(amt); else if (o.kind === 'استرداد') arch -= cents(amt);
     });
     var bud = annualBudgetOf(state, it, year);
-    return { budget: Number(bud), used: riyal(used + arch), archive: riyal(arch), remaining: riyal(cents(bud) - used - arch) };
+    return { budget: Number(bud), used: riyal(used + arch), archive: riyal(arch), archiveMissing: missing, remaining: riyal(cents(bud) - used - arch) };
   }
   function refundable(state, orig) {
     var got = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === orig.id; })

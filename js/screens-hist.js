@@ -56,17 +56,17 @@
       }).join('') || '<div class="empty">لا مصروفات في هذا الشهر</div>';
     } else if (H.tab === 'annual') {
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
-      var total = 0, btotal = 0, atotal = 0, groups = [];
+      var total = 0, btotal = 0, atotal = 0, amissing = 0, groups = [];
       s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
         var l = yops.filter(function (o) { return o.itemId === it.id; });
         var ar = E.annualRemaining(s, it.id, yr), used = ar ? ar.used : l.reduce(function (a, o) { return a + (o.voided ? 0 : (o.kind === 'refund' ? -o.amount : o.amount)); }, 0);
         var bud = ar ? ar.budget : 0;
-        if (ar) { total += used; btotal += bud; atotal += ar.archive || 0; }
+        if (ar) { total += used; btotal += bud; atotal += ar.archive || 0; amissing += ar.archiveMissing || 0; }
         if (!l.length && !(ar && ar.used)) return;
-        groups.push('<div class="daysep" style="padding-top:18px"><span style="font-size:17px;color:#14213d;font-weight:600">' + esc(it.name) + '</span><span><b>' + f0(used) + '</b>' + (bud ? ' / ' + f0(bud) : it.annualBudget && !ar ? ' / ' + f0(it.annualBudget) : '') + '</span></div>' + (ar && ar.archive ? '<div style="font-size:12px;color:#5b6475;margin:-2px 0 4px">منها ' + f0(ar.archive) + ' من الأرشيف (قبل ديسمبر)</div>' : '') + l.slice().reverse().map(opRow).join(''));
+        groups.push('<div class="daysep" style="padding-top:18px"><span style="font-size:17px;color:#14213d;font-weight:600">' + esc(it.name) + '</span><span><b>' + f0(used) + '</b>' + (bud ? ' / ' + f0(bud) : it.annualBudget && !ar ? ' / ' + f0(it.annualBudget) : '') + '</span></div>' + (ar && ar.archive ? '<div style="font-size:12px;color:#5b6475;margin:-2px 0 4px">منها ' + f0(ar.archive) + ' من الأرشيف، ممّا موّله السنوي (قبل ديسمبر)</div>' : '') + l.slice().reverse().map(opRow).join(''));
       });
       var den = btotal || UI.annualTotal();
-      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' من الأرشيف (يناير–نوفمبر). ' : '') + 'المبالغ المعتمدة ثابتة حتى ديسمبر ٢٠٢٧.</div></div>';
+      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' مما موّله السنوي في الأرشيف (يناير–نوفمبر). ' : '') + 'ما موّله الادخار لا يدخل ميزانية السنوي.' + (amissing ? ' <b style="color:#b3261e">الأرشيف لا يحمل بيانات الدعم لـ ' + UI.ar(amissing) + ' عملية: الإعدادات ← أدوات الاستيراد ← تحديث الدعم في الأرشيف.</b>' : '') + '</div></div>';
       h += groups.join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
     } else {
       var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();

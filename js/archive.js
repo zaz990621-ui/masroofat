@@ -29,9 +29,9 @@
   /* ---------- قراءة ملفات التهجير ---------- */
   var OPS_COLS = { id: 'المعرّف', src: 'المصدر', date: 'التاريخ', amount: 'المبلغ', kind: 'النوع', item: 'البند', tag: 'الوسم', car: 'السيارة', pay: 'حساب الدفع', split: 'تقسيم الدفع',
     conf: 'الثقة الإجمالية', itemSrc: 'مصدر البند', payConf: 'ثقة الحساب', note: 'ملاحظات', an: 'رقم AN', dbNeg: 'رقم DB السالب', dbPos: 'رقم DB الموجب', match: 'المطابقة',
-    rawNote: 'المكتوب الخام', rawCat: 'الفئة الخام / البند القديم', sub1: 'تفريع 1', sub2: 'تفريع 2', docOnly: 'توثيق فقط', arch: 'يدخل الأرشيف' };
+    rawNote: 'المكتوب الخام', rawCat: 'الفئة الخام / البند القديم', sub1: 'تفريع 1', sub2: 'تفريع 2', docOnly: 'توثيق فقط', arch: 'يدخل الأرشيف', sup: 'حساب الدعم', supAmt: 'مبلغ الدعم' };
   var LINE_COLS = { parent: 'العملية الأم (AN)', id: 'رقم السطر (DB)', date: 'التاريخ', amount: 'مبلغ السطر', rawCat: 'فئة DB الخام', item: 'البند عند التطبيق', pay: 'حساب الدفع', rawNote: 'المكتوب الخام' };
-  function cols(h, map) { var ix = {}, ok = true; Object.keys(map).forEach(function (k) { ix[k] = h.indexOf(map[k]); if (ix[k] < 0 && k !== 'arch') ok = false; }); return ok ? ix : null; }
+  function cols(h, map) { var ix = {}, ok = true; Object.keys(map).forEach(function (k) { ix[k] = h.indexOf(map[k]); if (ix[k] < 0 && k !== 'arch' && k !== 'sup' && k !== 'supAmt') ok = false; }); return ok ? ix : null; }
   /* يتعرف على نوع الملف من عناوينه */
   UI.arcParse = function (text) {
     var rs = csv(text); if (!rs.length) return null; var h = rs[0].map(function (x) { return x.trim(); });
@@ -42,7 +42,7 @@
         var d = isoAny(r[ix.date]), a = num(r[ix.amount]); if (!d || a == null) return;
         var o = { id: (r[ix.id] || '').trim(), date: d, year: Number(d.slice(0, 4)), amount: a }; if (!o.id) return;
         ['src', 'kind', 'item', 'tag', 'car', 'pay', 'split', 'conf', 'itemSrc', 'payConf', 'note', 'an', 'dbNeg', 'dbPos', 'match', 'rawNote', 'rawCat', 'sub1', 'sub2'].forEach(function (k) { o[k] = (r[ix[k]] || '').trim(); });
-        o.docOnly = !!(r[ix.docOnly] || '').trim(); o.inArchive = ix.arch < 0 ? true : /^(1|true|نعم)$/i.test((r[ix.arch] || '').trim());
+        o.docOnly = !!(r[ix.docOnly] || '').trim(); if (ix.sup >= 0) { o.sup = (r[ix.sup] || '').trim(); var sa = num(r[ix.supAmt]); o.supAmt = (ix.supAmt >= 0 && (r[ix.supAmt] || '').trim() && sa != null) ? sa : null; } o.inArchive = ix.arch < 0 ? true : /^(1|true|نعم)$/i.test((r[ix.arch] || '').trim());
         out.push(o);
       });
       return { type: 'ops', rows: out };
@@ -111,6 +111,44 @@
     UI.store.deleteIds('archive', old).then(function () { return UI.store.saveColl('archive', UI.st.archive); }).then(function () {
       UI.st.settings.imports = UI.st.settings.imports || {}; UI.st.settings.imports.Archive = new Date().toISOString(); return UI.save({ settings: 1 });
     }).then(function () { UI.toast('حُفظ الأرشيف: ' + b.ops.length + ' عملية'); UI.home(); });
+  };
+
+
+  /* ---------- تحديث «الدعم» في الأرشيف الموجود (دون المساس بالأوصاف) ---------- */
+  S.archiveSupport = function () {
+    var D = UI.D, h = UI.err();
+    if (!D.supRes) {
+      var have = UI.st.archive.filter(function (o) { return o.sup !== undefined; }).length;
+      h += '<div class="card" style="font-size:14px;color:#5b6475">يضيف إلى الأرشيف الموجود عمودي «حساب الدعم» و«مبلغ الدعم» من شيت «العمليات» في ملف «تهجير موحد» (CSV). به يُعرف ما موّله السنوي (exp) وما موّله الادخار. لا يغيّر الأوصاف ولا المبالغ ولا الأرصدة، ويقرأ الملف على جوالك فقط.</div><div class="row"><span class="l">عمليات الأرشيف التي فيها الدعم الآن</span><span class="v">' + UI.ar(have) + ' من ' + UI.ar(UI.st.archive.length) + '</span></div><button class="cta" data-act="pickSup">اختيار ملف «العمليات»</button><input type="file" id="supfile" accept=".csv,text/csv,text/plain" hidden>';
+      return UI.page('تحديث الدعم في الأرشيف', h);
+    }
+    var r = D.supRes;
+    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تطابقت وتُحدَّث</span><b>' + UI.ar(r.ok.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>مموّلة من السنوي (exp)</span><b>' + UI.ar(r.exp) + '</b></div><div style="display:flex;justify-content:space-between"><span>غير موجودة في الأرشيف</span><b>' + UI.ar(r.miss) + '</b></div><div style="display:flex;justify-content:space-between"><span>تاريخ أو مبلغ مختلف (تُترك)</span><b>' + UI.ar(r.bad) + '</b></div></div>';
+    if (r.bad) h += '<div class="err">يوجد ' + UI.ar(r.bad) + ' عملية بتاريخ أو مبلغ مختلف عن الأرشيف، لن تُحدَّث. تأكد أنه نفس الملف الذي استوردت منه.</div>';
+    return UI.page('تحديث الدعم في الأرشيف', h, (r.ok.length ? '<button class="cta" data-act="doSup">تحديث ' + UI.ar(r.ok.length) + ' عملية</button>' : '') + '<button class="cta sec" data-act="resetArc">اختيار ملف آخر</button>');
+  };
+  UI.extra.pickSup = function () { var f = document.getElementById('supfile'); if (f) f.click(); };
+  UI.extra.supFile = function (files) {
+    if (!files || !files.length) return; var rd = new FileReader();
+    rd.onload = function () {
+      var p = UI.arcParse(String(rd.result)), rows = p && p.type === 'ops' ? p.rows : null;
+      if (!rows || !rows.length || rows[0].sup === undefined) { UI.cur.err = ['الملف لا يحوي عمودي «حساب الدعم» و«مبلغ الدعم». اختر شيت «العمليات» من ملف «تهجير موحد» الأحدث.']; return UI.render(); }
+      var by = {}; UI.st.archive.forEach(function (o) { by[o.id] = o; });
+      var ok = [], miss = 0, bad = 0, exp = 0;
+      rows.forEach(function (x) {
+        if (!x.inArchive) return; var o = by[x.id]; if (!o) { miss++; return; }
+        if (o.date !== x.date || Math.round(o.amount * 100) !== Math.round(x.amount * 100)) { bad++; return; }
+        ok.push({ o: o, sup: x.sup, supAmt: x.supAmt }); if (/exp$/i.test(x.sup)) exp++;
+      });
+      UI.cur.err = null; UI.D = { supRes: { ok: ok, miss: miss, bad: bad, exp: exp } }; UI.render();
+    };
+    rd.readAsText(files[0]);
+  };
+  UI.extra.doSup = function () {
+    var r = UI.D.supRes; if (!r || !r.ok.length) return;
+    if (!confirm('إضافة بيانات الدعم إلى ' + r.ok.length + ' عملية في الأرشيف؟ لا يتغير شيء في الأوصاف ولا الأرصدة.')) return;
+    r.ok.forEach(function (x) { x.o.sup = x.sup; x.o.supAmt = x.supAmt; });
+    UI.store.saveColl('archive', UI.st.archive).then(function () { UI.toast('حُدِّث الدعم'); UI.D = {}; UI.back(); });
   };
 
   /* ---------- استيراد الأوصاف ---------- */
@@ -275,6 +313,6 @@
     if (e.target.id !== 'arq') return; UI.A.q = e.target.value; var pos = e.target.selectionStart; UI.render(); var n = document.getElementById('arq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }
   });
   document.addEventListener('change', function (e) {
-    if (e.target.id === 'arcfiles') UI.extra.arcFiles(e.target.files); else if (e.target.id === 'descfiles') UI.extra.descFiles(e.target.files);
+    if (e.target.id === 'supfile') UI.extra.supFile(e.target.files); else if (e.target.id === 'arcfiles') UI.extra.arcFiles(e.target.files); else if (e.target.id === 'descfiles') UI.extra.descFiles(e.target.files);
   });
 })();
