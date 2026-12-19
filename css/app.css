@@ -110,3 +110,11 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .page.dbp.pot-annual .top{background:#fff1df;border-bottom:0}.page.dbp.pot-off .top{background:#f1ecfc;border-bottom:0}
 .page.dbp .top .potpill{background:#fdeacf;color:#9a4f0a}.page.dbp.pot-off .top .potpill{background:#e5dcfa;color:#5a3fb0}
 .page.dbp.pot-annual .top .ibtn{color:#9a4f0a}.page.dbp.pot-off .top .ibtn{color:#5a3fb0}
+
+/* 0.2.16: هوية أوضح: خلفية الصفحة وشريط الأعلى بلون الوعاء */
+.page.pot-monthly:not(.dbp){background:#f2f7ff}.page.pot-annual:not(.dbp){background:#fff4e6}.page.pot-off:not(.dbp){background:#f4f0fd}
+.page.pot-monthly:not(.dbp) .top{background:#1557b0;border-bottom:0}.page.pot-annual:not(.dbp) .top{background:#e8801a;border-bottom:0}.page.pot-off:not(.dbp) .top{background:#6b4fc4;border-bottom:0}
+.page.pot-monthly:not(.dbp) .top h1,.page.pot-annual:not(.dbp) .top h1,.page.pot-off:not(.dbp) .top h1,.page.pot-monthly:not(.dbp) .top .ibtn,.page.pot-annual:not(.dbp) .top .ibtn,.page.pot-off:not(.dbp) .top .ibtn{color:#fff}
+.page.pot-monthly:not(.dbp) .top .potpill,.page.pot-annual:not(.dbp) .top .potpill,.page.pot-off:not(.dbp) .top .potpill{background:rgba(255,255,255,.25);color:#fff}
+.page.dbp .top .ibtn{color:#14213d}.page.dbp .top .sv{color:#1557b0;font-weight:700}
+.page.dbp.pot-annual .top .sv{color:#9a4f0a}.page.dbp.pot-off .top .sv{color:#5a3fb0}
