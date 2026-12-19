@@ -71,7 +71,7 @@
     }
     if (UI.archHist) h += UI.archHist(H.tab, ym, yr, q);
     if (vcount) h += '<button class="mini sec" data-act="toggleVoided" style="margin:18px auto 0;display:block">' + (H.showVoid ? 'إخفاء الملغاة' : 'إظهار الملغاة (' + UI.ar(vcount) + ')') + '</button>';
-    return '<div class="page">' + head + '<div class="body">' + h + '</div></div>';
+    return '<div class="page ' + (H.tab === 'annual' ? 'pot-annual' : H.tab === 'other' ? 'pot-off' : 'pot-monthly') + '">' + head + '<div class="body">' + h + '</div></div>';
   };
 
   S.opDetail = function (p) {
