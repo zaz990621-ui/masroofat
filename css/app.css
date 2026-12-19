@@ -158,3 +158,13 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .page.pot-monthly .seg button.on{background:#1557b0}
 .page.pot-annual .item .amt{color:#9a4f0a}.page.pot-off .item .amt{color:#5a3fb0}
 .page.pot-annual .card,.page.pot-off .card,.page.pot-monthly .card{background:#fff}
+
+/* 0.2.21: حفظ وتفاصيل داخل لوحة الأرقام */
+.page.dbp.qa .keys.k4{grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);border-top:0}
+.page.dbp.qa .keys.k4 button{height:66px}
+.page.dbp.qa .keys .kdet,.page.dbp.qa .keys .ksave{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;font-family:inherit;border:0}
+.page.dbp.qa .keys .kdet{grid-column:4;grid-row:1;background:rgba(255,255,255,.55);color:#14213d}
+.page.dbp.qa .keys .ksave{grid-column:4;grid-row:2/5;height:auto;font-size:17px;background:#1557b0;color:#fff}
+.page.dbp.qa.pot-annual .keys .ksave{background:#c2680f}.page.dbp.qa.pot-off .keys .ksave{background:#6b4fc4}
+.page.dbp.qa .keys .ksave:active{filter:brightness(.9)}
+.page.dbp.qa .keys.k4 .ksave{height:auto;align-self:stretch}
