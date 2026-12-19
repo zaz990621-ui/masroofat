@@ -136,3 +136,18 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .dbp .bigamt.sr::before{opacity:.85}
 .page.dbp .foot .cta.danger{color:#fff!important;background:rgba(110,0,25,.32)!important}
 .page.dbp.pot-annual .ico{color:#e8801a}.page.dbp.pot-off .ico{color:#6b4fc4}
+
+/* 0.2.19: الإدخال السريع بتدرّج كامل */
+.page.dbp.qa .ico{width:64px;height:64px;border-radius:32px;margin:4px auto 0}
+.page.dbp.qa .bigamt{font-size:44px;padding-bottom:6px}
+.page.dbp.qa .row{min-height:46px;font-size:16px}
+.page.dbp.qa .keys{background:rgba(255,255,255,.35);border-top:0;gap:1px}
+.page.dbp.qa .keys button{background:rgba(255,255,255,.9);height:54px}.page.dbp.qa .keys button:active{background:#fff}
+.page.dbp.qa .foot .cta.sec{background:rgba(255,255,255,.28);color:#fff}
+.page.dbp.qa .chips .l{color:#fff}
+.page.dbp.qa .top h1{flex-direction:row;gap:8px;justify-content:center}.page.dbp.qa .top{padding-bottom:6px}
+.page.dbp.qa .ico{width:52px;height:52px;border-radius:26px;margin:2px auto 0}.page.dbp.qa .ico svg{width:28px;height:28px}
+.page.dbp.qa .bigamt{font-size:38px;padding-bottom:2px}
+.page.dbp.qa .row{min-height:40px;font-size:15px}
+.page.dbp.qa .keys button{height:46px;font-size:24px}
+.page.dbp.qa .foot{padding-top:6px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.page.dbp.qa .foot .cta{height:52px;font-size:18px}
