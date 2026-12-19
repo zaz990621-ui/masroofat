@@ -22,7 +22,7 @@
 
   /* ---------- بانتظار إجراء ---------- */
   S.tools = function () {
-    var s = UI.st, b = E.balances(s), h = '<div class="sect">استيراد</div>';
+    var s = UI.st, b = E.balances(s), h = '<div class="sect">فحص</div><button class="item" data-go="diffFind"><span>تتبّع الفرق<div class="s">لماذا رصيد التطبيق يختلف عن الفعلي؟</div></span>' + UI.ic('chev', 18) + '</button><div class="sect">استيراد</div>';
     [['importForms', 'استيراد الفورمز', 'يربط عمليات الفورمز بالموجودة ويضيف الناقص'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['importArchive', 'استيراد الأرشيف', 'ملفا «تهجير موحد»'], ['importDesc', 'استيراد الأوصاف', 'من خام الديلي والفورمز']].forEach(function (r) { h += '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; });
     h += '<div class="sect">ضبط الرصيد من الفعلي</div><div style="font-size:13px;color:#5b6475;margin:4px 0">للإصلاح فقط: يغيّر الافتتاحي ليطابق رصيد التطبيق رصيدك الفعلي الآن.</div>';
     s.accounts.filter(function (a) { return !a.archived; }).forEach(function (a) { h += '<div class="item"><span>' + esc(a.name) + '<div class="s">' + f2(E.riyal(b[a.id] || 0)) + '</div></span><button class="mini sec" data-act="openFromActual" data-id="' + a.id + '">اضبط</button></div>'; });
