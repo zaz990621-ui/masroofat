@@ -96,6 +96,7 @@
     var foot = UI.err();
     if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
     if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId) foot += '<button class="cta sec" data-act="editOpOpen" data-id="' + o.id + '">تعديل البند والدفع</button>';
+    if (!o.voided && o.kind === 'transfer') foot += '<button class="cta sec" data-act="editTrOpOpen" data-id="' + o.id + '">تعديل التحويل</button>';
     if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
     else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
     return UI.page('تفاصيل العملية' + UI.potPill(it), rows, foot, it ? esc(it.name) : KIND[o.kind], it ? ' dbp' + UI.potCls(it) : '');

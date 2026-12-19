@@ -13,7 +13,7 @@
     return '<button class="item" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'><span>' + esc(title(t)) + '<div class="s">' + route(t) + ' · ' + esc(WHY[t.reason] || '') + (d ? ' · ' + UI.dateShort(d) : '') + ' · ' + ST[t.status] + '</div></span><b>' + f2(t.amount) + '</b></button>';
   }
   function opRow(o) {
-    return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>تحويل بين حسابين<div class="s">' + (o.fromAccountId ? esc(UI.accName(o.fromAccountId)) : '') + ' ← ' + (o.toAccountId ? esc(UI.accName(o.toAccountId)) : '') + ' · ' + UI.dateShort(o.date) + (o.note ? ' · ' + esc(o.note) : '') + '</div></span><b>' + f2(o.amount) + '</b></button>';
+    return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'' + (o.voided ? ' style="opacity:.55"' : '') + '><span>تحويل بين حسابين' + (o.voided ? ' <span class="pill v">ملغاة</span>' : '') + '<div class="s">' + (o.fromAccountId ? esc(UI.accName(o.fromAccountId)) : '') + ' ← ' + (o.toAccountId ? esc(UI.accName(o.toAccountId)) : '') + ' · ' + UI.dateShort(o.date) + (o.note ? ' · ' + esc(o.note) : '') + '</div></span><b>' + f2(o.amount) + '</b></button>';
   }
   S.transfers = function () {
     var s = UI.st, T = UI.T, h = '';
@@ -25,9 +25,11 @@
       return UI.page('التحويلات', h);
     }
     var items = s.transfers.filter(function (t) { return t.status !== 'pending'; }).map(function (t) { return { d: t.doneDate || t.date || '', html: row(t) }; })
-      .concat(s.ops.filter(function (o) { return o.kind === 'transfer' && !o.voided; }).map(function (o) { return { d: o.date, html: opRow(o) }; }))
+      .concat(s.ops.filter(function (o) { return o.kind === 'transfer' && (T.showVoid || !o.voided); }).map(function (o) { return { d: o.date, html: opRow(o) }; }))
       .sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 300), cur = '';
     items.forEach(function (x) { var m = (x.d || '').slice(0, 7); if (m !== cur) { cur = m; h += '<div class="sect">' + (m ? UI.monthName(m) : 'بلا تاريخ') + '</div>'; } h += x.html; });
+    var vc = s.ops.filter(function (o) { return o.kind === 'transfer' && o.voided; }).length;
+    if (vc || T.showVoid) h += '<button class="mini sec" data-act="trVoid" style="margin:18px auto 0;display:block">' + (T.showVoid ? 'إخفاء الملغاة' : 'إظهار الملغاة (' + UI.ar(vc) + ')') + '</button>';
     return UI.page('التحويلات', h || '<div class="empty">لا تحويلات في السجل</div>');
   };
   S.trDetail = function (p) {
@@ -51,6 +53,35 @@
     UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast(msg); UI.render(); });
   }
   UI.extra.saveTrDate = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), d = UI.D['trd_' + t.dataset.id]; if (!tr || !d) return UI.toast('اختر التاريخ'); tr.doneDate = d; UI.save({ transfers: 1 }).then(function () { UI.toast('حُفظ التاريخ'); UI.render(); }); };
+
+  /* تعديل تحويل يدوي (عملية من نوع transfer) */
+  S.editTr = function (p) {
+    var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('تعديل', '<div class="empty">غير موجودة</div>');
+    if (UI.D.tloaded !== o.id) UI.D = { tloaded: o.id, tamt: String(o.amount), tfrom: o.fromAccountId || '', tto: o.toAccountId || '', tdate: o.date, tnote: o.note || '' };
+    var D = UI.D, ao = s.accounts.filter(function (a) { return !a.archived || a.id === o.fromAccountId || a.id === o.toAccountId; }).map(function (a) { return { v: a.id, t: a.name }; });
+    var h = UI.rowText('المبلغ', 'tamt', D.tamt, '', '', 'decimal') + UI.rowSel('من', 'tfrom', ao, D.tfrom) + UI.rowSel('إلى', 'tto', ao, D.tto) + UI.rowDate('التاريخ', 'tdate', D.tdate) + UI.rowText('ملاحظة', 'tnote', D.tnote, 'اختياري');
+    return UI.page('تعديل التحويل', h, UI.err() + '<button class="cta" data-act="saveEditTr" data-id="' + o.id + '">حفظ</button>');
+  };
+  UI.extra.editTrOpOpen = function (t) { UI.D = {}; UI.go('editTr', { id: t.dataset.id }); };
+  UI.extra.saveEditTr = function (t) {
+    var s = UI.st, o = E.op(s, t.dataset.id), D = UI.D, amt = UI.pf(D.tamt), errs = [];
+    if (!o || o.voided || o.kind !== 'transfer') return;
+    if (!(amt > 0)) errs.push('اكتب مبلغاً صحيحاً');
+    if (!D.tfrom || !D.tto || D.tfrom === D.tto) errs.push('اختر حسابين مختلفين');
+    if (!D.tdate) errs.push('اختر التاريخ');
+    if (errs.length) { UI.cur.err = errs; return UI.render(); }
+    UI.cur.err = null;
+    var next = { amount: amt, fromAccountId: D.tfrom, toAccountId: D.tto, date: D.tdate, note: (D.tnote || '').trim() || undefined }, before = {}, ch = 0;
+    Object.keys(next).forEach(function (k) { if (JSON.stringify(next[k]) !== JSON.stringify(o[k]) && !(next[k] == null && o[k] == null)) { before[k] = o[k]; ch++; } });
+    if (!ch) return UI.back();
+    var stamp = new Date().toISOString();
+    o.edits = (o.edits || []).concat([{ at: stamp, before: before }]);
+    Object.keys(next).forEach(function (k) { if (next[k] === undefined) delete o[k]; else o[k] = next[k]; });
+    o.updatedAt = stamp; o.uploadedAt = '';
+    UI.sortOps();
+    UI.save({ ops: [o] }).then(function () { UI.toast('تم التعديل'); UI.D = {}; UI.back(); });
+  };
+  UI.extra.trVoid = function () { UI.T.showVoid = !UI.T.showVoid; UI.render(); };
   UI.extra.trTab = function (t) { UI.T.tab = t.dataset.v; UI.render(); };
   UI.extra.cancelTr = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id); if (!tr || tr.status !== 'pending') return; if (confirm('إلغاء هذا التحويل؟ لن يؤثر على الأرصدة.')) setStatus(tr, 'cancelled', 'أُلغي'); };
   UI.extra.undoTr = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id); if (!tr) return; if (confirm('إعادة التحويل إلى «معلّق»؟ ' + (tr.status === 'done' ? 'سيُرفع أثره من الأرصدة حتى تنفّذه من جديد.' : ''))) setStatus(tr, 'pending', 'أُعيد معلّقاً'); };
