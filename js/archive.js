@@ -244,7 +244,7 @@
   function opRow(o) {
     var b = BADGE[o.conf] ? '<span style="color:' + BADGE[o.conf] + ';font-size:12px"> · ' + o.conf + '</span>' : '';
     return '<div class="item" data-act="arcOp" data-id="' + esc(o.id) + '"><span>' + UI.dateShort(o.date) + ' · ' + esc(o.item || o.kind) + (o.tag ? ' · ' + esc(o.tag) : '') + b +
-      '<div class="s">' + esc(o.desc || o.note || o.rawNote || '') + ' ' + esc(o.pay || '') + '</div></span><b>' + (o.kind === 'استرداد' ? '−' : '') + f2(o.amount) + '</b></div>';
+      '<div class="s">' + esc(o.desc || o.note || o.rawNote || '') + ' ' + esc(o.pay || '') + (o.sup ? ' · <span style="color:' + (/exp$/i.test(o.sup) ? '#e8801a' : '#5b6475') + '">' + (/exp$/i.test(o.sup) ? 'ممّول من السنوي' : /sav$/i.test(o.sup) ? 'ممّول من الادخار' : esc(o.sup)) + '</span>' : '') + '</div></span><b>' + (o.kind === 'استرداد' ? '−' : '') + f2(o.amount) + '</b></div>';
   }
 
   /* ---------- دمج الأرشيف في السجل (للقراءة فقط) ---------- */
