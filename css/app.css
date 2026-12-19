@@ -151,3 +151,10 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .page.dbp.qa .row{min-height:40px;font-size:15px}
 .page.dbp.qa .keys button{height:46px;font-size:24px}
 .page.dbp.qa .foot{padding-top:6px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.page.dbp.qa .foot .cta{height:52px;font-size:18px}
+
+/* 0.2.20: السجل بهوية التبويب */
+.page.pot-annual .seg{border-color:#e8801a}.page.pot-annual .seg button.on{background:#e8801a}
+.page.pot-off .seg{border-color:#6b4fc4}.page.pot-off .seg button.on{background:#6b4fc4}
+.page.pot-monthly .seg button.on{background:#1557b0}
+.page.pot-annual .item .amt{color:#9a4f0a}.page.pot-off .item .amt{color:#5a3fb0}
+.page.pot-annual .card,.page.pot-off .card,.page.pot-monthly .card{background:#fff}
