@@ -123,9 +123,9 @@
       return UI.page('تحديث بيانات الأرشيف', h);
     }
     var r = D.supRes;
-    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تطابقت وتُحدَّث</span><b>' + UI.ar(r.ok.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>مموّلة من السنوي (exp)</span><b>' + UI.ar(r.exp) + '</b></div><div style="display:flex;justify-content:space-between"><span>لها صورة أو ملف</span><b>' + UI.ar(r.lnk || 0) + '</b></div><div style="display:flex;justify-content:space-between"><span>غير موجودة في الأرشيف</span><b>' + UI.ar(r.miss) + '</b></div><div style="display:flex;justify-content:space-between"><span>تاريخ أو مبلغ مختلف (تُترك)</span><b>' + UI.ar(r.bad) + '</b></div></div>';
+    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تطابقت وتُحدَّث</span><b>' + UI.ar(r.ok.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>مموّلة من السنوي (exp)</span><b>' + UI.ar(r.exp) + '</b></div><div style="display:flex;justify-content:space-between"><span>لها صورة أو ملف</span><b>' + UI.ar(r.lnk || 0) + '</b></div><div style="display:flex;justify-content:space-between"><span>عمليات التطبيق (ديسمبر) لها مرفقات</span><b>' + UI.ar((r.live || []).length) + '</b></div><div style="display:flex;justify-content:space-between"><span>غير موجودة في الأرشيف</span><b>' + UI.ar(r.miss) + '</b></div><div style="display:flex;justify-content:space-between"><span>تاريخ أو مبلغ مختلف (تُترك)</span><b>' + UI.ar(r.bad) + '</b></div></div>';
     if (r.bad) h += '<div class="err">يوجد ' + UI.ar(r.bad) + ' عملية بتاريخ أو مبلغ مختلف عن الأرشيف، لن تُحدَّث. تأكد أنه نفس الملف الذي استوردت منه.</div>';
-    return UI.page('تحديث بيانات الأرشيف', h, (r.ok.length ? '<button class="cta" data-act="doSup">تحديث ' + UI.ar(r.ok.length) + ' عملية</button>' : '') + '<button class="cta sec" data-act="resetArc">اختيار ملف آخر</button>');
+    return UI.page('تحديث بيانات الأرشيف', h, ((r.ok.length || (r.live || []).length) ? '<button class="cta" data-act="doSup">تحديث ' + UI.ar(r.ok.length + (r.live || []).length) + ' عملية</button>' : '') + '<button class="cta sec" data-act="resetArc">اختيار ملف آخر</button>');
   };
   UI.extra.pickSup = function () { var f = document.getElementById('supfile'); if (f) f.click(); };
   UI.extra.supFile = function (files) {
@@ -134,21 +134,22 @@
       var p = UI.arcParse(String(rd.result)), rows = p && p.type === 'ops' ? p.rows : null;
       if (!rows || !rows.length || (!p.hasSup && !p.hasLinks)) { UI.cur.err = ['الملف لا يحوي أعمدة الدعم ولا روابط المرفقات. اختر شيت «العمليات» من ملف «تهجير موحد» الأحدث.']; return UI.render(); }
       var by = {}; UI.st.archive.forEach(function (o) { by[o.id] = o; });
-      var ok = [], miss = 0, bad = 0, exp = 0, lnk = 0;
+      var ok = [], live = [], miss = 0, bad = 0, exp = 0, lnk = 0;
       rows.forEach(function (x) {
-        if (!x.inArchive) return; var o = by[x.id]; if (!o) { miss++; return; }
+        if (!x.inArchive) { if (x.img || x.img2 || x.file) { var lo = null, key = x.an || x.id; UI.st.ops.forEach(function (q) { if (!lo && !q.voided && q.formsId && q.formsId === key) lo = q; }); if (lo) live.push({ o: lo, img: x.img, img2: x.img2, file: x.file }); } return; } var o = by[x.id]; if (!o) { miss++; return; }
         if (o.date !== x.date || Math.round(o.amount * 100) !== Math.round(x.amount * 100)) { bad++; return; }
         ok.push({ o: o, sup: x.sup, supAmt: x.supAmt, img: x.img, img2: x.img2, file: x.file }); if (/exp$/i.test(x.sup || '')) exp++; if (x.img || x.img2 || x.file) lnk++;
       });
-      UI.cur.err = null; UI.D = { supRes: { ok: ok, miss: miss, bad: bad, exp: exp, lnk: lnk } }; UI.render();
+      UI.cur.err = null; UI.D = { supRes: { ok: ok, live: live, miss: miss, bad: bad, exp: exp, lnk: lnk } }; UI.render();
     };
     rd.readAsText(files[0]);
   };
   UI.extra.doSup = function () {
-    var r = UI.D.supRes; if (!r || !r.ok.length) return;
-    if (!confirm('إضافة بيانات الدعم إلى ' + r.ok.length + ' عملية في الأرشيف؟ لا يتغير شيء في الأوصاف ولا الأرصدة.')) return;
+    var r = UI.D.supRes; if (!r || !(r.ok.length || (r.live || []).length)) return; var live = r.live || [];
+    if (!confirm('تحديث ' + (r.ok.length + (r.live || []).length) + ' عملية (الأرشيف وعمليات التطبيق)؟ لا يتغير شيء في الأوصاف ولا الأرصدة.')) return;
     r.ok.forEach(function (x) { if (x.sup !== undefined) { x.o.sup = x.sup; x.o.supAmt = x.supAmt; } if (x.img) x.o.img = x.img; if (x.img2) x.o.img2 = x.img2; if (x.file) x.o.file = x.file; });
-    UI.store.saveColl('archive', UI.st.archive).then(function () { UI.toast('حُدِّثت البيانات'); UI.D = {}; UI.back(); });
+    live.forEach(function (x) { if (x.img) x.o.img = x.img; if (x.img2) x.o.img2 = x.img2; if (x.file) x.o.file = x.file; });
+    UI.store.saveColl('archive', UI.st.archive).then(function () { return live.length ? UI.save({ ops: live.map(function (x) { return x.o; }) }) : 0; }).then(function () { UI.toast('حُدِّثت البيانات'); UI.D = {}; UI.back(); });
   };
 
   /* ---------- استيراد الأوصاف ---------- */
