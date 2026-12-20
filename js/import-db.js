@@ -87,7 +87,7 @@
     return res;
   };
 
-  S.importDB = function () {
+  S.importDBOld = function () {
     var D = UI.D, h = '';
     if (!D.dbrows) {
       h += '<div class="card" style="font-size:14px;color:#5b6475">اختر ملف CSV من Daily Budget. يُقرأ الملف على جوالك فقط ولا يُرفع إلى أي مكان. ستظهر لك مطابقة الأرقام وقائمة التصنيف قبل أي اعتماد.</div><button class="cta" data-act="pickDB">اختيار الملف</button><input type="file" id="dbfile" accept=".csv,text/csv,text/plain" hidden>';
@@ -111,6 +111,7 @@
     if (ap.errors.length) h += '<div class="err">' + ap.errors.map(esc).join('<br>') + '</div>';
     return UI.page('استيراد Daily Budget', h, plan.ops.length ? '<button class="cta" data-act="doImportDB">اعتماد الاستيراد</button>' : '');
   };
+  S.importDB = function () { return UI.page('استيراد Daily Budget', '<div class="card">أُوقف هذا الاستيراد: كان يصنّف العمليات بجدول فئات خاص به ويتجاهل الفورمز. الأرشيف يُحمَّل من ملفي «تهجير موحد» المعتمدين، والإدخال الجديد من التطبيق مباشرة.</div>'); };
   UI.extra.pickDB = function () { var f = document.getElementById('dbfile'); if (f) f.click(); };
   UI.extra.dbFile = function (f) {
     if (!f) return; var rd = new FileReader();
