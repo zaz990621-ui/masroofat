@@ -94,6 +94,7 @@
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
     if (UI.arcAttach && (o.img || o.img2 || o.file)) rows += UI.arcAttach(o);
+    rows += '<button class="item" data-go="opLink" data-p=\'{"id":"' + o.id + '"}\' style="margin-top:10px"><span>' + ((o.img || o.img2 || o.file) ? 'تعديل رابط المرفق' : 'إرفاق رابط صورة أو ملف') + '<div class="s">رابط من درايف، يُعرض هنا مصغّراً</div></span>' + UI.ic('chev', 18) + '</button>';
     if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
     tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', (t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم · ' + f2(t.amount) : 'أُلغي') + (t.status !== 'cancelled' ? ' · ' + (t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + ' ← ' + esc(UI.accName(t.toAccountId)) + ' <button class="mini sec" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'>فتح التحويل</button>' : '')); });

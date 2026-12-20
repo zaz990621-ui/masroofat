@@ -298,6 +298,7 @@
   };
   /* مرفقات الأرشيف: روابط درايف العامة. الصورة تُعرض مصغّرة داخل التطبيق ويفتح الضغط عليها الأصل، وإن تعذّر العرض (بلا اتصال) يبقى الرابط */
   function driveId(u) { var m = /[?&]id=([\w-]+)/.exec(u || '') || /\/d\/([\w-]+)/.exec(u || ''); return m ? m[1] : ''; }
+  UI.driveId = driveId;
   UI.arcAttach = function (o) {
     var h = '', one = function (u, label) {
       var id = driveId(u); if (!id) return '';

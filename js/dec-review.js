@@ -73,5 +73,24 @@
     var r = E.voidOp(UI.st, id); if (!r.ok) { UI.cur.err = r.errors; return UI.render(); }
     UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.D = { dr: UI.decCompare(UI.D.drRows), drRows: UI.D.drRows }; UI.cur.err = null; UI.render(); UI.toast('أُلغيت العملية'); });
   };
+
+  /* إرفاق رابط صورة أو ملف من درايف بأي عملية */
+  S.opLink = function (p) {
+    var o = E.op(UI.st, p.id); if (!o) return UI.page('مرفق', '<div class="empty">غير موجودة</div>');
+    if (!UI.D || UI.D.lkFor !== o.id) UI.D = { lkFor: o.id, lk_img: o.img || '', lk_file: o.file || '' };
+    var h = UI.err() + '<div class="card" style="font-size:14px;color:#5b6475">الصق رابط الصورة أو الملف من درايف (مثل https://drive.google.com/open?id=...). يجب أن يكون الرابط عاماً (أي شخص لديه الرابط يستعرضه). يُحفظ الرابط فقط، والصورة تبقى في درايف.</div>' +
+      UI.rowText('رابط الصورة', 'lk_img', UI.D.lk_img, 'https://drive.google.com/...') + UI.rowText('رابط الملف', 'lk_file', UI.D.lk_file, 'اختياري');
+    return UI.page('مرفق العملية', h, '<button class="cta" data-act="opLinkSave" data-id="' + o.id + '">حفظ</button>' + ((o.img || o.file) ? '<button class="cta danger" data-act="opLinkClear" data-id="' + o.id + '">إزالة المرفقات</button>' : ''));
+  };
+  UI.extra.opLinkSave = function (t) {
+    var o = E.op(UI.st, t.dataset.id); if (!o) return; var D = UI.D, im = (D.lk_img || '').trim(), fl = (D.lk_file || '').trim();
+    if ((im && !UI.driveId(im)) || (fl && !UI.driveId(fl))) { UI.cur.err = ['الرابط ليس رابط ملف من درايف. انسخه من «مشاركة ← نسخ الرابط».']; return UI.render(); }
+    if (im) o.img = im; else delete o.img; if (fl) o.file = fl; else delete o.file;
+    UI.save({ ops: [o] }).then(function () { UI.toast('حُفظ المرفق'); UI.D = {}; UI.cur.err = null; UI.back(); });
+  };
+  UI.extra.opLinkClear = function (t) {
+    var o = E.op(UI.st, t.dataset.id); if (!o || !confirm('إزالة رابط المرفقات من هذه العملية؟ لا يُحذف شيء من درايف.')) return;
+    delete o.img; delete o.img2; delete o.file; UI.save({ ops: [o] }).then(function () { UI.toast('أُزيلت الروابط'); UI.D = {}; UI.back(); });
+  };
   document.addEventListener('change', function (e) { if (e.target.id === 'decfile') UI.extra.decFile(e.target.files); });
 })();
