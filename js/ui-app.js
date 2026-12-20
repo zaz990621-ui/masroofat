@@ -60,7 +60,7 @@
       D.amountStr = dg ? (Number(dg) / 100).toFixed(2) : '';
       var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = D.amountStr || '0.00'; return;
     }
-    if (d.tog) { UI.D[d.tog] = !UI.D[d.tog]; if (d.tog === 'onCredit' && UI.D.onCredit) UI.D.documentOnly = false; if (d.tog === 'documentOnly' && UI.D.documentOnly) UI.D.onCredit = false; return UI.render(); }
+    if (d.tog) { UI.D[d.tog] = !UI.D[d.tog]; if (d.tog === 'onCredit' && UI.D.onCredit) UI.D.documentOnly = false; if (d.tog === 'documentOnly' && UI.D.documentOnly) UI.D.onCredit = false; if (d.tog === 'isExceptional' && UI.D.isExceptional) UI.D.paidMonthly = false; if (d.tog === 'paidMonthly' && UI.D.paidMonthly) UI.D.isExceptional = false; if (d.tog === 'eexc' && UI.D.eexc) UI.D.epm = false; if (d.tog === 'epm' && UI.D.epm) UI.D.eexc = false; return UI.render(); }
     if (d.hist) { UI.H.tab = d.hist; return UI.render(); }
     if (d.histM) { UI.H.month = UI.shiftMonth(UI.H.month, Number(d.histM) * (UI.H.tab === 'annual' ? 12 : 1)); return UI.render(); }
     if (d.tmode) { UI.D.tmode = d.tmode; return UI.render(); }
@@ -92,7 +92,7 @@
   /* ---------- الإجراءات ---------- */
   UI.loadEdit = function (o) {
   var n = (o.details || []).length;
-  UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id, tagIds: (o.tagIds || []).slice() };
+  UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, epm: !!o.paidMonthly, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id, tagIds: (o.tagIds || []).slice() };
   (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; if (d.tagId) UI.D['lt_' + i] = d.tagId; });
 };
 var A = {
@@ -156,13 +156,20 @@ var A = {
     saveEditOp: function (t) {
       var D = UI.D, amt = UI.pf(D.eamt), det = [], n = D.nlines || 1;
       for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
-      var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, details: det.length ? det : undefined, tagIds: (D.tagIds || []).length ? D.tagIds.slice() : undefined };
+      var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, paidMonthly: !!D.epm, details: det.length ? det : undefined, tagIds: (D.tagIds || []).length ? D.tagIds.slice() : undefined };
       if (UI.cars && UI.cars().length) { patch.carId = D.ecar || undefined; var od = UI.pf(D.eodo); patch.odo = od > 0 ? od : undefined; }
       var r = E.editOp(UI.st, t.dataset.id, patch); if (!r.ok) return fail(r.errors);
       if (!r.changed.length) return A.back();
       if (UI.carAfterSave && patch.carId && patch.odo) UI.carAfterSave({ carId: patch.carId, odo: patch.odo, date: patch.date });
       UI.sortOps();
       UI.save({ ops: r.changed, transfers: 1, settings: 1 }).then(function () { return UI.store.deleteIds('transfers', r.removed); }).then(function () { UI.toast('تم التعديل'); UI.back(); });
+    },
+    toLoanSave: function (t) {
+      var D = UI.D, id = t.dataset.id; if (!D.lperson) return fail(['اختر الشخص']);
+      var o = E.op(UI.st, id), nm = UI.personName(D.lperson);
+      if (!confirm('تحويل «' + (o ? UI.opTitle(o) : '') + '» ' + (o ? o.amount : '') + ' إلى سلفة على «' + nm + '»؟\nلا يتغير أي رصيد، وتخرج من المصروفات.')) return;
+      var r = E.expenseToLoan(UI.st, id, D.lperson); if (!r.ok) return fail(r.errors);
+      UI.sortOps(); UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('صارت سلفة'); UI.stack.pop(); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
     },
     unvoidOp: function (t, quiet) {
       var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);
@@ -257,12 +264,6 @@ var A = {
     lockAccounts: function () {
       if (!confirm('اعتماد الأرصدة الافتتاحية وقفلها؟ بعد القفل لا تُعدَّل إلا بتأكيد صريح.')) return;
       A.saveAccounts(true).then(function () { UI.st.accounts.forEach(function (a) { a.locked = true; }); return UI.save({ accounts: 1 }); }).then(function () { UI.toast('تم القفل'); UI.render(); });
-    },
-    openFromActual: function (t) {
-      var a = E.byId(UI.st.accounts, t.dataset.id), b = E.balances(UI.st), v = prompt('رصيد «' + a.name + '» الفعلي الآن في البنك أو الكاش', ''); if (v == null || v === '') return;
-      var act = UI.pf(v); if (isNaN(act)) return UI.toast('رقم غير صحيح'); if (!confirm('سيصبح رصيد «' + a.name + '» في التطبيق ' + UI.f2(act) + ' الآن، ويُحسب الافتتاحي تلقائياً ليطابق ذلك (الافتتاحي الجديد ' + UI.f2(E.riyal(E.cents(act) - E.cents(E.riyal((b[a.id] || 0) - E.cents(a.opening || 0))))) + '). متابعة؟')) return;
-      var delta = E.riyal((b[a.id] || 0) - E.cents(a.opening || 0)); a.opening = E.riyal(E.cents(act) - E.cents(delta));
-      UI.save({ accounts: 1 }).then(function () { UI.toast('الافتتاحي = ' + UI.f2(a.opening)); UI.render(); });
     },
     unlockOpen: function (t) { if (prompt('تعديل الرصيد الافتتاحي يغيّر كل الأرصدة اللاحقة. اكتب كلمة: تعديل') !== 'تعديل') return; E.byId(UI.st.accounts, t.dataset.id).locked = false; UI.save({ accounts: 1 }); UI.render(); },
     togglePay: function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.payment = !UI.isPay(a); UI.save({ accounts: 1 }); UI.render(); },

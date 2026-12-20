@@ -5,6 +5,17 @@
   function cs(a) { return Math.round(Math.abs(a) * 100); }
   function days(a, b) { return Math.abs((new Date(a) - new Date(b)) / 864e5); }
   function itemName(o) { var it = o.itemId && E.item(UI.st, o.itemId); return it ? it.name : ''; }
+  /* التمويل: من يتحمل المصروف في التطبيق مقابل «حساب الدعم» في الملف (exp = السنوي، Sav = الاحتياط، بدون دعم أو فارغ = الشهري) */
+  var POT = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط' };
+  function fundDiff(o, r) {
+    if (o.documentOnly || r.sup === undefined) return '';
+    var sup = String(r.sup || '').trim(), want = /exp$/i.test(sup) ? 'annual' : /sav$/i.test(sup) ? 'reserve' : (sup === '' || sup === 'بدون دعم') ? 'monthly' : null;
+    if (!want) return '';
+    if (want !== 'monthly' && r.supAmt != null && cs(r.supAmt) !== cs(r.amount)) return '';
+    var it = o.itemId && E.item(UI.st, o.itemId); if (!it || it.pot === 'offBudget') return '';
+    var B = E.burdenPot(UI.st, o); if (!B || B === want) return '';
+    return 'التمويل: يتحمله ' + (POT[B] || B) + ' ← الملف يقول ' + POT[want];
+  }
   UI.decCompare = function (rows) {
     var src = rows.filter(function (r) { return r.date >= FROM && r.kind === 'مصروف'; });
     var app = UI.st.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && o.date >= FROM; });
@@ -14,6 +25,7 @@
       if (o.date !== r.date) d.push('التاريخ: ' + o.date + ' ← ' + r.date);
       if (r.item && n && r.item !== n) d.push('البند: ' + n + ' ← ' + r.item);
       var want = ACC[r.pay]; if (want && o.accountId && !o.documentOnly && o.accountId !== want) d.push('الحساب: ' + UI.accName(o.accountId) + ' ← ' + r.pay);
+      var fd = fundDiff(o, r); if (fd) d.push(fd);
       return d;
     }
     function pass(maxDays) {

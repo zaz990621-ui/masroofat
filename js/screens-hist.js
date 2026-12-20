@@ -88,7 +88,7 @@
     if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
-    if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
+    if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
@@ -102,6 +102,7 @@
     var foot = UI.err();
     if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
     if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId) foot += '<button class="cta sec" data-act="editOpOpen" data-id="' + o.id + '">تعديل البند والدفع</button>';
+    if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId && !o.documentOnly) foot += '<button class="cta sec" data-go="toLoan" data-p=\'{"id":"' + o.id + '"}\'>تحويل إلى سلفة لشخص</button>';
     if (!o.voided && o.kind === 'transfer') foot += '<button class="cta sec" data-act="editTrOpOpen" data-id="' + o.id + '">تعديل التحويل</button>';
     if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
     else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
@@ -119,16 +120,28 @@
     if (!o.documentOnly) h += UI.rowSel('دفعت بـ', 'eacc', ao, D.eacc);
     h += UI.rowDate('التاريخ', 'edate', D.edate) + UI.rowText('الوصف', 'enote', D.enote, 'اختياري');
     if (it.pot === 'annual') h += UI.rowTog('استثنائي', 'eexc', !!D.eexc, 'يُخصم من الاحتياط لا من ميزانية البند');
+    if (it.pot === 'annual' && D.edate && D.edate < '2027-01-01') h += UI.rowTog('دُفع من الشهري بلا تعويض', 'epm', !!D.epm, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
     var cs = UI.cars ? UI.cars() : [];
     if (cs.length && UI.isCarItem && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'ecar', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.ecar || '') + UI.rowText('العداد (كلم)', 'eodo', D.eodo, 'اختياري', '', 'numeric');
     h += UI.tagChips(it, D.tagIds);
     h += '<div class="sect" style="color:#fff;margin-top:14px">تفاصيل المشتريات</div>';
     for (var i = 0; i < (D.nlines || 1); i++) h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>' + UI.lineTag(it, i, D);
     h += '<button class="del" data-act="addLine">＋ سطر</button>';
-    var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc, isExceptional: !!D.eexc }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
+    var tmp = Object.assign({}, o, { itemId: D.eitem, accountId: D.eacc, isExceptional: !!D.eexc, paidMonthly: !!D.epm }), B = E.burdenPot(s, tmp), P = E.potOfAccount(s, D.eacc), PL = { monthly: 'الشهري', annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', future: 'المستقبل', loans: 'السلف' };
     if (!o.documentOnly) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);padding:10px 0">يتحمّله وعاء <b>' + (PL[B] || '—') + '</b>' + (B && P && B !== P ? ' وسيظهر تحويل معلّق لتعويضه' : ' ولا يلزم تحويل') + '.</div>';
     h += '<button class="del" data-act="voidOp" data-id="' + o.id + '">' + 'إلغاء العملية</button>' + UI.err();
     return '<div class="page dbp' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + UI.potPill(it) + '</h1><button class="sv" data-act="saveEditOp" data-id="' + o.id + '">حفظ</button></div><div class="body">' + h + '</div></div>';
+  };
+  /* ---------- تحويل مصروف إلى سلفة ---------- */
+  S.toLoan = function (p) {
+    var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('سلفة', '<div class="empty">غير موجودة</div>');
+    var D = UI.D; if (D.lloaded !== o.id) UI.D = D = { lloaded: o.id };
+    var done = s.transfers.filter(function (t) { return t.sourceOpId === o.id && t.status === 'done' && t.fromAccountId; })[0];
+    var src = done ? done.fromAccountId : o.accountId;
+    var h = '<div class="row"><span class="l">العملية</span><span class="v">' + esc(UI.opTitle(o)) + ' · ' + f2(o.amount) + ' · ' + esc(o.date) + '</span></div>' + UI.rowSel('الشخص', 'lperson', UI.personOpts(), D.lperson || '', 'يستلم السلفة') +
+      '<div class="row"><span class="l">تخرج السلفة من</span><span class="v">' + esc(UI.accName(src)) + '</span></div>' +
+      '<div class="impact" style="margin:14px 0 0"><b>ماذا يحدث</b><div>تُلغى العملية وتحويلها، وتُسجَّل سلفة بنفس المبلغ والتاريخ من ' + esc(UI.accName(src)) + '. الأرصدة لا تتغير، وتخرج من المصروفات وتظهر في «لي عند الناس».</div></div>';
+    return UI.page('تحويل إلى سلفة', h, UI.err() + '<button class="cta" data-act="toLoanSave" data-id="' + o.id + '">تحويل</button>');
   };
   /* ---------- المرتجع ---------- */
   S.refundList = function () {

@@ -113,6 +113,7 @@
   UI.buildExpense = function () {
     var D = UI.D, amt = UI.pf(D.amountStr);
     var input = { kind: 'expense', amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: D.note || undefined, isExceptional: !!D.isExceptional, onCredit: !!D.onCredit, documentOnly: !!D.documentOnly };
+    if (D.paidMonthly && !D.isExceptional) input.paidMonthly = true;
     if (D.onCredit) { var nm = (D.supplier || '').trim(), pr = nm && UI.st.people.filter(function (x) { return x.name === nm; })[0]; if (pr) input.personId = pr.id; else if (nm) input.personId = '__pending'; }
     else if (D.supplier) input.supplier = D.supplier;
     if (D.jarId) input.jarId = D.jarId;
@@ -149,10 +150,11 @@
     }
     h += '<button class="del" data-act="addLine">＋ سطر</button>';
     var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);margin:4px 0">مجموع السطور ' + f2(sum) + (amt - sum > 0.004 ? ' · بدون تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : '') + '</div>';
-    var act = [kind === 'annual' && D.isExceptional ? 'استثنائي' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
+    var pm26 = kind === 'annual' && D.date && D.date < '2027-01-01', act = [kind === 'annual' && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
     h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
     if (D.showOpts || act.length) {
       if (kind === 'annual') h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
+      if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
       h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد أعلاه');
       h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
     }

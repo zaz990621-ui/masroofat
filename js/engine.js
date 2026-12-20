@@ -42,6 +42,8 @@
     if (!it) return null;
     if (o.isExceptional) return 'reserve';
     if (it.pot === 'offBudget') return 'reserve';
+    /* 2026 وما قبله (الميثاق 2.6): ما دُفع من الشهري بلا تعويض يبقى على الشهري ولو كان بنده سنوياً */
+    if (o.paidMonthly && it.pot === 'annual' && o.date && o.date < '2027-01-01') return 'monthly';
     return it.pot;
   }
   function fileOf(state, id) { return id ? byId(state.files || [], id) : null; }
@@ -174,6 +176,8 @@
     var o = op(state, id);
     if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
     if (o.voided) return { ok: true, changed: [] };
+    if (state.transfers.some(function (t) { return t.sourceOpId === o.id && t.status === 'done'; }))
+      return { ok: false, errors: ['لها تحويل منفَّذ؛ افتح التحويل واضغط «تراجع» ثم ألغِ العملية'] };
     var changed = [o];
     var related = active(state).filter(function (x) {
       return x.originalOpId === o.id || x.expenseOpId === o.id;
@@ -205,7 +209,7 @@
   }
 
   /* ---------- تعديل مصروف مُدخَل (كل الحقول) ---------- */
-  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'carId', 'odo', 'supplier', 'tagIds'];
+  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds'];
   function editOp(state, id, patch, now) {
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
@@ -215,9 +219,9 @@
     if (o.documentOnly) next.accountId = o.accountId;
     var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
     if (errs.length) return { ok: false, errors: errs };
-    var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional;
+    var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional || !!next.paidMonthly !== !!o.paidMonthly;
     /* تغيير البند وحده داخل نفس الوعاء المتحمِّل لا يمس التحويل (المبلغ والحسابان لم يتغيّرا) */
-    var itemOnly = itemChanged && next.accountId === o.accountId && cents(next.amount) === cents(o.amount) && !!next.isExceptional === !!o.isExceptional && burdenPot(state, o) === burdenPot(state, Object.assign({}, o, { itemId: next.itemId }));
+    var itemOnly = (itemChanged || !!next.paidMonthly !== !!o.paidMonthly) && next.accountId === o.accountId && cents(next.amount) === cents(o.amount) && !!next.isExceptional === !!o.isExceptional && burdenPot(state, o) === burdenPot(state, Object.assign({}, o, { itemId: next.itemId, paidMonthly: next.paidMonthly }));
     var refunds = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; });
     if (refunds.length) {
       if (itemChanged) return { ok: false, errors: ['عليه مرتجع؛ ألغِ المرتجع قبل تغيير البند'] };
@@ -226,13 +230,13 @@
     }
     var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id; });
     if (struct && !itemOnly && mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ لتغيير المبلغ أو البند أو الدفع ألغِ العملية وأعد إدخالها'] };
-    var changedKeys = EDITABLE.filter(function (k) { return JSON.stringify(next[k]) !== JSON.stringify(o[k]) && !(next[k] == null && o[k] == null) && !(next[k] === '' && o[k] == null) && !(k === 'isExceptional' && !next[k] && !o[k]); });
+    var changedKeys = EDITABLE.filter(function (k) { return JSON.stringify(next[k]) !== JSON.stringify(o[k]) && !(next[k] == null && o[k] == null) && !(next[k] === '' && o[k] == null) && !((k === 'isExceptional' || k === 'paidMonthly') && !next[k] && !o[k]); });
     if (!changedKeys.length) return { ok: true, changed: [], removed: [], added: [] };
     var stamp = now || new Date().toISOString(), before = {};
     changedKeys.forEach(function (k) { before[k] = o[k]; });
     o.edits = (o.edits || []).concat([{ at: stamp, before: before }]);
     changedKeys.forEach(function (k) { if (next[k] === undefined || next[k] === '') delete o[k]; else o[k] = next[k]; });
-    if (item(state, o.itemId).pot !== 'annual') o.isExceptional = false;
+    if (item(state, o.itemId).pot !== 'annual') { o.isExceptional = false; delete o.paidMonthly; }
     o.updatedAt = stamp; o.uploadedAt = '';
     var removed = [], added = [];
     if (struct && !itemOnly) {
@@ -243,11 +247,33 @@
     return { ok: true, changed: [o], removed: removed, added: added };
   }
 
+  /* ---------- تحويل مصروف إلى سلفة لشخص ----------
+     مثال: دُفع عن شخص من البطاقة وعُوّض من الادخار. تُلغى العملية وتحويلها (ولو منفَّذاً) ويُسجَّل سلفة من الحساب الذي موّل فعلاً؛ فيبقى الأثر على الأرصدة كما هو */
+  function expenseToLoan(state, id, personId, now) {
+    var o = op(state, id);
+    if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تحويل هذه العملية'] };
+    if (o.onCredit || o.jarId || o.documentOnly) return { ok: false, errors: ['هذا النوع من المصروف لا يتحول إلى سلفة'] };
+    if (!personId) return { ok: false, errors: ['اختر الشخص'] };
+    if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; })) return { ok: false, errors: ['عليه مرتجع؛ ألغِه أولاً'] };
+    var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id && t.status !== 'void' && t.status !== 'cancelled'; });
+    var done = mine.filter(function (t) { return t.status === 'done'; });
+    if (done.length > 1) return { ok: false, errors: ['له أكثر من تحويل منفَّذ؛ لا يمكن تحويله آلياً'] };
+    if (done.length === 1 && (cents(done[0].amount) !== cents(o.amount) || done[0].toAccountId !== o.accountId || !done[0].fromAccountId)) return { ok: false, errors: ['تحويله المنفَّذ لا يطابق المصروف؛ لا يمكن تحويله آلياً'] };
+    var stamp = now || new Date().toISOString();
+    var loan = { id: newId('op'), kind: 'loan', amount: o.amount, date: o.date, accountId: done.length ? done[0].fromAccountId : o.accountId, personId: personId,
+      note: [o.note, 'كانت مصروفاً بتاريخ ' + o.date].filter(Boolean).join(' · '), convertedFromOpId: o.id, createdAt: stamp, updatedAt: stamp, uploadedAt: '' };
+    o.voided = true; o.voidedAt = stamp; o.updatedAt = stamp; o.uploadedAt = ''; o.convertedToLoanId = loan.id;
+    mine.forEach(function (t) { t.status = 'void'; });
+    state.ops.push(loan);
+    return { ok: true, changed: [o, loan], loan: loan };
+  }
+
   /* ---------- التراجع عن الإلغاء ---------- */
   function unvoidOp(state, id, now) {
     var o = op(state, id);
     if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
     if (!o.voided) return { ok: true, changed: [] };
+    if (o.convertedToLoanId) { var ln = op(state, o.convertedToLoanId); if (ln && !ln.voided) return { ok: false, errors: ['حُوّلت إلى سلفة؛ ألغِ السلفة أولاً'] }; }
     var orig = o.originalOpId && op(state, o.originalOpId);
     if (orig && orig.voided) return { ok: false, errors: ['المصروف الأصلي ملغى؛ استرجعه أولاً'] };
     if (o.kind === 'refund' && orig && cents(o.amount) > refundable(state, orig)) return { ok: false, errors: ['لا يتسع المصروف الأصلي لهذا المرتجع'] };
@@ -397,7 +423,7 @@
     if (!it || it.pot !== 'annual') return null;
     var used = 0, arch = 0;
     active(state).forEach(function (o) {
-      if (o.documentOnly || o.itemId !== itemId || yearOf(o.date) !== year || o.isExceptional) return;
+      if (o.documentOnly || o.itemId !== itemId || yearOf(o.date) !== year || burdenPot(state, o) !== 'annual') return;
       if (o.kind === 'expense') used += cents(o.amount);
       else if (o.kind === 'refund') used -= cents(o.amount);
     });
@@ -427,7 +453,7 @@
 
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
-    newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
+    newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
