@@ -132,7 +132,8 @@
   };
   UI.backupAge = function () {
     var le = UI.st.settings.lastExport; if (!le) return { days: null, cls: 'r', text: 'لم تُصدَّر نسخة بعد' };
-    var d = Math.floor((Date.now() - Date.parse(le)) / 86400000);
+    var L = new Date(le), ymd = L.getFullYear() + '-' + String(L.getMonth() + 1).padStart(2, '0') + '-' + String(L.getDate()).padStart(2, '0');
+    var d = Math.max(0, Math.round((Date.parse(UI.today() + 'T00:00:00Z') - Date.parse(ymd + 'T00:00:00Z')) / 86400000)); /* بالأيام التقويمية لا بالساعات */
     return { days: d, cls: d >= 3 ? 'r' : d >= 1 ? '' : 'g', text: d < 1 ? 'نُسخت اليوم' : 'لم تُنسخ منذ ' + UI.ar(d) + (d === 1 ? ' يوم' : d === 2 ? ' يومين' : ' أيام') };
   };
   /* معاينة الأثر دون حفظ */

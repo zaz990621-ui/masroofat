@@ -29,9 +29,9 @@
   /* ---------- قراءة ملفات التهجير ---------- */
   var OPS_COLS = { id: 'المعرّف', src: 'المصدر', date: 'التاريخ', amount: 'المبلغ', kind: 'النوع', item: 'البند', tag: 'الوسم', car: 'السيارة', pay: 'حساب الدفع', split: 'تقسيم الدفع',
     conf: 'الثقة الإجمالية', itemSrc: 'مصدر البند', payConf: 'ثقة الحساب', note: 'ملاحظات', an: 'رقم AN', dbNeg: 'رقم DB السالب', dbPos: 'رقم DB الموجب', match: 'المطابقة',
-    rawNote: 'المكتوب الخام', rawCat: 'الفئة الخام / البند القديم', sub1: 'تفريع 1', sub2: 'تفريع 2', docOnly: 'توثيق فقط', arch: 'يدخل الأرشيف', sup: 'حساب الدعم', supAmt: 'مبلغ الدعم' };
+    rawNote: 'المكتوب الخام', rawCat: 'الفئة الخام / البند القديم', sub1: 'تفريع 1', sub2: 'تفريع 2', docOnly: 'توثيق فقط', arch: 'يدخل الأرشيف', sup: 'حساب الدعم', supAmt: 'مبلغ الدعم', img: 'رابط صورة', img2: 'رابط صورة 2', file: 'رابط ملف' };
   var LINE_COLS = { parent: 'العملية الأم (AN)', id: 'رقم السطر (DB)', date: 'التاريخ', amount: 'مبلغ السطر', rawCat: 'فئة DB الخام', item: 'البند عند التطبيق', pay: 'حساب الدفع', rawNote: 'المكتوب الخام' };
-  function cols(h, map) { var ix = {}, ok = true; Object.keys(map).forEach(function (k) { ix[k] = h.indexOf(map[k]); if (ix[k] < 0 && k !== 'arch' && k !== 'sup' && k !== 'supAmt') ok = false; }); return ok ? ix : null; }
+  function cols(h, map) { var ix = {}, ok = true; Object.keys(map).forEach(function (k) { ix[k] = h.indexOf(map[k]); if (ix[k] < 0 && ['arch', 'sup', 'supAmt', 'img', 'img2', 'file'].indexOf(k) < 0) ok = false; }); return ok ? ix : null; }
   /* يتعرف على نوع الملف من عناوينه */
   UI.arcParse = function (text) {
     var rs = csv(text); if (!rs.length) return null; var h = rs[0].map(function (x) { return x.trim(); });
@@ -42,10 +42,10 @@
         var d = isoAny(r[ix.date]), a = num(r[ix.amount]); if (!d || a == null) return;
         var o = { id: (r[ix.id] || '').trim(), date: d, year: Number(d.slice(0, 4)), amount: a }; if (!o.id) return;
         ['src', 'kind', 'item', 'tag', 'car', 'pay', 'split', 'conf', 'itemSrc', 'payConf', 'note', 'an', 'dbNeg', 'dbPos', 'match', 'rawNote', 'rawCat', 'sub1', 'sub2'].forEach(function (k) { o[k] = (r[ix[k]] || '').trim(); });
-        o.docOnly = !!(r[ix.docOnly] || '').trim(); if (ix.sup >= 0) { o.sup = (r[ix.sup] || '').trim(); var sa = num(r[ix.supAmt]); o.supAmt = (ix.supAmt >= 0 && (r[ix.supAmt] || '').trim() && sa != null) ? sa : null; } o.inArchive = ix.arch < 0 ? true : /^(1|true|نعم)$/i.test((r[ix.arch] || '').trim());
+        o.docOnly = !!(r[ix.docOnly] || '').trim(); if (ix.sup >= 0) { o.sup = (r[ix.sup] || '').trim(); var sa = num(r[ix.supAmt]); o.supAmt = (ix.supAmt >= 0 && (r[ix.supAmt] || '').trim() && sa != null) ? sa : null; } ['img', 'img2', 'file'].forEach(function (k) { var u = ix[k] >= 0 ? (r[ix[k]] || '').trim() : ''; if (/^https?:\/\//i.test(u)) o[k] = u; }); o.inArchive = ix.arch < 0 ? true : /^(1|true|نعم)$/i.test((r[ix.arch] || '').trim());
         out.push(o);
       });
-      return { type: 'ops', rows: out };
+      return { type: 'ops', rows: out, hasSup: ix.sup >= 0, hasLinks: ix.img >= 0 || ix.file >= 0 };
     }
     g = cols(h, LINE_COLS);
     if (g) {
@@ -119,36 +119,36 @@
     var D = UI.D, h = UI.err();
     if (!D.supRes) {
       var have = UI.st.archive.filter(function (o) { return o.sup !== undefined; }).length;
-      h += '<div class="card" style="font-size:14px;color:#5b6475">يضيف إلى الأرشيف الموجود عمودي «حساب الدعم» و«مبلغ الدعم» من شيت «العمليات» في ملف «تهجير موحد» (CSV). به يُعرف ما موّله السنوي (exp) وما موّله الادخار. لا يغيّر الأوصاف ولا المبالغ ولا الأرصدة، ويقرأ الملف على جوالك فقط.</div><div class="row"><span class="l">عمليات الأرشيف التي فيها الدعم الآن</span><span class="v">' + UI.ar(have) + ' من ' + UI.ar(UI.st.archive.length) + '</span></div><button class="cta" data-act="pickSup">اختيار ملف «العمليات»</button><input type="file" id="supfile" accept=".csv,text/csv,text/plain" hidden>';
-      return UI.page('تحديث الدعم في الأرشيف', h);
+      h += '<div class="card" style="font-size:14px;color:#5b6475">يضيف إلى الأرشيف الموجود من شيت «العمليات» في ملف «تهجير موحد» (CSV): عمودي «حساب الدعم» و«مبلغ الدعم» (به يُعرف ما موّله السنوي exp وما موّله الادخار)، وروابط الصور والملفات (تظهر في تفاصيل العملية). لا يغيّر الأوصاف ولا المبالغ ولا الأرصدة، ويقرأ الملف على جوالك فقط.</div><div class="row"><span class="l">عمليات الأرشيف التي فيها الدعم الآن</span><span class="v">' + UI.ar(have) + ' من ' + UI.ar(UI.st.archive.length) + '</span></div><div class="row"><span class="l">وفيها صورة أو ملف الآن</span><span class="v">' + UI.ar(UI.st.archive.filter(function (o) { return o.img || o.file; }).length) + '</span></div><button class="cta" data-act="pickSup">اختيار ملف «العمليات»</button><input type="file" id="supfile" accept=".csv,text/csv,text/plain" hidden>';
+      return UI.page('تحديث بيانات الأرشيف', h);
     }
     var r = D.supRes;
-    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تطابقت وتُحدَّث</span><b>' + UI.ar(r.ok.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>مموّلة من السنوي (exp)</span><b>' + UI.ar(r.exp) + '</b></div><div style="display:flex;justify-content:space-between"><span>غير موجودة في الأرشيف</span><b>' + UI.ar(r.miss) + '</b></div><div style="display:flex;justify-content:space-between"><span>تاريخ أو مبلغ مختلف (تُترك)</span><b>' + UI.ar(r.bad) + '</b></div></div>';
+    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تطابقت وتُحدَّث</span><b>' + UI.ar(r.ok.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>مموّلة من السنوي (exp)</span><b>' + UI.ar(r.exp) + '</b></div><div style="display:flex;justify-content:space-between"><span>لها صورة أو ملف</span><b>' + UI.ar(r.lnk || 0) + '</b></div><div style="display:flex;justify-content:space-between"><span>غير موجودة في الأرشيف</span><b>' + UI.ar(r.miss) + '</b></div><div style="display:flex;justify-content:space-between"><span>تاريخ أو مبلغ مختلف (تُترك)</span><b>' + UI.ar(r.bad) + '</b></div></div>';
     if (r.bad) h += '<div class="err">يوجد ' + UI.ar(r.bad) + ' عملية بتاريخ أو مبلغ مختلف عن الأرشيف، لن تُحدَّث. تأكد أنه نفس الملف الذي استوردت منه.</div>';
-    return UI.page('تحديث الدعم في الأرشيف', h, (r.ok.length ? '<button class="cta" data-act="doSup">تحديث ' + UI.ar(r.ok.length) + ' عملية</button>' : '') + '<button class="cta sec" data-act="resetArc">اختيار ملف آخر</button>');
+    return UI.page('تحديث بيانات الأرشيف', h, (r.ok.length ? '<button class="cta" data-act="doSup">تحديث ' + UI.ar(r.ok.length) + ' عملية</button>' : '') + '<button class="cta sec" data-act="resetArc">اختيار ملف آخر</button>');
   };
   UI.extra.pickSup = function () { var f = document.getElementById('supfile'); if (f) f.click(); };
   UI.extra.supFile = function (files) {
     if (!files || !files.length) return; var rd = new FileReader();
     rd.onload = function () {
       var p = UI.arcParse(String(rd.result)), rows = p && p.type === 'ops' ? p.rows : null;
-      if (!rows || !rows.length || rows[0].sup === undefined) { UI.cur.err = ['الملف لا يحوي عمودي «حساب الدعم» و«مبلغ الدعم». اختر شيت «العمليات» من ملف «تهجير موحد» الأحدث.']; return UI.render(); }
+      if (!rows || !rows.length || (!p.hasSup && !p.hasLinks)) { UI.cur.err = ['الملف لا يحوي أعمدة الدعم ولا روابط المرفقات. اختر شيت «العمليات» من ملف «تهجير موحد» الأحدث.']; return UI.render(); }
       var by = {}; UI.st.archive.forEach(function (o) { by[o.id] = o; });
-      var ok = [], miss = 0, bad = 0, exp = 0;
+      var ok = [], miss = 0, bad = 0, exp = 0, lnk = 0;
       rows.forEach(function (x) {
         if (!x.inArchive) return; var o = by[x.id]; if (!o) { miss++; return; }
         if (o.date !== x.date || Math.round(o.amount * 100) !== Math.round(x.amount * 100)) { bad++; return; }
-        ok.push({ o: o, sup: x.sup, supAmt: x.supAmt }); if (/exp$/i.test(x.sup)) exp++;
+        ok.push({ o: o, sup: x.sup, supAmt: x.supAmt, img: x.img, img2: x.img2, file: x.file }); if (/exp$/i.test(x.sup || '')) exp++; if (x.img || x.img2 || x.file) lnk++;
       });
-      UI.cur.err = null; UI.D = { supRes: { ok: ok, miss: miss, bad: bad, exp: exp } }; UI.render();
+      UI.cur.err = null; UI.D = { supRes: { ok: ok, miss: miss, bad: bad, exp: exp, lnk: lnk } }; UI.render();
     };
     rd.readAsText(files[0]);
   };
   UI.extra.doSup = function () {
     var r = UI.D.supRes; if (!r || !r.ok.length) return;
     if (!confirm('إضافة بيانات الدعم إلى ' + r.ok.length + ' عملية في الأرشيف؟ لا يتغير شيء في الأوصاف ولا الأرصدة.')) return;
-    r.ok.forEach(function (x) { x.o.sup = x.sup; x.o.supAmt = x.supAmt; });
-    UI.store.saveColl('archive', UI.st.archive).then(function () { UI.toast('حُدِّث الدعم'); UI.D = {}; UI.back(); });
+    r.ok.forEach(function (x) { if (x.sup !== undefined) { x.o.sup = x.sup; x.o.supAmt = x.supAmt; } if (x.img) x.o.img = x.img; if (x.img2) x.o.img2 = x.img2; if (x.file) x.o.file = x.file; });
+    UI.store.saveColl('archive', UI.st.archive).then(function () { UI.toast('حُدِّثت البيانات'); UI.D = {}; UI.back(); });
   };
 
   /* ---------- استيراد الأوصاف ---------- */
@@ -244,7 +244,7 @@
   function opRow(o) {
     var b = BADGE[o.conf] ? '<span style="color:' + BADGE[o.conf] + ';font-size:12px"> · ' + o.conf + '</span>' : '';
     return '<div class="item" data-act="arcOp" data-id="' + esc(o.id) + '"><span>' + UI.dateShort(o.date) + ' · ' + esc(o.item || o.kind) + (o.tag ? ' · ' + esc(o.tag) : '') + b +
-      '<div class="s">' + esc(o.desc || o.note || o.rawNote || '') + ' ' + esc(o.pay || '') + (o.sup ? ' · <span style="color:' + (/exp$/i.test(o.sup) ? '#e8801a' : '#5b6475') + '">' + (/exp$/i.test(o.sup) ? 'ممّول من السنوي' : /sav$/i.test(o.sup) ? 'ممّول من الادخار' : esc(o.sup)) + '</span>' : '') + '</div></span><b>' + (o.kind === 'استرداد' ? '−' : '') + f2(o.amount) + '</b></div>';
+      '<div class="s">' + esc(o.desc || o.note || o.rawNote || '') + ' ' + esc(o.pay || '') + ((o.img || o.file) ? ' · 📎' : '') + (o.sup ? ' · <span style="color:' + (/exp$/i.test(o.sup) ? '#e8801a' : '#5b6475') + '">' + (/exp$/i.test(o.sup) ? 'ممّول من السنوي' : /sav$/i.test(o.sup) ? 'ممّول من الادخار' : esc(o.sup)) + '</span>' : '') + '</div></span><b>' + (o.kind === 'استرداد' ? '−' : '') + f2(o.amount) + '</b></div>';
   }
 
   /* ---------- دمج الأرشيف في السجل (للقراءة فقط) ---------- */
@@ -295,9 +295,22 @@
     Object.keys(by).sort(function (a, b) { return by[b].v - by[a].v; }).forEach(function (k) { h += '<div class="item" data-act="arcItem" data-item="' + esc(k) + '"><span>' + esc(k) + '<div class="s">' + UI.ar(by[k].n) + ' عملية</div></span><b>' + f2(by[k].v) + '</b></div>'; });
     return UI.page('الأرشيف', h);
   };
+  /* مرفقات الأرشيف: روابط درايف العامة. الصورة تُعرض مصغّرة داخل التطبيق ويفتح الضغط عليها الأصل، وإن تعذّر العرض (بلا اتصال) يبقى الرابط */
+  function driveId(u) { var m = /[?&]id=([\w-]+)/.exec(u || '') || /\/d\/([\w-]+)/.exec(u || ''); return m ? m[1] : ''; }
+  UI.arcAttach = function (o) {
+    var h = '', one = function (u, label) {
+      var id = driveId(u); if (!id) return '';
+      var view = 'https://drive.google.com/file/d/' + id + '/view', th = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1000';
+      return '<div class="sect">' + label + '</div><a href="' + esc(view) + '" target="_blank" rel="noopener" style="display:block"><img src="' + esc(th) + '" alt="" loading="lazy" style="max-width:100%;border-radius:12px;display:block;margin:0 auto" onerror="this.style.display=\'none\';this.parentNode.nextSibling.style.display=\'flex\'"></a>' +
+        '<a class="item" href="' + esc(view) + '" target="_blank" rel="noopener" style="display:none"><span>تعذّر عرض المعاينة هنا<div class="s">اضغط لفتحه في درايف</div></span>' + UI.ic('chev', 18) + '</a>';
+    };
+    h += one(o.img, 'الصورة') + one(o.img2, 'الصورة 2') + one(o.file, 'الملف');
+    return h;
+  };
   S.arcOp = function (p) {
     var o = UI.st.archive.filter(function (x) { return x.id === p.id; })[0]; if (!o) return UI.page('عملية', '<div class="card">غير موجودة</div>');
     var h = '<div class="card"><div style="display:flex;justify-content:space-between"><span>' + esc(o.kind) + '</span><b>' + f2(o.amount) + '</b></div><div style="font-size:14px;color:#5b6475">' + UI.ar(o.date) + (o.item ? ' · ' + esc(o.item) : '') + (o.tag ? ' · ' + esc(o.tag) : '') + (o.car ? ' · ' + esc(o.car) : '') + '</div></div>';
+    h += UI.arcAttach(o);
     var R = function (a, b) { return b ? '<div class="row"><span class="l">' + a + '</span><span class="v">' + esc(b) + '</span></div>' : ''; };
     h += R('الوصف', o.desc) + R('حساب الدفع', o.pay + (o.split ? ' (' + o.split + ')' : '')) + R('الثقة', o.conf + (o.payConf && o.payConf !== 'مؤكد' ? ' · الحساب: ' + o.payConf : '')) + R('ملاحظة', o.note) + R('المكتوب في الديلي', o.rawNote) + R('الفئة الأصلية', o.rawCat + (o.sub1 ? ' / ' + o.sub1 : '') + (o.sub2 ? ' / ' + o.sub2 : '')) + R('رقم الفورمز', o.an) + R('رقم الديلي', o.dbNeg + (o.dbPos ? ' ← ' + o.dbPos : ''));
     if (o.lines.length) { h += '<div class="sect">الأسطر (' + UI.ar(o.lines.length) + ')</div>' + o.lines.map(function (l) { return '<div class="item"><span>' + esc(l.desc || l.rawNote || l.rawCat) + '<div class="s">' + esc(l.id + ' · ' + l.rawCat + ' · ' + l.pay) + '</div></span><b>' + f2(l.amount) + '</b></div>'; }).join(''); }
