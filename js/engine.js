@@ -216,6 +216,8 @@
     var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
     if (errs.length) return { ok: false, errors: errs };
     var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional;
+    /* تغيير البند وحده داخل نفس الوعاء المتحمِّل لا يمس التحويل (المبلغ والحسابان لم يتغيّرا) */
+    var itemOnly = itemChanged && next.accountId === o.accountId && cents(next.amount) === cents(o.amount) && !!next.isExceptional === !!o.isExceptional && burdenPot(state, o) === burdenPot(state, Object.assign({}, o, { itemId: next.itemId }));
     var refunds = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; });
     if (refunds.length) {
       if (itemChanged) return { ok: false, errors: ['عليه مرتجع؛ ألغِ المرتجع قبل تغيير البند'] };
@@ -223,7 +225,7 @@
       if (cents(next.amount) < got) return { ok: false, errors: ['المبلغ أقل من مرتجعاته المسجلة'] };
     }
     var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id; });
-    if (struct && mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ لتغيير المبلغ أو البند أو الدفع ألغِ العملية وأعد إدخالها'] };
+    if (struct && !itemOnly && mine.some(function (t) { return t.status === 'done'; })) return { ok: false, errors: ['تم تحويل تعويضه فعلاً؛ لتغيير المبلغ أو البند أو الدفع ألغِ العملية وأعد إدخالها'] };
     var changedKeys = EDITABLE.filter(function (k) { return JSON.stringify(next[k]) !== JSON.stringify(o[k]) && !(next[k] == null && o[k] == null) && !(next[k] === '' && o[k] == null) && !(k === 'isExceptional' && !next[k] && !o[k]); });
     if (!changedKeys.length) return { ok: true, changed: [], removed: [], added: [] };
     var stamp = now || new Date().toISOString(), before = {};
@@ -233,7 +235,7 @@
     if (item(state, o.itemId).pot !== 'annual') o.isExceptional = false;
     o.updatedAt = stamp; o.uploadedAt = '';
     var removed = [], added = [];
-    if (struct) {
+    if (struct && !itemOnly) {
       removed = mine.map(function (t) { return t.id; });
       state.transfers = state.transfers.filter(function (t) { return removed.indexOf(t.id) < 0; });
       added = pendingFor(state, o); added.forEach(function (t) { state.transfers.push(t); });

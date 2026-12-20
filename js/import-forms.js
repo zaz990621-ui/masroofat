@@ -78,7 +78,7 @@
     });
     return res;
   };
-  S.importForms = function () {
+  S.importFormsOld = function () {
     var D = UI.D, h = '';
     if (!D.frows) {
       h += '<div class="card" style="font-size:14px;color:#5b6475">اختر ملف CSV من الفورمز. يُقرأ على جوالك فقط. كل صف يُربط بعملية موجودة (من Daily Budget) بنفس المبلغ ضمن ٣ أيام، فيأخذ البند الصحيح والوصف ورقم AN بدل أن تتكرر العملية. ما لا يُطابق يُعرض لتعتمده أو تتجاهله.</div><button class="cta" data-act="pickForms">اختيار الملف</button><input type="file" id="ffile" accept=".csv,text/csv,text/plain" hidden>';
@@ -107,4 +107,6 @@
     UI.st.settings.imports = UI.st.settings.imports || {}; UI.st.settings.imports.Forms = new Date().toISOString();
     UI.save({ ops: r.ops, transfers: 1, settings: 1 }).then(function () { return r.removed.length ? UI.store.deleteIds('transfers', r.removed) : 0; }).then(function () { UI.toast('رُبط ' + r.linked + ' · أُضيف ' + r.added + (r.errors.length ? ' (مع ' + r.errors.length + ' خطأ)' : '')); UI.home(); });
   };
+  /* موقوف بقرار 20 ديسمبر 2026: الإدخال من التطبيق مباشرة، وأرقام الديلي والمبلغ والتاريخ لا تصلح أساساً للربط (انظر قاموس التعريفات) */
+  S.importForms = function () { return UI.page('استيراد الفورمز', '<div class="card">أُوقف استيراد الفورمز. الإدخال من التطبيق مباشرة، وما قبل ديسمبر في الأرشيف. لمرفقات عملية بعينها استخدم «إرفاق رابط صورة أو ملف» في تفاصيلها.</div>'); };
 })();
