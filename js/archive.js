@@ -256,7 +256,7 @@
     if (tab === 'annual') {
       var by = {}; arc.forEach(function (o) { if (o.year !== yr || !EXP[o.kind] || !arcMatch(o, q)) return; var k = o.item || '—'; by[k] = by[k] || { v: 0, n: 0 }; by[k].v += EXP[o.kind] * o.amount; by[k].n++; });
       var ks = Object.keys(by).sort(function (a, b) { return by[b].v - by[a].v; });
-      if (ks.length) h += title('الأرشيف · ' + UI.ar(yr), ks.reduce(function (t, k) { return t + by[k].n; }, 0)) + ks.map(function (k) { return '<div class="item" data-act="arcCell" data-y="' + yr + '" data-item="' + esc(k) + '"><span>' + esc(k) + '<div class="s">' + UI.ar(by[k].n) + ' عملية · أرشيف</div></span><b>' + f2(by[k].v) + '</b></div>'; }).join('');
+      if (ks.length) h += title('الأرشيف · ' + UI.ar(yr) + ' (للقراءة فقط)', ks.reduce(function (t, k) { return t + by[k].n; }, 0)) + '<div style="font-size:13px;color:#5b6475;margin:-4px 0 6px">كل ما صُرف في السنة بأي وعاء. ما موّله الادخار لا يدخل ميزانية السنوي أعلاه.</div>' + ks.map(function (k) { return '<div class="item" data-act="arcCell" data-y="' + yr + '" data-item="' + esc(k) + '"><span>' + esc(k) + '<div class="s">' + UI.ar(by[k].n) + ' عملية · أرشيف</div></span><b>' + f2(by[k].v) + '</b></div>'; }).join('');
     } else {
       var want = tab === 'monthly';
       var l = arc.filter(function (o) { return o.date.slice(0, 7) === ym && !!EXP[o.kind] === want && arcMatch(o, q); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });

@@ -275,6 +275,14 @@
   }
 
   /* ---------- الأرصدة ---------- */
+  /* رصيد الحسابات في نهاية يوم معيّن: عمليات حتى ذلك اليوم، وتحويلات نُفّذت حتى ذلك اليوم */
+  function balancesAsOf(state, date) {
+    var st = Object.assign({}, state, {
+      ops: state.ops.filter(function (o) { return !o.date || o.date <= date; }),
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (t.doneDate || t.date || '') <= date; })
+    });
+    return balances(st);
+  }
   function balances(state) {
     var b = {};
     state.accounts.forEach(function (a) { b[a.id] = cents(a.opening || 0); });
@@ -356,7 +364,7 @@
       else if (o.kind === 'refund') spent -= cents(o.amount);
     });
     active(state).forEach(function (o) {
-      if (o.kind === 'settlement' && monthOf(o.date) === ym && o.date <= date) spent -= o.sign * cents(o.amount);
+      if (o.kind === 'settlement' && !o.inv && monthOf(o.date) === ym && o.date <= date) spent -= o.sign * cents(o.amount);
     });
     var pend = 0;
     state.transfers.forEach(function (t) {
@@ -418,7 +426,7 @@
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, unvoidOp: unvoidOp, deleteOp: deleteOp,
-    balances: balances, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
+    balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
     pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op

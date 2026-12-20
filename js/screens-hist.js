@@ -45,7 +45,7 @@
       var cl = E.closeOf(s, ym);
       if (dn.ok) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف</span><span><b>' + f0(dn.spent) + '</b> <span style="color:#5b6475">/ ' + f0(dn.ceiling) + '</span></span></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, dn.spent / dn.ceiling * 100)) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:#5b6475"><span>اليومية ' + f0(dn.rate) + ' × ' + UI.ar(dn.days) + ' يوماً</span><span>' + (cl ? 'مُقفل' : ym === E.monthOf(UI.today()) ? 'الشهر الحالي · مفتوح' : 'مفتوح') + '</span></div></div>';
       else h += '<div class="card" style="font-size:14px">لم يُحدَّد الرقم اليومي لهذا الشهر.</div>';
-      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || o.kind === 'settlement'; }).filter(function (o) { return matches(o, q); });
+      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d) {
@@ -67,6 +67,7 @@
       });
       var den = btotal || UI.annualTotal();
       h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' مما موّله السنوي في الأرشيف (يناير–نوفمبر). ' : '') + 'ما موّله الادخار لا يدخل ميزانية السنوي.' + (amissing ? ' <b style="color:#b3261e">الأرشيف لا يحمل بيانات الدعم لـ ' + UI.ar(amissing) + ' عملية: الإعدادات ← أدوات الاستيراد ← تحديث الدعم في الأرشيف.</b>' : '') + '</div></div>';
+      h += '<button class="item" data-go="exceptional"><span>تقرير الاستثنائي<div class="s">ما سُحب من الاحتياط هذه السنة</div></span>' + UI.ic('chev', 18) + '</button>';
       h += groups.join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
     } else {
       var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();

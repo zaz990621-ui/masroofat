@@ -22,11 +22,33 @@
 
   /* ---------- بانتظار إجراء ---------- */
   S.tools = function () {
-    var s = UI.st, b = E.balances(s), h = '<div class="sect">فحص</div><button class="item" data-go="diffFind"><span>تتبّع الفرق<div class="s">لماذا رصيد التطبيق يختلف عن الفعلي؟</div></span>' + UI.ic('chev', 18) + '</button><div class="sect">استيراد</div>';
+    var s = UI.st, b = E.balances(s), h = '<div class="sect">فحص</div><button class="item" data-go="audit"><span>فحص سلامة البيانات<div class="s">يفحص الروابط بين العمليات والأرصدة والتحويلات</div></span>' + UI.ic('chev', 18) + '</button><button class="item" data-go="diffFind"><span>تتبّع الفرق<div class="s">لماذا رصيد التطبيق يختلف عن الفعلي؟</div></span>' + UI.ic('chev', 18) + '</button><div class="sect">استيراد</div>';
     [['importForms', 'استيراد الفورمز', 'يربط عمليات الفورمز بالموجودة ويضيف الناقص'], ['importDB', 'استيراد من Daily Budget', 'ملف CSV يُقرأ على جوالك فقط'], ['importArchive', 'استيراد الأرشيف', 'ملفا «تهجير موحد»'], ['importDesc', 'استيراد الأوصاف', 'من خام الديلي والفورمز'], ['archiveSupport', 'تحديث الدعم في الأرشيف', 'يحدد ما موّله السنوي (exp) وما موّله الادخار']].forEach(function (r) { h += '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; });
-    h += '<div class="sect">ضبط الرصيد من الفعلي</div><div style="font-size:13px;color:#5b6475;margin:4px 0">للإصلاح فقط: يغيّر الافتتاحي ليطابق رصيد التطبيق رصيدك الفعلي الآن.</div>';
-    s.accounts.filter(function (a) { return !a.archived; }).forEach(function (a) { h += '<div class="item"><span>' + esc(a.name) + '<div class="s">' + f2(E.riyal(b[a.id] || 0)) + '</div></span><button class="mini sec" data-act="openFromActual" data-id="' + a.id + '">اضبط</button></div>'; });
+    h += '<div class="sect">ضبط الرصيد من الفعلي</div><div style="font-size:13px;color:#5b6475;margin:4px 0">للإصلاح فقط: تكتب رصيدك الفعلي وتاريخه، فيُحسب الافتتاحي بطرح حركات ما بعد ذلك التاريخ.</div>';
+    s.accounts.filter(function (a) { return !a.archived; }).forEach(function (a) { h += '<div class="item"><span>' + esc(a.name) + '<div class="s">' + f2(E.riyal(b[a.id] || 0)) + '</div></span><button class="mini sec" data-go="openActual" data-p=\'{"id":"' + a.id + '"}\'>اضبط</button></div>'; });
     return UI.page('أدوات الاستيراد والإصلاح', h);
+  };
+  /* ضبط الافتتاحي من رصيد فعلي في تاريخ محدد (الميثاق 6) */
+  S.openActual = function (p) {
+    var s = UI.st, a = E.byId(s.accounts, p.id), D = UI.D;
+    if (!D.oadate) D.oadate = UI.today();
+    var h = UI.err() + '<div class="card"><b>' + esc(a.name) + '</b><div style="font-size:13px;color:#5b6475;margin-top:4px">في التطبيق الآن ' + f2(E.riyal(E.balances(s)[a.id] || 0)) + ' · الافتتاحي الحالي ' + f2(a.opening || 0) + '</div></div>';
+    h += UI.rowText('الرصيد الفعلي', 'oaamt', D.oaamt || '', 'مثال: 1250.50', '', 'decimal') + UI.rowDate('تاريخ هذا الرصيد', 'oadate', D.oadate);
+    h += '<div style="font-size:13px;color:#5b6475;margin:10px 0">اكتب الرصيد كما كان في البنك أو الكاش في نهاية ذلك اليوم. تُحسب الحركات حتى ذلك التاريخ فقط، فلا تُحسب حركات ما بعده مرتين. ستظهر لك النتيجة قبل الحفظ.</div>';
+    return UI.page('ضبط من الرصيد الفعلي', h, '<button class="cta" data-act="oaSave" data-id="' + a.id + '">حفظ</button>');
+  };
+  UI.extra = UI.extra || {};
+  UI.extra.oaSave = function (t) {
+    var s = UI.st, a = E.byId(s.accounts, t.dataset.id), g = function (id) { var n = document.getElementById(id); return n ? n.value : ''; };
+    var amt = UI.pf(g('oaamt')), date = g('oadate') || UI.D.oadate, errs = [];
+    if (isNaN(amt)) errs.push('اكتب الرصيد الفعلي رقماً صحيحاً.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) errs.push('اختر تاريخ الرصيد.'); else if (date > UI.today()) errs.push('تاريخ الرصيد لا يكون في المستقبل.');
+    if (errs.length) { UI.cur.err = errs; return UI.render(); }
+    var atDate = E.balancesAsOf(s, date)[a.id] || 0, moved = atDate - E.cents(a.opening || 0);
+    var newOpen = E.riyal(E.cents(amt) - moved), now = E.balances(s)[a.id] || 0, newNow = now + E.cents(newOpen) - E.cents(a.opening || 0);
+    if (!confirm('«' + a.name + '» بتاريخ ' + date + ' = ' + f2(amt) + '\nالافتتاحي: ' + f2(a.opening || 0) + ' ← ' + f2(newOpen) + '\nرصيده في التطبيق الآن: ' + f2(E.riyal(now)) + ' ← ' + f2(E.riyal(newNow)) + '\nمتابعة؟')) return;
+    a.opening = newOpen;
+    UI.save({ accounts: 1 }).then(function () { UI.D = {}; UI.toast('الافتتاحي = ' + f2(newOpen)); UI.back(); });
   };
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
@@ -157,8 +179,26 @@
 
   /* ---------- الإعدادات ---------- */
   S.settings = function () {
-    var rows = [['audit', 'فحص سلامة البيانات', 'يفحص الروابط بين العمليات والأرصدة والتحويلات'], ['settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، تحويل السنوي، سقف الاحتياط'], ['settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية'], ['settingsItems', 'البنود', 'أسماء البنود وميزانياتها السنوية'], ['budgetWindow', 'ميزانية ' + UI.budgetTarget(), UI.budgetLocked(UI.budgetTarget()) ? 'معتمدة ومقفلة' : 'إعداد الميزانية: جرد، بنود، اعتماد وقفل'], ['moveBudget', 'نقل ميزانية بين بنود', 'يموّل بنداً من متبقي بند آخر دون تغيير الإجمالي'], ['people', 'الأشخاص', 'العائلة وغيرهم'], ['exceptional', 'تقرير الاستثنائي', 'ما سُحب من الاحتياط هذه السنة'], ['archive', 'الأرشيف (٢٠١٨ ـ ٢٠٢٦)', UI.st.archive.length ? UI.ar(UI.st.archive.length) + ' عملية، حسب السنة والبند' : 'لم يُستورد بعد'], ['backup', 'النسخة الاحتياطية', UI.backupAge().text], ['tools', 'أدوات الاستيراد والإصلاح', 'للاستخدام النادر: استيراد، وضبط الأرصدة من الفعلي'], ['charter', 'سياسة الاستخدام (الميثاق)', 'الأسلوب المحاسبي للتطبيق، الإصدار ' + CHARTER_VERSION], ['about', 'عن التطبيق', 'الإصدار ' + APP_VERSION]];
-    return UI.page('الإعدادات', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '<div class="s">' + r[2] + '</div></span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
+    var T = UI.budgetTarget(), ba = UI.backupAge(), er = E.audit(UI.st).filter(function (r) { return r.level === 'err'; }).length, lk = UI.budgetLocked(T);
+    var dot = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + c + ';margin-left:8px"></span>'; };
+    var ok = '#1f8f5a', bad = '#c0392b', mid = '#e0a020';
+    var row = function (go, title, sub, lead) { return '<button class="item" data-go="' + go + '"><span>' + (lead || '') + title + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; };
+    var h = '<div class="sect">الحالة</div>';
+    h += row('backup', 'النسخة الاحتياطية', ba.text, dot(ba.cls === 'g' ? ok : ba.cls === 'r' ? bad : mid));
+    h += row('audit', 'سلامة البيانات', er ? UI.ar(er) + ' خطأ يحتاج مراجعة' : 'سليمة', dot(er ? bad : ok));
+    h += row('budgetWindow', 'ميزانية ' + T, lk ? 'معتمدة ومقفلة' : 'لم تُعتمد بعد: جرد، بنود، اعتماد وقفل', dot(lk ? ok : mid));
+    h += '<div class="sect">المال</div>';
+    h += row('settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، قسط السنوي، سقف الاحتياط');
+    h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع');
+    h += row('settingsItems', 'البنود', 'الأسماء والوسوم وميزانيات السنة');
+    h += row('people', 'الأشخاص', 'العائلة وغيرهم');
+    h += '<div class="sect">البيانات</div>';
+    h += row('archive', 'الأرشيف (٢٠١٨ ـ ٢٠٢٦)', UI.st.archive.length ? UI.ar(UI.st.archive.length) + ' عملية، حسب السنة والبند' : 'لم يُستورد بعد');
+    h += row('tools', 'الاستيراد والفحص والإصلاح', 'استيراد، تتبّع الفرق، ضبط الرصيد من الفعلي');
+    h += '<div class="sect">عن التطبيق</div>';
+    h += row('charter', 'سياسة الاستخدام', 'الميثاق، الإصدار ' + CHARTER_VERSION);
+    h += row('about', 'عن التطبيق', 'الإصدار ' + APP_VERSION);
+    return UI.page('الإعدادات', h);
   };
   S.audit = function () {
     var res = E.audit(UI.st), er = res.filter(function (r) { return r.level === 'err'; }), wr = res.filter(function (r) { return r.level === 'warn'; }), h = '';

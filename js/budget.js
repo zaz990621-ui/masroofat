@@ -43,15 +43,21 @@
       h += '<div class="card"><b>ميزانية ' + T + ' معتمدة ومقفلة</b><div style="font-size:13px;color:#5b6475">منذ ' + esc(m.lockedAt || '') + ' · القسط ' + f0(m.installment || 0) + ' شهرياً. لا تُعدَّل. لنقل مبلغ بين بنود: «نقل ميزانية بين بنود».</div></div>';
       annualItems().forEach(function (i) { var v = E.annualBudgetOf(s, i, T); tot += v; h += '<div class="row"><span class="l">' + esc(i.name) + '</span><span class="v">' + f0(v) + '</span></div>'; });
       h += '<div class="row"><span class="l"><b>المجموع</b></span><span class="v"><b>' + f0(tot) + '</b></span></div>';
-      return UI.page('ميزانية ' + T, h);
+      return UI.page('ميزانية ' + T, h + moveRow());
     }
     var D = draft(T), inst = D.installment !== '' ? D.installment : (set().annualTransfer || '');
     h += '<div class="card" style="font-size:14px;color:#5b6475">الخطوات: (1) وثّق موجودات الأوعية، (2) اكتب ميزانية كل بند والقسط، (3) اعتمد وأقفل. بعد القفل لا تُعدَّل، وتبقى ميزانيات ' + P + ' ومصروفها محفوظة للمقارنة.</div>';
-    h += '<div class="sect">1 · جرد الأوعية</div><div style="font-size:13px;color:#5b6475;margin:0 0 6px">اكتب الرصيد الفعلي لكل حساب (اختياري). الفرق عن رصيد التطبيق يُحفظ مع الميزانية للتوثيق.</div>';
+    var invDate = D.invDate || UI.today(), nDiff = 0, nEnt = 0;
+    h += '<div class="sect">1 · جرد الأوعية</div><div style="font-size:13px;color:#5b6475;margin:0 0 6px">اكتب الرصيد الفعلي لكل حساب. «اعتماد الجرد» يسجّل كل فرق عملية تسوية ظاهرة بتاريخ الجرد، فيطابق الدفتر الواقع وتبدأ السنة التالية من أرصدة حقيقية. التسوية ليست مصروفاً ولا تدخل الميزانية ولا رقم اليوم.</div>';
+    h += UI.rowDate('تاريخ الجرد', 'bi_date', invDate);
     invAccounts().forEach(function (a) {
       var app = E.riyal(b[a.id] || 0), val = D.inventory[a.id] != null ? D.inventory[a.id] : '', d = val === '' ? null : E.riyal(E.cents(val) - E.cents(app));
-      h += '<div class="row"><span class="l">' + esc(a.name) + '<small>' + (POT[a.pot] || '') + ' · في التطبيق ' + f2(app) + (d == null ? '' : ' · الفرق ' + f2(d)) + '</small></span><input class="inl" id="bi_' + a.id + '" inputmode="decimal" style="direction:ltr;width:38%" value="' + esc(val) + '" placeholder="الفعلي"></div>';
+      if (d != null) { nEnt++; if (Math.abs(d) > 0.004) nDiff++; }
+      h += '<div class="row"><span class="l">' + esc(a.name) + '<small>' + (POT[a.pot] || '') + ' · في التطبيق ' + f2(app) + (d == null ? '' : (Math.abs(d) < 0.005 ? ' · مطابق' : ' · الفرق ' + f2(d))) + '</small></span><input class="inl" id="bi_' + a.id + '" inputmode="decimal" style="direction:ltr;width:38%" value="' + esc(val) + '" placeholder="الفعلي"></div>';
     });
+    if (D.invDone) h += '<div class="card" style="font-size:14px"><b>اعتُمد الجرد بتاريخ ' + esc(D.invDone.date) + '</b><div style="color:#5b6475;margin-top:4px">' + D.invDone.rows.map(function (r) { return esc(r.name) + ' ' + (r.diff > 0 ? '+' : '') + f2(r.diff); }).join(' · ') + '</div></div>';
+    if (nDiff) h += '<button class="cta sec" data-act="bwInv">اعتماد الجرد وتسوية ' + nDiff + (nDiff === 1 ? ' فرق' : ' فروق') + '</button>';
+    else if (nEnt) h += '<div style="font-size:13px;color:#1a8f5a;margin:6px 0">الدفتر يطابق الفعلي في كل ما أدخلت.</div>';
     h += '<div class="sect">2 · ميزانية ' + T + '</div>' + UI.rowText('القسط الشهري للسنوي', 'bd_inst', inst, 'مثال: 8000', '', 'decimal');
     var itot = 0; annualItems().forEach(function (i) { var v = UI.pf(D.items[i.id]); itot += isNaN(v) ? 0 : v; });
     var ann = Math.round(UI.pf(inst) * 12 * 100) / 100; if (isNaN(ann)) ann = 0;
@@ -62,11 +68,13 @@
       h += '<div class="row"><span class="l">' + esc(i.name) + '<small>' + P + ': ميزانية ' + f0(ar ? ar.budget : 0) + ' · صُرف ' + f0(ar ? ar.used : 0) + '</small></span><input class="inl" id="bd_' + i.id + '" inputmode="decimal" style="direction:ltr;width:30%" value="' + esc(pv) + '" placeholder="0"></div>';
     });
     h += '<div class="card" style="display:flex;justify-content:space-between;margin-top:10px"><span>مجموع البنود (في المسودة المحفوظة)</span><b>' + f0(itot) + ' / ' + f0(ann) + '</b></div>' + (itot > ann + 0.99 ? '<div class="err">المجموع يتجاوز الميزانية السنوية بـ ' + f0(itot - ann) + '.</div>' : (ann - itot > 0.99 ? '<div style="font-size:13px;color:#5b6475">غير موزَّع: ' + f0(ann - itot) + '</div>' : ''));
+    h += moveRow();
     return UI.page('إعداد ميزانية ' + T, h, '<button class="cta sec" data-act="bwSave">حفظ المسودة</button><button class="cta" data-act="bwLock">اعتماد وقفل ميزانية ' + T + '</button>');
   };
   function readDraft(T) {
     var D = draft(T);
     D.installment = el('bd_inst').trim();
+    if (el('bi_date')) D.invDate = el('bi_date');
     annualItems().forEach(function (i) { var n = document.getElementById('bd_' + i.id); if (n) D.items[i.id] = n.value.trim(); });
     invAccounts().forEach(function (a) { var n = document.getElementById('bi_' + a.id); if (n) D.inventory[a.id] = n.value.trim() === '' ? null : n.value.trim(); });
     return D;
@@ -77,6 +85,25 @@
     if (!confirm('استبدال أرقام المسودة بميزانيات ' + (T - 1) + '؟')) return;
     annualItems().forEach(function (i) { D.items[i.id] = String(E.annualBudgetOf(UI.st, i, T - 1) || ''); });
     UI.save({ settings: 1 }).then(function () { UI.render(); });
+  };
+  /* اعتماد الجرد: كل فرق بين الدفتر والفعلي يصبح عملية «تسوية» بتاريخ الجرد (الميثاق 6) */
+  UI.extra.bwInv = function () {
+    var T = UI.budgetTarget(), D = readDraft(T), s = UI.st, date = D.invDate || UI.today(), b = E.balances(s), rows = [], errs = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.push('اختر تاريخ الجرد.'); else if (date > UI.today()) errs.push('تاريخ الجرد لا يكون في المستقبل.');
+    invAccounts().forEach(function (a) {
+      var v = D.inventory[a.id]; if (v == null || v === '') return;
+      var n = UI.pf(v); if (isNaN(n)) { errs.push('رقم غير صحيح: ' + a.name); return; }
+      var d = E.riyal(E.cents(n) - (b[a.id] || 0)); if (Math.abs(d) >= 0.005) rows.push({ id: a.id, name: a.name, diff: d });
+    });
+    if (errs.length) return fail(errs);
+    if (!rows.length) return fail(['لا فروق لتسويتها.']);
+    if (!confirm('اعتماد الجرد بتاريخ ' + date + '؟\n' + rows.map(function (r) { return r.name + ': ' + (r.diff > 0 ? '+' : '') + f2(r.diff); }).join('\n') + '\nتُسجَّل تسويات ظاهرة، ولا تدخل الميزانية ولا رقم اليوم.')) return;
+    var now = new Date().toISOString(), ops = rows.map(function (r) {
+      var o = { id: E.newId('op'), kind: 'settlement', inv: true, amount: Math.abs(r.diff), sign: r.diff > 0 ? 1 : -1, date: date, accountId: r.id, note: 'تسوية جرد ' + date, createdAt: now, updatedAt: now, uploadedAt: '' };
+      s.ops.push(o); return o;
+    });
+    D.invDone = { date: date, rows: rows.map(function (r) { return { name: r.name, diff: r.diff }; }) };
+    UI.save({ ops: ops, settings: 1 }).then(function () { UI.toast('اعتُمد الجرد: ' + rows.length + (rows.length === 1 ? ' تسوية' : ' تسويات')); UI.render(); });
   };
   UI.extra.bwLock = function () {
     var T = UI.budgetTarget(), D = readDraft(T), s = UI.st, inst = UI.pf(D.installment), errs = [], tot = 0, items = {};
@@ -96,6 +123,10 @@
     UI.save({ settings: 1, items: 1 }).then(function () { UI.toast('اعتُمدت ميزانية ' + T); UI.cur.err = null; UI.render(); });
   };
 
+  function moveRow() {
+    var Y = curYear();
+    return UI.budgetLocked(Y) ? '<div class="sect">السنة الحالية ' + Y + '</div><button class="item" data-go="moveBudget"><span>نقل ميزانية بين بنود<div class="s">يموّل بنداً من متبقي بند آخر دون تغيير الإجمالي</div></span>' + UI.ic('chev', 18) + '</button>' : '';
+  }
   /* ---------- نقل ميزانية بين بنود (السنة الحالية المقفلة) ---------- */
   S.moveBudget = function () {
     var s = UI.st, D = UI.D, Y = curYear(), h = UI.err(), its = annualItems();
