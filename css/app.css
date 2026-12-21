@@ -168,3 +168,5 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 .page.dbp.qa.pot-annual .keys .ksave{background:#c2680f}.page.dbp.qa.pot-off .keys .ksave{background:#6b4fc4}
 .page.dbp.qa .keys .ksave:active{filter:brightness(.9)}
 .page.dbp.qa .keys.k4 .ksave{height:auto;align-self:stretch}
+
+.dcard{background:#fff;border-radius:16px;margin:10px 0;border:1px solid #e6eaf1;overflow:hidden}.dcard>summary{list-style:none;padding:12px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px}.dcard>summary::-webkit-details-marker{display:none}.dcard.sur>summary{background:#f2f8f4}.dcard.def>summary{background:#fdf3f4}.dcard .item{padding:10px 14px}.dcard .dayft{padding:8px 14px 2px}.dcard>button.mini,.dcard>.dsub,.dcard>.dwarn{margin-inline:14px}.dsub{font-size:12.5px;color:#6b7690;margin-top:2px}.dwarn{font-size:12.5px;color:#b45309;margin-top:4px}.dcard>button.mini{margin-bottom:10px!important}
