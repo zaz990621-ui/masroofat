@@ -33,8 +33,10 @@
     var s = set(); if (!s.budgetDraft || s.budgetDraft.year !== T) s.budgetDraft = { year: T, items: {}, installment: '', inventory: {} };
     return s.budgetDraft;
   }
-  function invAccounts() { return UI.st.accounts.filter(function (a) { return !a.archived && (a.pot === 'annual' || a.pot === 'reserve' || a.pot === 'jars'); }); }
-  var POT = { annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات' };
+  function invAccounts() { return UI.st.accounts.filter(function (a) { return !a.archived && (a.pot === 'annual' || a.pot === 'reserve' || a.pot === 'jars' || a.pot === 'loans'); }); }
+  var POT = { annual: 'السنوي', reserve: 'الاحتياط', jars: 'الحصالات', loans: 'السلف' };
+  /* السلف المفتوحة على الناس: لا تُجرد (ليست رصيداً في حساب)، تُعرض لتنتقل كما هي للسنة التالية */
+  function receivables() { var s = UI.st, l = []; (s.people || []).forEach(function (p) { var c = E.loanOutstanding(s, p.id); if (c > 0) l.push({ name: p.name, v: E.riyal(c) }); }); return l; }
 
   S.budgetWindow = function () {
     var s = UI.st, T = UI.budgetTarget(), P = T - 1, h = UI.err(), m = metaAll()[T], b = E.balances(s);
@@ -55,6 +57,8 @@
       if (d != null) { nEnt++; if (Math.abs(d) > 0.004) nDiff++; }
       h += '<div class="row"><span class="l">' + esc(a.name) + '<small>' + (POT[a.pot] || '') + ' · في التطبيق ' + f2(app) + (d == null ? '' : (Math.abs(d) < 0.005 ? ' · مطابق' : ' · الفرق ' + f2(d))) + '</small></span><input class="inl" id="bi_' + a.id + '" inputmode="decimal" style="direction:ltr;width:38%" value="' + esc(val) + '" placeholder="الفعلي"></div>';
     });
+    var rc = receivables();
+    if (rc.length) h += '<div class="card" style="font-size:14px"><b>مستحق على الناس: ' + f2(rc.reduce(function (t, r) { return t + r.v; }, 0)) + '</b><div style="color:#5b6475;margin-top:4px">' + rc.map(function (r) { return esc(r.name) + ' ' + f2(r.v); }).join(' · ') + '</div><div style="font-size:12.5px;color:#5b6475;margin-top:4px">لا يُجرد: ينتقل للسنة التالية كما هو، وما خرج من «وعاء السلف» ظاهر في رصيده أعلاه.</div></div>';
     if (D.invDone) h += '<div class="card" style="font-size:14px"><b>اعتُمد الجرد بتاريخ ' + esc(D.invDone.date) + '</b><div style="color:#5b6475;margin-top:4px">' + D.invDone.rows.map(function (r) { return esc(r.name) + ' ' + (r.diff > 0 ? '+' : '') + f2(r.diff); }).join(' · ') + '</div></div>';
     if (nDiff) h += '<button class="cta sec" data-act="bwInv">اعتماد الجرد وتسوية ' + nDiff + (nDiff === 1 ? ' فرق' : ' فروق') + '</button>';
     else if (nEnt) h += '<div style="font-size:13px;color:#1a8f5a;margin:6px 0">الدفتر يطابق الفعلي في كل ما أدخلت.</div>';
