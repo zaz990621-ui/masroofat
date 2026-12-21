@@ -102,10 +102,7 @@
       if (!res.ok) { failed.push(x.o.date + ' ' + x.o.amount + ': ' + (res.errors || []).join(' ')); return; }
       ok++; (res.changed || []).forEach(function (o) { if (changed.indexOf(o) < 0) changed.push(o); });
     });
-    UI.st.settings.dayClose = UI.st.settings.dayClose || {};
-    Object.keys(UI.st.settings.dayClose).forEach(function (k) { if (k >= FROM) delete UI.st.settings.dayClose[k]; });
-    if (UI.freezeDays) UI.freezeDays();
-    UI.save({ ops: changed, transfers: 1, settings: 1 }).then(function () {
+    UI.save({ ops: changed, transfers: 1 }).then(function () {
       UI.D = { dr: UI.decCompare(UI.D.drRows), drRows: UI.D.drRows }; UI.cur.err = failed.length ? ['لم تُعدَّل ' + failed.length + ': ' + failed.join(' | ')] : null; UI.render(); UI.toast('عُدّل البند في ' + ok + ' عملية');
     });
   };

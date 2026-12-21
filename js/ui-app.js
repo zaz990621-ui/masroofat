@@ -98,6 +98,8 @@
 var A = {
     back: function () { UI.back(); },
     home: function () { UI.home(); },
+    aitem: function (el) { UI.H.aitem = el.dataset.i || ''; UI.render(); },
+    rebuildNow: function () { var n = UI.rebuildCloses(); UI.save({ settings: 1 }).then(function () { UI.toast('أُعيد بناء ' + UI.ar(n) + ' يوماً'); UI.render(); }); },
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
     amountNext: function () {
       var D = UI.D, v = UI.pf(D.amountStr);
@@ -332,20 +334,43 @@ var A = {
 
   /* ---------- الإقلاع ---------- */
 
-  /* إغلاق الأيام: رقم نهاية اليوم يُحفظ مرة واحدة عند مرور اليوم ولا يتغير بما بعده */
-  UI.freezeDays = function () {
-    var set = UI.st.settings, dc = set.dayClose = set.dayClose || {}, start = set.systemStart, t = UI.today(), d = start, n = 0;
+  /* إغلاق الأيام: رقم نهاية اليوم يُحفظ ولا يتغير بما بعده.
+     asOf: حالة التطبيق كما كانت عند نهاية اليوم (بتوقيت الرياض): عمليات أُدخلت حتى ذلك الوقت، وتعويضات لم تكن قد تمّت بعد.
+     تقريب: التعديل لا يحتفظ بقيمته القديمة، فما عُدّل بعد اليوم يظهر بقيمته الحالية. */
+  UI.asOf = function (d) {
+    var cut = new Date(d + 'T23:59:59.999+03:00').toISOString(), ids = {};
+    var ops = UI.st.ops.filter(function (o) { return !o.createdAt || o.createdAt <= cut; }).map(function (o) {
+      if (o.voided && o.voidedAt && o.voidedAt > cut) { var c = Object.assign({}, o); c.voided = false; ids[o.id] = c; return c; }
+      ids[o.id] = o; return o;
+    });
+    var trs = UI.st.transfers.filter(function (t) { return !t.sourceOpId || ids[t.sourceOpId]; }).map(function (t) {
+      var st = t.status;
+      if (st === 'done' && t.doneDate && t.doneDate > d) st = 'pending';
+      else if (st === 'void' && t.sourceOpId && ids[t.sourceOpId] && !ids[t.sourceOpId].voided) st = 'pending';
+      return st === t.status ? t : Object.assign({}, t, { status: st });
+    });
+    return Object.assign({}, UI.st, { ops: ops, transfers: trs });
+  };
+  UI.rebuildCloses = function () {
+    var set = UI.st.settings, dc = set.dayClose = {}, start = set.systemStart, t = UI.today(), d = start, n = 0;
     if (!start) return 0;
+    while (d < t) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate, rb: 1 }; n++; } d = UI.addDays(d, 1); }
+    set.dayCloseV = 2; return n;
+  };
+  UI.freezeDays = function () {
+    var set = UI.st.settings, start = set.systemStart; if (!start) return 0;
+    if (set.dayCloseV !== 2) return UI.rebuildCloses();
+    var dc = set.dayClose = set.dayClose || {}, t = UI.today(), d = start, n = 0;
     while (d < t) {
-      if (!dc[d]) { var x = E.dailyNumber(UI.st, d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
+      if (!dc[d]) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
       d = UI.addDays(d, 1);
     }
     return n;
   };
   UI.closeOf = function (d) {
     var f = (UI.st.settings.dayClose || {})[d], x = E.dailyNumber(UI.st, d);
-    if (!f) return x.ok ? { n: x.number, frozen: false, moved: false } : null;
-    return { n: f.n, frozen: true, moved: x.ok && Math.abs(x.number - f.n) > 0.004, now: x.ok ? x.number : null };
+    if (!f) return x.ok ? { n: x.number, rate: x.rate, frozen: false, moved: false } : null;
+    return { n: f.n, rate: f.r, frozen: true, rebuilt: !!f.rb, moved: x.ok && Math.abs(x.number - f.n) > 0.004, now: x.ok ? x.number : null };
   };
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

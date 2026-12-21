@@ -48,28 +48,37 @@
       var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
-      h += keys.map(function (d) {
-        var c = UI.closeOf(d), pc = E.dayOf(d) > 1 ? UI.closeOf(UI.addDays(d, -1)) : null, dd = E.dailyNumber(s, d);
-        var net = c ? (pc ? c.n - pc.n : c.n) : null;
-        var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '" title="فائض أو عجز اليوم">' + (net < -0.004 ? 'عجز ' + f2(Math.abs(net)) : 'فائض ' + f2(net)) + '</span>';
-        var ft = c ? '<div class="dayft"><span>' + (c.frozen ? 'أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b>' + (c.moved ? '<span style="color:#b45309;font-size:12px"> · عُدّل بعد الإغلاق (الآن ' + f2(c.now) + ')</span>' : '') + '</div>' : '';
-        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span>' + nt + '</div>' + days[d].slice().reverse().map(opRow).join('') + ft;
+      h += keys.map(function (d, idx) {
+        var c = UI.closeOf(d), pc = E.dayOf(d) > 1 ? UI.closeOf(UI.addDays(d, -1)) : null;
+        var net = c ? (pc ? c.n - pc.n : c.n) : null, start = c ? (pc ? pc.n + c.rate : c.rate) : null;
+        var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '">' + (net < -0.004 ? 'عجز ' + f2(Math.abs(net)) : 'فائض ' + f2(net)) + '</span>';
+        var sub = c ? '<div class="dsub">بدأ ' + f2(start) + ' · صُرف ' + f2(start - c.n) + '</div>' : '';
+        var ft = c ? '<div class="dayft"><span>' + (c.frozen ? '🔒 أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b></div>' + (c.moved ? '<div class="dwarn">اختلف بعد الإغلاق: الآن ' + f2(c.now) + ' (عمليات أُدخلت أو عُدّلت لاحقاً)</div>' : '') + (c.rebuilt ? '<div class="dsub">أُعيد بناؤه من وقت إدخال العمليات</div>' : '') + '<button class="mini sec" data-go="dayDetail" data-p=\'{"date":"' + d + '"}\' style="margin:6px 0 2px">تفصيل الرقم</button>' : '';
+        return '<details class="dcard ' + (net != null && net < -0.004 ? 'def' : 'sur') + '"' + (idx < 3 ? ' open' : '') + '><summary><div><b>' + UI.dateLong(d) + '</b>' + sub + '</div>' + nt + '</summary>' + days[d].slice().reverse().map(opRow).join('') + ft + '</details>';
       }).join('') || '<div class="empty">' + (q ? 'لا نتائج في هذا الشهر لـ «' + esc(q) + '». البحث هنا في شهر واحد، وللأرشيف «الأرشيف» من القائمة.' : 'لا مصروفات في هذا الشهر') + '</div>';
     } else if (H.tab === 'annual') {
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
-      var total = 0, btotal = 0, atotal = 0, amissing = 0, groups = [];
+      var total = 0, btotal = 0, atotal = 0, amissing = 0, chips = [], aids = {};
       s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
         var l = yops.filter(function (o) { return o.itemId === it.id; });
         var ar = E.annualRemaining(s, it.id, yr), used = ar ? ar.used : l.reduce(function (a, o) { return a + (o.voided ? 0 : (o.kind === 'refund' ? -o.amount : o.amount)); }, 0);
         var bud = ar ? ar.budget : 0;
         if (ar) { total += used; btotal += bud; atotal += ar.archive || 0; amissing += ar.archiveMissing || 0; }
-        if (!l.length && !(ar && ar.used)) return;
-        groups.push('<div class="daysep" style="padding-top:18px;cursor:pointer"' + (ar && ar.archive ? ' data-act="arcCell" data-y="' + yr + '" data-item="' + esc(it.name) + '"' : '') + '><span style="font-size:17px;color:#14213d;font-weight:600">' + esc(it.name) + (ar && ar.archive ? ' ‹' : '') + '</span><span><b>' + f0(used) + '</b>' + (bud ? ' / ' + f0(bud) : it.annualBudget && !ar ? ' / ' + f0(it.annualBudget) : '') + '</span></div>' + (ar && ar.archive ? '<div style="font-size:12px;color:#5b6475;margin:-2px 0 4px">منها ' + f0(ar.archive) + ' من الأرشيف، ممّا موّله السنوي (قبل ديسمبر)</div>' : '') + l.slice().reverse().map(opRow).join(''));
+        if (!l.length) return; aids[it.id] = 1;
+        chips.push('<button class="chip' + (H.aitem === it.id ? ' on' : '') + '" data-act="aitem" data-i="' + it.id + '">' + esc(it.name) + ' · ' + f0(used) + '</button>');
       });
       var den = btotal || UI.annualTotal();
       h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' مما موّله السنوي في الأرشيف (يناير–نوفمبر). ' : '') + 'ما موّله الادخار لا يدخل ميزانية السنوي.' + (amissing ? ' <b style="color:#b3261e">الأرشيف لا يحمل بيانات الدعم لـ ' + UI.ar(amissing) + ' عملية: الإعدادات ← أدوات الاستيراد ← تحديث الدعم في الأرشيف.</b>' : '') + '</div></div>';
       h += '<button class="item" data-go="exceptional"><span>تقرير الاستثنائي<div class="s">ما سُحب من الاحتياط هذه السنة</div></span>' + UI.ic('chev', 18) + '</button>';
-      h += groups.join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
+      var aops = yops.filter(function (o) { return aids[o.itemId] && (!H.aitem || o.itemId === H.aitem); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+      if (chips.length) h += '<div class="chips"><button class="chip' + (!H.aitem ? ' on' : '') + '" data-act="aitem" data-i="">الكل</button>' + chips.join('') + '</div>';
+      var bym = {}; aops.forEach(function (o) { var k = o.date.slice(0, 7); (bym[k] = bym[k] || []).push(o); });
+      var mk = Object.keys(bym).sort().reverse();
+      h += mk.map(function (k, idx) {
+        var l = bym[k], sum = l.reduce(function (t, o) { return t + (o.voided ? 0 : (o.kind === 'refund' ? -o.amount : o.amount)); }, 0), last = '', body = '';
+        l.forEach(function (o) { if (o.date !== last) { last = o.date; body += '<div class="dsub" style="padding:8px 14px 0">' + UI.dateLong(o.date) + '</div>'; } body += opRow(o); });
+        return '<details class="dcard"' + (idx === 0 ? ' open' : '') + '><summary><div><b>' + UI.monthName(k) + '</b><div class="dsub">' + UI.ar(l.length) + ' عملية</div></div><span class="dnet" style="color:#9a4f0a">' + f2(sum) + '</span></summary>' + body + '</details>';
+      }).join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
     } else {
       var oth = ops.filter(function (o) { return !o.itemId && matches(o, q); }).slice().reverse();
       h += '<div style="height:8px"></div>' + (oth.map(opRow).join('') || '<div class="empty">لا عمليات أخرى (تحويلات، دخل، سلف…)</div>');
@@ -77,6 +86,42 @@
     if (UI.archHist) h += UI.archHist(H.tab, ym, yr, q);
     if (vcount) h += '<button class="mini sec" data-act="toggleVoided" style="margin:18px auto 0;display:block">' + (H.showVoid ? 'إخفاء الملغاة' : 'إظهار الملغاة (' + UI.ar(vcount) + ')') + '</button>';
     return '<div class="page ' + (H.tab === 'annual' ? 'pot-annual' : H.tab === 'other' ? 'pot-off' : 'pot-monthly') + '">' + head + '<div class="body">' + h + '</div></div>';
+  };
+
+  /* تفصيل رقم اليوم: ما الذي صنع الرقم كما كان عند نهاية اليوم، وما أُدخل بعده */
+  S.dayDetail = function (p) {
+    var s = UI.st, d = p.date, ym = d.slice(0, 7), A = UI.asOf(d), base = E.dailyNumber(A, d), now = E.dailyNumber(s, d);
+    if (!base.ok) return UI.page('تفصيل الرقم', '<div class="empty">لا رقم يومي لهذا الشهر</div>');
+    var cut = new Date(d + 'T23:59:59.999+03:00').toISOString(), rows = '';
+    var R = function (l, v, c) { rows += '<div class="row"><span class="l">' + l + '</span><span class="v"' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</span></div>'; };
+    function without(st, fn) { var o2 = Object.assign({}, st); fn(o2); return E.dailyNumber(o2, d).number; }
+    function lines(st, num, filterOp) {
+      var out = [];
+      st.ops.forEach(function (o) {
+        if (o.voided || E.monthOf(o.date) !== ym || o.date > d || !filterOp(o)) return;
+        var dl = Math.round((num - without(st, function (x) { x.ops = st.ops.filter(function (y) { return y !== o; }); })) * 100) / 100;
+        if (Math.abs(dl) > 0.004) out.push({ t: opTitle(o) + ' · ' + UI.dateLong(o.date), v: -dl });
+      });
+      return out;
+    }
+    var sp = lines(A, base.number, function () { return true; });
+    var pend = [];
+    A.transfers.forEach(function (t) {
+      if (t.status !== 'pending') return;
+      var dl = Math.round((base.number - without(A, function (x) { x.transfers = A.transfers.filter(function (y) { return y !== t; }); })) * 100) / 100;
+      if (Math.abs(dl) > 0.004) { var so = t.sourceOpId && E.op(s, t.sourceOpId); pend.push({ t: (so ? opTitle(so) + ' · ' + UI.dateLong(so.date) : 'تحويل'), v: -dl }); }
+    });
+    var late = lines(s, now.number, function (o) { return o.createdAt && o.createdAt > cut; });
+    R('السقف اليومي × ' + UI.ar(base.day), f2(base.rate * base.day));
+    sp.forEach(function (x) { R(x.t, '− ' + f2(x.v)); });
+    if (pend.length) rows += '<div class="sect">تعويضات معلّقة تُخصم من الرقم</div>';
+    pend.forEach(function (x) { R(x.t, '− ' + f2(x.v), '#9a4f0a'); });
+    rows += '<div class="sect">الرقم عند نهاية اليوم</div>';
+    R('كما كان وقتها (تقريباً)', f2(base.number));
+    var fz = (s.settings.dayClose || {})[d]; if (fz) R('المحفوظ في التطبيق', f2(fz.n));
+    R('الآن بكل البيانات الحالية', f2(now.number));
+    if (late.length) { rows += '<div class="sect">عمليات أُدخلت بعد اليوم بتاريخ قبله أو فيه</div>'; late.forEach(function (x) { R(x.t, '− ' + f2(x.v), '#b45309'); }); }
+    return UI.page('تفصيل رقم ' + UI.dateLong(d), rows, '<button class="cta sec" data-act="rebuildNow">إعادة بناء أرقام كل الأيام</button>');
   };
 
   S.opDetail = function (p) {
