@@ -31,6 +31,36 @@
   function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '')).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
   function tabs(cur) { return '<div class="seg">' + [['monthly', 'شهري'], ['annual', 'سنوي'], ['other', 'أخرى']].map(function (t) { return '<button data-hist="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 
+  /* إبراز كلمة البحث داخل نص الصف فقط (لا داخل الوسوم) */
+  function hl(html, q) {
+    var re = new RegExp('(' + esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+    return html.replace(/(<[^>]*>)|([^<]+)/g, function (m, tag, txt) { return tag ? tag : txt.replace(re, '<mark>$1</mark>'); });
+  }
+  /* البحث: نطاق (الشهر/السنة/كل الأرشيف)، العدد والمجموع فوق، النتائج مجمّعة بالشهور */
+  function searchView(H, q) {
+    var s = UI.st, sc = H.scope || 'all', ym = H.month, yr = ym.slice(0, 4), from = '0000-00-00', to = '9999-99-99';
+    if (sc === 'month') { from = ym + '-01'; to = ym + '-31'; } else if (sc === 'year') { from = yr + '-01-01'; to = yr + '-12-31'; }
+    var ents = [], ql = q.toLowerCase();
+    s.ops.forEach(function (o) {
+      if (o.date < from || o.date > to || (o.voided && !H.showVoid) || !matches(o, q)) return;
+      var a = o.kind === 'expense' ? o.amount : o.kind === 'refund' ? -o.amount : 0;
+      ents.push({ d: o.date, a: a, row: opRow(o) });
+    });
+    if (UI.arcFind) UI.arcFind(q, from, to).forEach(function (o) { ents.push({ d: o.date, a: (UI.arcSign[o.kind] || 0) * o.amount, row: UI.arcRow(o) }); });
+    ents.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+    var tot = ents.reduce(function (t, x) { return t + x.a; }, 0), bym = {};
+    ents.forEach(function (x) { var k = x.d.slice(0, 7); (bym[k] = bym[k] || { v: 0, l: [] }); bym[k].v += x.a; bym[k].l.push(x); });
+    var mk = Object.keys(bym).sort().reverse(), op = H.sopen || {}, single = mk.length === 1;
+    var chips = '<div class="chips">' + [['month', 'هذا الشهر'], ['year', 'هذه السنة'], ['all', 'كل الأرشيف']].map(function (c) { return '<button class="chip' + (sc === c[0] ? ' on' : '') + '" data-act="sscope" data-s="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    var h = chips + '<div class="card" style="display:flex;justify-content:space-between;align-items:center"><span><b>' + UI.ar(ents.length) + '</b> نتيجة لـ «' + esc(q) + '»</span><span>المجموع <b>' + f2(tot) + '</b></span></div>';
+    if (!ents.length) return h + '<div class="empty">لا نتائج. جرّب «كل الأرشيف» أو كلمة أقصر.</div>';
+    return h + mk.map(function (k) {
+      var m = bym[k], open = single || !!op[k], body = '';
+      if (open) { var last = ''; m.l.slice(0, 300).forEach(function (x) { if (x.d !== last) { last = x.d; body += '<div class="dsub" style="padding:8px 14px 0">' + UI.dateLong(x.d) + '</div>'; } body += hl(x.row, q); }); if (m.l.length > 300) body += '<div class="dsub" style="padding:8px 14px">أعرض أحدث ٣٠٠ من ' + UI.ar(m.l.length) + '، ضيّق البحث لرؤية الباقي.</div>'; }
+      return '<div class="dcard mcard' + (open ? ' open' : '') + '"><div class="mhead" data-act="sopen" data-m="' + k + '"><div><b>' + UI.monthName(k) + '</b><div class="dsub">' + UI.ar(m.l.length) + ' نتيجة</div></div><span class="dnet" style="color:#14213d">' + f2(m.v) + '</span></div>' + body + '</div>';
+    }).join('');
+  }
+
   S.history = function (p) {
     var s = UI.st, H = UI.H = UI.H || { tab: 'monthly', month: E.monthOf(UI.today()), q: '', search: false };
     var q = (H.q || '').trim(), h = '';
@@ -38,6 +68,7 @@
     var ym = H.month, vcount = s.ops.filter(function (o) { return o.voided && E.monthOf(o.date) === ym; }).length, ops = s.ops.filter(function (o) { return E.monthOf(o.date) === ym && (H.showVoid || !o.voided); });
     h += tabs(H.tab);
     if (H.search) h += '<input class="field" id="hq" placeholder="ابحث باسم البند أو المورّد أو الملاحظة" value="' + esc(H.q) + '">';
+    if (H.search && q) return '<div class="page ' + (H.tab === 'annual' ? 'pot-annual' : H.tab === 'other' ? 'pot-off' : 'pot-monthly') + '">' + head + '<div class="body">' + h + searchView(H, q) + '</div></div>';
     var yr = Number(ym.slice(0, 4));
     h += '<div style="display:flex;align-items:center;justify-content:space-between"><button class="ibtn" data-hist-m="-1" aria-label="السابق">' + UI.ic('next', 22) + '</button><div style="text-align:center"><div style="font-size:18px;font-weight:600">' + (H.tab === 'annual' ? UI.ar(yr) : UI.monthName(ym)) + '</div></div><button class="ibtn" data-hist-m="1" aria-label="التالي">' + UI.ic('prev', 22) + '</button></div>';
     if (H.tab === 'monthly') {

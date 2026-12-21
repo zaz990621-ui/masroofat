@@ -99,6 +99,8 @@ var A = {
     back: function () { UI.back(); },
     home: function () { UI.home(); },
     aitem: function (el) { UI.H.aitem = el.dataset.i || ''; UI.render(); },
+    sscope: function (el) { UI.H.scope = el.dataset.s; UI.H.sopen = {}; UI.render(); },
+    sopen: function (el) { var o = UI.H.sopen = UI.H.sopen || {}, m = el.dataset.m; if (o[m]) delete o[m]; else o[m] = 1; UI.render(); },
     amonth: function (el) { var o = UI.H.aopen = UI.H.aopen || {}, m = el.dataset.m; if (o[m]) delete o[m]; else o[m] = 1; UI.render(); },
     rebuildNow: function () { var n = UI.rebuildCloses(); UI.save({ settings: 1 }).then(function () { UI.toast('أُعيد بناء ' + UI.ar(n) + ' يوماً'); UI.render(); }); },
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },

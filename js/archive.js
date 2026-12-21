@@ -249,6 +249,7 @@
   }
 
   /* ---------- دمج الأرشيف في السجل (للقراءة فقط) ---------- */
+  UI.arcFind = function (q, from, to) { return (UI.st.archive || []).filter(function (o) { return o.date >= from && o.date <= to && arcMatch(o, q); }); };
   UI.arcRow = opRow;
   function arcMatch(o, q) { return !q || [o.desc, o.note, o.item, o.tag, o.rawNote, o.pay, o.id, o.an, o.car].join(' ').toLowerCase().indexOf(q.toLowerCase()) >= 0; }
   UI.archHist = function (tab, ym, yr, q) {
