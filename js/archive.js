@@ -269,6 +269,9 @@
     }
     return h;
   };
+  /* مصروفات الأرشيف الممّولة من السنوي لسنة معيّنة (للسجل السنوي) */
+  UI.arcAnnual = function (yr, q) { var arc = UI.st.archive || []; return arc.filter(function (o) { return o.year === yr && EXP[o.kind] && /exp$/i.test(o.sup || '') && arcMatch(o, q); }); };
+  UI.arcRow = opRow; UI.arcSign = EXP;
   S.archive = function () {
     var A = UI.A, all = UI.st.archive, h = '';
     if (!all.length) return UI.page('الأرشيف', '<div class="card" style="font-size:14px;color:#5b6475">لا أرشيف بعد. من الإعدادات: استيراد الأرشيف.</div>');

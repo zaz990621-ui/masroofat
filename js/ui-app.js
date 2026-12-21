@@ -99,6 +99,7 @@ var A = {
     back: function () { UI.back(); },
     home: function () { UI.home(); },
     aitem: function (el) { UI.H.aitem = el.dataset.i || ''; UI.render(); },
+    amonth: function (el) { UI.H.amonth = el.dataset.m; UI.render(); },
     rebuildNow: function () { var n = UI.rebuildCloses(); UI.save({ settings: 1 }).then(function () { UI.toast('أُعيد بناء ' + UI.ar(n) + ' يوماً'); UI.render(); }); },
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
     amountNext: function () {
@@ -335,11 +336,11 @@ var A = {
   /* ---------- الإقلاع ---------- */
 
   /* إغلاق الأيام: رقم نهاية اليوم يُحفظ ولا يتغير بما بعده.
-     asOf: حالة التطبيق كما كانت عند نهاية اليوم (بتوقيت الرياض): عمليات أُدخلت حتى ذلك الوقت، وتعويضات لم تكن قد تمّت بعد.
-     تقريب: التعديل لا يحتفظ بقيمته القديمة، فما عُدّل بعد اليوم يظهر بقيمته الحالية. */
+     asOf: حالة التعويضات والإلغاءات عند نهاية اليوم (بتوقيت الرياض). كل العمليات المؤرخة حتى اليوم تُحسب مهما كان وقت إدخالها:
+     إدخال عملية قديمة لاحقاً (استيراد مثلاً) لا يعني أنها لم تحدث ذلك اليوم. التعديل لا يحتفظ بقيمته القديمة. */
   UI.asOf = function (d) {
     var cut = new Date(d + 'T23:59:59.999+03:00').toISOString(), ids = {};
-    var ops = UI.st.ops.filter(function (o) { return !o.createdAt || o.createdAt <= cut; }).map(function (o) {
+    var ops = UI.st.ops.map(function (o) {
       if (o.voided && o.voidedAt && o.voidedAt > cut) { var c = Object.assign({}, o); c.voided = false; ids[o.id] = c; return c; }
       ids[o.id] = o; return o;
     });
@@ -355,11 +356,11 @@ var A = {
     var set = UI.st.settings, dc = set.dayClose = {}, start = set.systemStart, t = UI.today(), d = start, n = 0;
     if (!start) return 0;
     while (d < t) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate, rb: 1 }; n++; } d = UI.addDays(d, 1); }
-    set.dayCloseV = 2; return n;
+    set.dayCloseV = 3; return n;
   };
   UI.freezeDays = function () {
     var set = UI.st.settings, start = set.systemStart; if (!start) return 0;
-    if (set.dayCloseV !== 2) return UI.rebuildCloses();
+    if (set.dayCloseV !== 3) return UI.rebuildCloses();
     var dc = set.dayClose = set.dayClose || {}, t = UI.today(), d = start, n = 0;
     while (d < t) {
       if (!dc[d]) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
