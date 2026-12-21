@@ -331,10 +331,26 @@ var A = {
   }
 
   /* ---------- الإقلاع ---------- */
+
+  /* إغلاق الأيام: رقم نهاية اليوم يُحفظ مرة واحدة عند مرور اليوم ولا يتغير بما بعده */
+  UI.freezeDays = function () {
+    var set = UI.st.settings, dc = set.dayClose = set.dayClose || {}, start = set.systemStart, t = UI.today(), d = start, n = 0;
+    if (!start) return 0;
+    while (d < t) {
+      if (!dc[d]) { var x = E.dailyNumber(UI.st, d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
+      d = UI.addDays(d, 1);
+    }
+    return n;
+  };
+  UI.closeOf = function (d) {
+    var f = (UI.st.settings.dayClose || {})[d], x = E.dailyNumber(UI.st, d);
+    if (!f) return x.ok ? { n: x.number, frozen: false, moved: false } : null;
+    return { n: f.n, frozen: true, moved: x.ok && Math.abs(x.number - f.n) > 0.004, now: x.ok ? x.number : null };
+  };
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
-    UI.st = s; try { UI.activateYears(); } catch (x) {} UI.render();
+    UI.st = s; try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });

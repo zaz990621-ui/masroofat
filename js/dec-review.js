@@ -49,7 +49,7 @@
   S.decReview = function () {
     var D = UI.D, h = UI.err(), r = D.dr;
     if (!r) {
-      h += '<div class="card" style="font-size:14px;color:#5b6475">تقارن عمليات التطبيق من 1 ديسمبر 2026 بصفوف ديسمبر في ملف «تهجير موحد» (شيت «العمليات»، CSV) وتعرض المختلف فقط. لا تغيّر شيئاً بنفسها، والإلغاء بيدك. الملف يغطي ديسمبر حتى 10 منه، وما بعده يظهر في «زائدة» لتراجعه بنفسك. يقرأ الملف على جوالك فقط. خذ نسخة احتياطية قبل أي إلغاء.</div><button class="cta" data-act="pickDec">اختيار ملف «العمليات»</button><input type="file" id="decfile" accept=".csv,text/csv,text/plain" hidden>';
+      h += '<div class="card" style="font-size:14px;color:#5b6475">تقارن عمليات التطبيق من 1 ديسمبر 2026 بملف «تصحيح ديسمبر» (CSV، صفوف ديسمبر المعتمدة) وتعرض المختلف فقط. لا تغيّر شيئاً بنفسها، والإلغاء بيدك. يقرأ الملف على جوالك فقط. خذ نسخة احتياطية قبل أي إلغاء.</div><button class="cta" data-act="pickDec">اختيار ملف «العمليات»</button><input type="file" id="decfile" accept=".csv,text/csv,text/plain" hidden>';
       return UI.page('مراجعة ديسمبر', h);
     }
     h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>عمليات التطبيق من 1 ديسمبر</span><b>' + UI.ar(r.total) + '</b></div><div style="display:flex;justify-content:space-between"><span>صفوف الملف</span><b>' + UI.ar(r.srcTotal) + '</b></div><div style="display:flex;justify-content:space-between"><span>مطابقة تماماً</span><b>' + UI.ar(r.same) + '</b></div><div style="display:flex;justify-content:space-between"><span>مختلفة</span><b>' + UI.ar(r.diff.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>زائدة في التطبيق</span><b>' + UI.ar(r.extra.length) + '</b></div><div style="display:flex;justify-content:space-between"><span>ناقصة من التطبيق</span><b>' + UI.ar(r.missing.length) + '</b></div></div>';
@@ -66,7 +66,8 @@
       r.missing.forEach(function (x) { h += '<div class="card">' + UI.ar(x.date) + ' · ' + f2(x.amount) + ' · ' + esc(x.item || '—') + ' · ' + esc(x.pay || '') + '<div class="s" style="font-size:12px;color:#5b6475">' + esc(x.id) + (x.note ? ' · ' + esc(x.note.slice(0, 60)) : '') + '</div></div>'; });
     }
     if (!r.extra.length && !r.diff.length && !r.missing.length) h += '<div class="card">كل عمليات ديسمبر مطابقة للملف.</div>';
-    return UI.page('مراجعة ديسمبر', h, '<button class="cta sec" data-act="resetDec">اختيار ملف آخر</button>');
+    var fixable = (r.diff || []).filter(function (x) { return x.d.some(function (t) { return t.indexOf('البند:') === 0; }); }).length;
+    return UI.page('مراجعة ديسمبر', h, (fixable ? '<button class="cta" data-act="decApply">تصحيح البنود (' + UI.ar(fixable) + ' عملية)</button>' : '') + '<button class="cta sec" data-act="resetDec">اختيار ملف آخر</button>');
   };
   UI.extra.pickDec = function () { var f = document.getElementById('decfile'); if (f) f.click(); };
   UI.extra.resetDec = function () { UI.D = {}; UI.render(); };
@@ -84,6 +85,29 @@
     if (!confirm('إلغاء عملية ' + o.date + ' بمبلغ ' + o.amount + '؟ يمكن استرجاعها من تفاصيلها.')) return;
     var r = E.voidOp(UI.st, id); if (!r.ok) { UI.cur.err = r.errors; return UI.render(); }
     UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.D = { dr: UI.decCompare(UI.D.drRows), drRows: UI.D.drRows }; UI.cur.err = null; UI.render(); UI.toast('أُلغيت العملية'); });
+  };
+
+
+  /* تصحيح البند فقط (لا يمس الأرصدة ولا التحويلات): يمر عبر E.editOp وقواعده، وما رفضته القواعد يبقى في القائمة لتعدله بيدك */
+  UI.extra.decApply = function () {
+    var r = UI.D.dr; if (!r) return;
+    var todo = r.diff.filter(function (x) { return x.r.item && x.d.some(function (t) { return t.indexOf('البند:') === 0; }); });
+    if (!todo.length) return;
+    if (!confirm('تغيير البند في ' + todo.length + ' عملية؟ لا يتغير أي مبلغ أو رصيد. خذ نسخة احتياطية قبلها إن لم تكن فعلت.')) return;
+    var changed = [], failed = [], ok = 0;
+    todo.forEach(function (x) {
+      var it = UI.st.items.filter(function (i) { return !i.archived && i.name === x.r.item; })[0];
+      if (!it) { failed.push(x.o.date + ' ' + x.o.amount + ': لا بند باسم ' + x.r.item); return; }
+      var res = E.editOp(UI.st, x.o.id, { itemId: it.id });
+      if (!res.ok) { failed.push(x.o.date + ' ' + x.o.amount + ': ' + (res.errors || []).join(' ')); return; }
+      ok++; (res.changed || []).forEach(function (o) { if (changed.indexOf(o) < 0) changed.push(o); });
+    });
+    UI.st.settings.dayClose = UI.st.settings.dayClose || {};
+    Object.keys(UI.st.settings.dayClose).forEach(function (k) { if (k >= FROM) delete UI.st.settings.dayClose[k]; });
+    if (UI.freezeDays) UI.freezeDays();
+    UI.save({ ops: changed, transfers: 1, settings: 1 }).then(function () {
+      UI.D = { dr: UI.decCompare(UI.D.drRows), drRows: UI.D.drRows }; UI.cur.err = failed.length ? ['لم تُعدَّل ' + failed.length + ': ' + failed.join(' | ')] : null; UI.render(); UI.toast('عُدّل البند في ' + ok + ' عملية');
+    });
   };
 
   /* إرفاق رابط صورة أو ملف من درايف بأي عملية */

@@ -49,10 +49,11 @@
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d) {
-        var dd = E.dailyNumber(s, d), pv = E.dayOf(d) > 1 ? E.dailyNumber(s, UI.addDays(d, -1)) : null, net = dd.ok ? (pv && pv.ok ? dd.number - pv.number : dd.number) : null;
-        var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '" title="صافي اليوم">' + (net < -0.004 ? '−' : '') + f2(Math.abs(net)) + '</span>';
-        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span>' + nt + '</div>' + days[d].slice().reverse().map(opRow).join('') +
-          (dd.ok ? '<div class="dayft"><span>رقم نهاية اليوم</span><b class="' + (dd.number < 0 ? 'neg' : '') + '">' + f2(dd.number) + '</b></div>' : '');
+        var c = UI.closeOf(d), pc = E.dayOf(d) > 1 ? UI.closeOf(UI.addDays(d, -1)) : null, dd = E.dailyNumber(s, d);
+        var net = c ? (pc ? c.n - pc.n : c.n) : null;
+        var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '" title="فائض أو عجز اليوم">' + (net < -0.004 ? 'عجز ' + f2(Math.abs(net)) : 'فائض ' + f2(net)) + '</span>';
+        var ft = c ? '<div class="dayft"><span>' + (c.frozen ? 'أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b>' + (c.moved ? '<span style="color:#b45309;font-size:12px"> · عُدّل بعد الإغلاق (الآن ' + f2(c.now) + ')</span>' : '') + '</div>' : '';
+        return '<div class="daysep"><span>' + UI.dateLong(d) + '</span>' + nt + '</div>' + days[d].slice().reverse().map(opRow).join('') + ft;
       }).join('') || '<div class="empty">' + (q ? 'لا نتائج في هذا الشهر لـ «' + esc(q) + '». البحث هنا في شهر واحد، وللأرشيف «الأرشيف» من القائمة.' : 'لا مصروفات في هذا الشهر') + '</div>';
     } else if (H.tab === 'annual') {
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
