@@ -28,7 +28,7 @@
     var amt = o.kind === 'settlement' ? o.sign * o.amount : o.amount, plus = INFLOW[o.kind] || (o.kind === 'settlement' && o.sign > 0);
     return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\' style="' + (o.voided ? 'opacity:.55' : '') + '"><span>' + opTitle(o) + tags + '<div class="s">' + opSub(o) + '</div></span><span class="amt ' + (plus ? 'in' : '') + '">' + (plus ? '+' : '') + f2(amt) + '</span></button>';
   }
-  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '')).indexOf(q) >= 0; }
+  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '')).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
   function tabs(cur) { return '<div class="seg">' + [['monthly', 'شهري'], ['annual', 'سنوي'], ['other', 'أخرى']].map(function (t) { return '<button data-hist="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 
   S.history = function (p) {
@@ -53,7 +53,7 @@
         var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '" title="صافي اليوم">' + (net < -0.004 ? '−' : '') + f2(Math.abs(net)) + '</span>';
         return '<div class="daysep"><span>' + UI.dateLong(d) + '</span>' + nt + '</div>' + days[d].slice().reverse().map(opRow).join('') +
           (dd.ok ? '<div class="dayft"><span>رقم نهاية اليوم</span><b class="' + (dd.number < 0 ? 'neg' : '') + '">' + f2(dd.number) + '</b></div>' : '');
-      }).join('') || '<div class="empty">لا مصروفات في هذا الشهر</div>';
+      }).join('') || '<div class="empty">' + (q ? 'لا نتائج في هذا الشهر لـ «' + esc(q) + '». البحث هنا في شهر واحد، وللأرشيف «الأرشيف» من القائمة.' : 'لا مصروفات في هذا الشهر') + '</div>';
     } else if (H.tab === 'annual') {
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
       var total = 0, btotal = 0, atotal = 0, amissing = 0, groups = [];
