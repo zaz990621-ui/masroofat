@@ -64,7 +64,7 @@ input[type=text],input[type=number],input[type=date],textarea{font-family:inheri
 #toast{display:flex;align-items:center;gap:14px}#toast .tundo{background:none;border:0;color:#ffd23f;font-family:inherit;font-size:14px;font-weight:600;padding:4px 2px}
 #toast[hidden]{display:none}
 #toast.u{bottom:auto;top:calc(24px + env(safe-area-inset-top))}
-.dnet{font-size:17px;font-weight:600;direction:ltr}.dnet.pos{color:#1557b0}.dnet.neg{color:#d23a52}
+.dnet{font-size:15px;font-weight:600}.dnet.pos{color:#1f7a3d}.dnet.neg{color:#d23a52}
 .dayft{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:#8a93a5;padding:6px 2px 2px;border-top:1px solid #eef0f4;margin-top:2px}.dayft b{font-weight:500;color:#6b7690;direction:ltr}.dayft b.neg{color:#d23a52}
 
 .home.neg{background:linear-gradient(150deg,#ff9f0a 0%,#fa7a22 50%,#f9603e 100%)}
