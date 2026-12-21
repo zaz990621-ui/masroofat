@@ -303,7 +303,13 @@ var A = {
     pickImport: function () { var f = document.getElementById('impfile'); if (f) f.click(); },
     update: function () {
       if (!navigator.serviceWorker) return UI.toast('غير مدعوم');
-      navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return UI.toast('لا تحديث'); return r.update().then(function () { if (r.waiting) { r.waiting.postMessage('skip'); UI.toast('جارٍ التحديث…'); setTimeout(function () { location.reload(); }, 800); } else UI.toast('أنت على أحدث إصدار'); }); });
+      navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return UI.toast('لا تحديث'); var go = function (w) { w.postMessage('skip'); UI.toast('جارٍ التحديث…'); setTimeout(function () { location.reload(); }, 800); };
+        return r.update().then(function () {
+          if (r.waiting) return go(r.waiting);
+          var w = r.installing; if (!w) return UI.toast('أنت على أحدث إصدار');
+          UI.toast('جارٍ تنزيل التحديث… انتظر ثوانٍ');
+          w.addEventListener('statechange', function () { if (w.state === 'installed') go(w); else if (w.state === 'redundant') UI.toast('تعذّر تنزيل التحديث: ملف ناقص في GitHub'); });
+        }); });
     },
     reset: function () {
       if (prompt('هذا يمسح كل بياناتك من هذا الجوال. اكتب كلمة: مسح') !== 'مسح') return;
