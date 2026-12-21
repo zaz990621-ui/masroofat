@@ -289,17 +289,22 @@
       s.transfers.some(function (t) { return t.fromAccountId === id || t.toAccountId === id; }) ||
       Object.keys(ma).some(function (k) { return ma[k] === id; });
   }
+  var PCOL = { monthly: '#1557b0', annual: '#e8801a', reserve: '#1f8f5a', jars: '#7a4fd0', future: '#0e8fa0', loans: '#8a6a45' };
   S.accountsView = function () {
-    var s = UI.st, b = E.balances(s), h = '', all = 0;
+    var s = UI.st, b = E.balances(s), h = '', groups = [], all = 0;
     ['monthly', 'annual', 'reserve', 'jars', 'future', 'loans'].forEach(function (pot) {
       var l = s.accounts.filter(function (a) { return a.pot === pot && !a.archived; }); if (!l.length) return;
-      var tot = l.reduce(function (t, a) { return t + (b[a.id] || 0); }, 0); all += tot;
-      h += '<div class="sect">' + UI.potNames[pot] + ' · ' + f2(E.riyal(tot)) + '</div>';
-      l.forEach(function (a) { h += '<button class="item" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + (UI.isPay(a) ? '<div class="s">مصدر دفع</div>' : '') + '</span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; });
+      var tot = l.reduce(function (t, a) { return t + (b[a.id] || 0); }, 0); all += Math.max(0, tot); groups.push({ pot: pot, l: l, tot: tot });
+    });
+    groups.forEach(function (g, i) {
+      var share = all > 0 ? Math.max(0, g.tot) / all * 100 : 0;
+      h += '<div class="pgrp ' + (i % 2 ? 'alt' : '') + '" style="--c:' + PCOL[g.pot] + '"><div class="phead"><span class="pname"><i></i>' + esc(UI.potNames[g.pot]) + '</span><span class="ptot">' + f2(E.riyal(g.tot)) + '</span></div><div class="pbar"><b style="width:' + share.toFixed(1) + '%"></b></div><div class="pshare">' + UI.ar(Math.round(share)) + '٪ من الإجمالي · ' + UI.ar(g.l.length) + (g.l.length === 1 ? ' حساب' : ' حسابات') + '</div>' +
+        g.l.map(function (a) { return '<button class="prow" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + (UI.isPay(a) ? '<small>مصدر دفع</small>' : '') + '</span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; }).join('') + '</div>';
     });
     var arch = s.accounts.filter(function (a) { return a.archived; });
     if (arch.length) h += '<div class="sect">مؤرشفة</div>' + arch.map(function (a) { return '<button class="item" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + '</span><span class="s">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; }).join('');
-    return UI.page('حساباتي', '<div class="card"><div style="display:flex;justify-content:space-between"><span>المجموع</span><b>' + f2(E.riyal(all)) + '</b></div></div>' + h, '<button class="cta" data-go="accountNew">حساب جديد</button>');
+    var total = groups.reduce(function (t, g) { return t + g.tot; }, 0);
+    return UI.page('حساباتي', '<div class="ptotal"><span>إجمالي كل الأوعية</span><b>' + f2(E.riyal(total)) + '</b></div>' + h, '<button class="cta" data-go="accountNew">حساب جديد</button>');
   };
   S.accountEdit = function (p) {
     var s = UI.st, a = E.byId(s.accounts, p.id); if (!a) return UI.page('الحساب', '<div class="empty">غير موجود</div>');
