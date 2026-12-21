@@ -43,13 +43,14 @@
     });
     return tc;
   }
+  function ready() { return !!(window.google && google.accounts && google.accounts.oauth2); }
   function signIn(silent) {
-    if (busy) return; busy = true;
-    loadGis().then(function () {
-      log((silent ? 'طلب تجديد بلا سؤال' : 'طلب تسجيل دخول') + '…');
-      client(); req = { t0: Date.now(), silent: !!silent };
-      tc.requestAccessToken({ prompt: silent ? '' : 'select_account' });
-    }).catch(function (e) { done(e.message); });
+    if (busy) return;
+    if (!ready()) { loadGis().then(function () { client(); log('المكتبة جاهزة الآن، اضغط الزر مرة ثانية'); UI.render(); }).catch(function (e) { log(e.message); UI.render(); }); return; }
+    busy = true; client();
+    log((silent ? 'طلب تجديد بلا سؤال' : 'طلب تسجيل دخول') + '…');
+    req = { t0: Date.now(), silent: !!silent };
+    tc.requestAccessToken({ prompt: silent ? '' : 'select_account' });
   }
 
   /* ---------- نداءات درايف ---------- */
@@ -108,6 +109,7 @@
 
   /* ---------- الشاشة ---------- */
   S.driveTest = function () {
+    if (!ready()) loadGis().then(function () { client(); }).catch(function () {});
     var t = tok(), now = Date.now(), st;
     if (!t) st = 'غير مسجَّل الدخول';
     else if (t.exp <= now) st = 'انتهت الموافقة منذ ' + Math.round((now - t.exp) / 60000) + ' دقيقة';
