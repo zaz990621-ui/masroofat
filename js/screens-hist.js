@@ -77,15 +77,15 @@
       var inl = Object.keys(inames).sort(function (a, b) { return inames[b] - inames[a]; });
       var sel = ents.filter(function (x) { return !H.aitem || x.n === H.aitem; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
       var bym = {}; sel.forEach(function (x) { var k = x.d.slice(0, 7); (bym[k] = bym[k] || { v: 0, l: [] }); bym[k].v += x.a; bym[k].l.push(x); });
-      var mk = Object.keys(bym).sort().reverse(), cur = bym[H.amonth] ? H.amonth : mk[0], mx = 1;
+      var mk = Object.keys(bym).sort().reverse(), op = H.aopen || {}, SH = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'], mx = 1;
       mk.forEach(function (k) { mx = Math.max(mx, Math.abs(bym[k].v)); });
       if (inl.length) h += '<div class="chips sc"><button class="chip' + (!H.aitem ? ' on' : '') + '" data-act="aitem" data-i="">الكل</button>' + inl.map(function (n) { return '<button class="chip' + (H.aitem === n ? ' on' : '') + '" data-act="aitem" data-i="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div>';
       var strip = '';
       for (var mi = 1; mi <= 12; mi++) { var ym2 = yr + '-' + String(mi).padStart(2, '0'), b2 = bym[ym2], hh = b2 ? Math.max(4, Math.round(Math.abs(b2.v) / mx * 60)) : 3;
-        strip += '<button class="mcol' + (ym2 === cur ? ' on' : '') + '"' + (b2 ? ' data-act="amonth" data-m="' + ym2 + '"' : ' disabled') + '><span class="mv">' + (b2 ? (Math.abs(b2.v) >= 1000 ? UI.ar(Math.round(b2.v / 100) / 10) + 'k' : UI.ar(Math.round(b2.v))) : '') + '</span><span class="mbar" style="height:' + hh + 'px' + (b2 ? '' : ';opacity:.25') + '"></span><span class="ml">' + UI.monthName(ym2).split(' ')[0] + '</span></button>'; }
+        strip += '<button class="mcol' + (op[ym2] ? ' on' : '') + '"' + (b2 ? ' data-act="amonth" data-m="' + ym2 + '"' : ' disabled') + '><span class="mv">' + (b2 ? (Math.abs(b2.v) >= 1000 ? UI.ar(Math.round(b2.v / 100) / 10) + 'k' : UI.ar(Math.round(b2.v))) : '') + '</span><span class="mbar" style="height:' + hh + 'px' + (b2 ? '' : ';opacity:.25') + '"></span><span class="ml">' + SH[mi - 1] + '</span></button>'; }
       h += '<div class="mstrip">' + strip + '</div>';
       h += mk.map(function (k) {
-        var m = bym[k], open = k === cur, body = '';
+        var m = bym[k], open = !!op[k], body = '';
         if (open) { var last = ''; m.l.forEach(function (x) { if (x.d !== last) { last = x.d; body += '<div class="dsub" style="padding:8px 14px 0">' + UI.dateLong(x.d) + '</div>'; } body += x.row; }); }
         return '<div class="dcard mcard' + (open ? ' open' : '') + '"><div class="mhead" data-act="amonth" data-m="' + k + '"><div><b>' + UI.monthName(k) + '</b><div class="dsub">' + UI.ar(m.l.length) + ' عملية' + (H.aitem ? ' · ' + esc(H.aitem) : '') + '</div></div><span class="dnet" style="color:#9a4f0a">' + f2(m.v) + '</span></div>' + body + '</div>';
       }).join('') || '<div class="empty">لا مصروفات سنوية في هذه السنة</div>';
