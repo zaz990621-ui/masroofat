@@ -22,6 +22,9 @@
   function jget(k, d) { try { var x = JSON.parse(ls(k) || 'null'); return x == null ? d : x; } catch (e) { return d; } }
   function load() { var s = jget(K.st, {}); s.hashes = s.hashes || {}; s.ids = s.ids || {}; s.folder = s.folder || {}; s.freq = s.freq || 'daily'; if (s.auto === undefined) s.auto = true; return s; }
   var st = load();
+  /* 0.2.56: كل الملفات تُختم بمعرّف الجهاز؛ تُعاد مرة واحدة لتُختم ما رُفع قبل ذلك */
+  if (st.stampV !== 1) { st.stampV = 1; st.hashes = {}; st.lastDay = ''; ls(K.st, JSON.stringify(st)); }
+  function devId() { var d = ls('ds_dev'); if (!d) { d = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2); ls('ds_dev', d); } return d; }
   function save() { ls(K.st, JSON.stringify(st)); }
   function clock(t) { return new Date(t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
   function log(m) { var l = jget(K.log, []); l.unshift(clock(Date.now()) + '  ' + m); ls(K.log, JSON.stringify(l.slice(0, 30))); }
@@ -102,7 +105,7 @@
     return fetch(url, opt).then(function (r) {
       if (r.status === 401) { ls(K.tok, null); throw new Error('NOTOKEN'); }
       if (r.status === 404) { var e = new Error('404'); e.code = 404; throw e; }
-      if (!r.ok) return r.text().then(function (x) { throw new Error('خطأ ' + r.status + ': ' + x.slice(0, 140)); });
+      if (!r.ok) return r.text().then(function (x) { var e = new Error('خطأ ' + r.status + ': ' + x.slice(0, 140)); e.status = r.status; throw e; });
       return r.json();
     });
   }
@@ -119,13 +122,17 @@
     return folder(ROOT, null).then(function (r) { return folder(SUB, r).then(function (s) { st.folder = { root: r, sub: s }; save(); return s; }); });
   }
   function bytes(s) { return new TextEncoder().encode(s).length; }
+  function multi(meta, content) {
+    var b = 'ds' + Date.now();
+    return { b: b, body: '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + content + '\r\n--' + b + '--' };
+  }
   function patch(id, content) {
-    return api(U + '/' + id + '?uploadType=media&fields=' + FIELDS, { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: content });
+    var m = multi({ appProperties: { dev: devId() } }, content);
+    return api(U + '/' + id + '?uploadType=multipart&fields=' + FIELDS, { method: 'PATCH', headers: { 'Content-Type': 'multipart/related; boundary=' + m.b }, body: m.body });
   }
   function create(name, content) {
-    var b = 'ds' + Date.now(), meta = { name: name, parents: [st.folder.sub], mimeType: 'application/json' };
-    var mp = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + content + '\r\n--' + b + '--';
-    return api(U + '?uploadType=multipart&fields=' + FIELDS, { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: mp });
+    var m = multi({ name: name, parents: [st.folder.sub], mimeType: 'application/json', appProperties: { dev: devId() } }, content);
+    return api(U + '?uploadType=multipart&fields=' + FIELDS, { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + m.b }, body: m.body });
   }
   function upOne(name, x) {
     var content = body(name, x.parts[name], x.strs[name]), want = bytes(content);
@@ -143,15 +150,32 @@
   /* يتأكد أن الملفات التي نظن أنها مرفوعة ما زالت في درايف (قد تُحذف يدوياً) فيعيد رفع المفقود */
   function verify() {
     var q = "'" + st.folder.sub + "' in parents and trashed=false";
-    return api(D + '?q=' + encodeURIComponent(q) + '&pageSize=1000&fields=files(id,name)').then(function (r) {
+    return api(D + '?q=' + encodeURIComponent(q) + '&pageSize=1000&fields=files(id,name,appProperties)').then(function (r) {
       var have = {}; (r.files || []).forEach(function (f) { have[f.id] = 1; });
+      var other = (r.files || []).filter(function (f) { return f.name === 'state.json' && f.appProperties && f.appProperties.dev && f.appProperties.dev !== devId(); });
+      if (other.length) { if (!st.takeover) { var g = new Error('GUARD'); g.guard = true; throw g; } delete st.hashes['state.json']; /* يُعاد ختمه بمعرّف هذا الجهاز */ }
       var lost = Object.keys(st.ids).filter(function (n) { return !have[st.ids[n]]; });
       lost.forEach(function (n) { delete st.ids[n]; delete st.hashes[n]; });
       if (lost.length) { save(); log('فُقد من درايف ' + lost.length + ' ملف، سيُعاد رفعه'); }
     }).catch(function (e) {
+      if (e.guard) throw e;
       if (e.code === 404) { st.folder = {}; st.ids = {}; st.hashes = {}; save(); log('مجلد النسخ غير موجود في درايف، سيُنشأ من جديد'); return ensureFolders(); }
       throw e;
     });
+  }
+
+  /* إعادة المحاولة لانقطاع الاتصال العابر أو خطأ الخادم (حتى 3 محاولات) */
+  function retry(fn, name) {
+    var n = 0;
+    function go() {
+      return fn().catch(function (e) {
+        var m = (e && e.message) || '', transient = e instanceof TypeError || /^خطأ (5\d\d|429)/.test(m);
+        if (!transient || ++n >= 3) throw e;
+        log('تعثّر «' + name + '» (' + (e instanceof TypeError ? 'اتصال' : m.slice(0, 12)) + ')، محاولة ' + (n + 1) + ' بعد ثوانٍ');
+        return new Promise(function (r) { setTimeout(r, 3000 * n); }).then(go);
+      });
+    }
+    return go();
   }
 
   /* ---------- الرفع ---------- */
@@ -159,14 +183,15 @@
     if (busy) return Promise.resolve();
     busy = true; st.err = ''; save(); repaint();
     var n = 0, total = 0;
-    return ensureFolders().then(verify).then(compute).then(function (x) {
+    return retry(ensureFolders, 'folders').then(function () { return retry(verify, 'verify'); }).then(compute).then(function (x) {
       P = x; total = x.total;
-      return x.names.reduce(function (pr, name) { return pr.then(function () { return upOne(name, x).then(function () { n++; }); }); }, Promise.resolve());
+      return x.names.reduce(function (pr, name) { return pr.then(function () { var t0 = Date.now(); return retry(function () { return upOne(name, x); }, name).then(function () { n++; log(name + ': ' + Math.round(bytes(x.strs[name]) / 1024) + ' ك.ب في ' + ((Date.now() - t0) / 1000).toFixed(1) + ' ث'); }); }); }, Promise.resolve());
     }).then(function () {
-      st.lastOk = Date.now(); st.lastDay = UI.today(); st.lastRun = { up: n, total: total }; st.err = ''; save();
+      st.lastOk = Date.now(); st.lastDay = UI.today(); st.lastRun = { up: n, total: total }; st.err = ''; st.guard = false; st.takeover = false; save();
       log(n ? 'رُفع ' + n + ' من ' + total + ' ملف' : 'لا تغيير: كل شيء مرفوع (' + total + ' ملف)');
     }).catch(function (e) {
-      if (e && e.message === 'NOTOKEN') st.err = 'الموافقة منتهية: اضغط «ارفع الآن»';
+      if (e && e.guard) { st.guard = true; st.err = 'النسخة الموجودة في درايف رُفعت من جهاز آخر، فلم يرفع هذا الجهاز فوقها حتى لا تضيع بياناتها'; }
+      else if (e && e.message === 'NOTOKEN') st.err = 'الموافقة منتهية: اضغط «ارفع الآن»';
       else if (/accessNotConfigured|has not been used|disabled/i.test(e && e.message || '')) st.err = 'واجهة Google Drive API غير مفعّلة في مشروع جوجل';
       else if (e instanceof TypeError) st.err = 'تعذّر الاتصال بالإنترنت أو بجوجل';
       else st.err = (e && e.message) || 'خطأ غير معروف';
@@ -182,7 +207,7 @@
     return st.freq === 'weekly' ? days >= 7 : days >= 1;
   }
   function tryAuto(gesture) {
-    if (!UI.st || busy || !st.auto || !P || !P.names.length || !dueNow()) return;
+    if (!UI.st || busy || st.guard || !st.auto || !P || !P.names.length || !dueNow()) return;
     if (hasToken()) return void sync();
     if (!gesture) { if (!ready()) loadGis().catch(function () {}); return; }
     if (!ready() || Date.now() - lastAsk < 600000) return;
@@ -197,7 +222,7 @@
   } catch (e) {}
   var wait = setInterval(function () { if (UI.st) { clearInterval(wait); refresh().then(function () { tryAuto(false); }); } }, 400);
   setTimeout(function () { clearInterval(wait); }, 60000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && UI.st) refresh().then(function () { tryAuto(false); }); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && busy) log('خرجت من التطبيق أثناء الرفع: قد يتوقف الاتصال'); if (document.visibilityState === 'visible' && UI.st) refresh().then(function () { tryAuto(false); }); });
 
   /* ---------- تذكير في الرئيسية ---------- */
   var baseRem = UI.reminders;
@@ -219,7 +244,7 @@
 
   /* ---------- الشاشة ---------- */
   function statusLine() {
-    if (busy) return { c: '#b26a00', t: 'جارٍ الرفع…' };
+    if (busy) return { c: '#b26a00', t: 'جارٍ الرفع… ابقَ في التطبيق حتى ينتهي' };
     if (st.err) return { c: '#c0392b', t: st.err };
     if (!st.lastOk) return { c: '#c0392b', t: 'لم يُرفع شيء بعد' };
     if (P && P.names.length) return { c: '#b26a00', t: 'بانتظار الرفع: ' + P.names.length + ' ملف تغيّر' };
@@ -233,11 +258,12 @@
     var h = '<div class="card"><b style="color:' + s.c + '">' + esc(s.t) + '</b>';
     h += '<div style="font-size:13px;color:#5b6475;margin-top:6px">' + (st.lastOk ? 'آخر رفع ناجح: ' + esc(clock(st.lastOk)) + (st.lastRun ? ' (رُفع ' + st.lastRun.up + ' من ' + st.lastRun.total + ' ملف)' : '') : 'لم يتم رفع بعد') + '</div>';
     h += '<div style="font-size:13px;color:#5b6475;margin-top:4px">' + esc(ts) + '</div></div>';
+    if (st.guard) h += '<div class="card" style="border:1px solid #c0392b"><div style="font-size:13px;line-height:1.7">إن كان هذا هو جوالك الأساسي وتريد أن تحلّ نسخته محل نسخة الجهاز الآخر في درايف، اضغط الزر. وإن كان هذا جهازاً ثانوياً أو للتجربة فلا تضغط.</div><button class="cta" data-act="dsTakeover" style="margin-top:8px">نعم، اجعل هذا الجهاز مصدر النسخ</button></div>';
     h += '<div class="sect">التكرار</div>';
     [['daily', 'يومي (موصى به)'], ['weekly', 'كل 7 أيام'], ['manual', 'يدوي فقط']].forEach(function (f) { h += '<button class="cta ' + (st.freq === f[0] ? '' : 'sec') + '" data-act="dsFreq" data-v="' + f[0] + '">' + (st.freq === f[0] ? '✓ ' : '') + f[1] + '</button>'; });
     h += '<div class="sect">الرفع عند أول لمسة</div>';
     h += '<button class="cta ' + (st.auto ? '' : 'sec') + '" data-act="dsAuto">' + (st.auto ? '✓ مفعّل: يُطلب عند أول لمسة بعد الفتح' : 'متوقف: استخدم زر «ارفع الآن»') + '</button>';
-    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد.</div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد. ابقَ في التطبيق أثناء الرفع، فخروجك منه يوقف الاتصال.</div>';
     var l = jget(K.log, []);
     h += '<div class="sect">السجل</div>' + (l.length ? l.slice(0, 20).map(function (x) { return '<div class="item" style="font-size:13px;direction:rtl"><span>' + esc(x) + '</span></div>'; }).join('') : '<div class="empty">لا شيء بعد</div>');
     return UI.page('النسخ إلى درايف', h, '<button class="cta" data-act="dsNow">' + (busy ? 'جارٍ الرفع…' : 'ارفع الآن') + '</button>');
@@ -248,6 +274,7 @@
     if (!ready()) { loadGis().then(function () { client(); log('المكتبة جاهزة، اضغط «ارفع الآن» مرة ثانية'); repaint(); }).catch(function (e) { st.err = e.message; save(); repaint(); }); return; }
     st.err = ''; save(); ask(true);
   };
+  UI.extra.dsTakeover = function () { st.takeover = true; st.guard = false; st.err = ''; save(); UI.extra.dsNow(); };
   UI.extra.dsFreq = function (t) { st.freq = t.dataset.v; save(); UI.render(); };
   UI.extra.dsAuto = function () { st.auto = !st.auto; save(); UI.render(); };
 
