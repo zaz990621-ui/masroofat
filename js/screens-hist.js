@@ -186,13 +186,19 @@
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
     tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', (t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم · ' + f2(t.amount) : 'أُلغي') + (t.status !== 'cancelled' ? ' · ' + (t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + ' ← ' + esc(UI.accName(t.toAccountId)) + ' <button class="mini sec" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'>فتح التحويل</button>' : '')); });
     if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
-    var foot = UI.err();
-    if (!o.voided && o.kind === 'expense' && !o.onCredit && E.refundable(s, o) > 0) foot += '<button class="cta sec" data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\'>مرتجع</button>';
-    if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId) foot += '<button class="cta sec" data-act="editOpOpen" data-id="' + o.id + '">تعديل البند والدفع</button>';
-    if (!o.voided && o.kind === 'expense' && !o.onCredit && !o.jarId && !o.documentOnly) foot += '<button class="cta sec" data-go="toLoan" data-p=\'{"id":"' + o.id + '"}\'>تحويل إلى سلفة لشخص</button>';
-    if (!o.voided && o.kind === 'transfer') foot += '<button class="cta sec" data-act="editTrOpOpen" data-id="' + o.id + '">تعديل التحويل</button>';
-    if (!o.voided) foot += '<button class="cta danger" data-act="voidOp" data-id="' + o.id + '">إلغاء العملية</button>';
-    else foot += '<button class="cta" data-act="unvoidOp" data-id="' + o.id + '">استرجاع العملية</button><button class="cta danger" data-act="deleteOp" data-id="' + o.id + '">حذف نهائي</button>';
+    var foot = UI.err(), A = [], X = [], D = [];
+    function act(label, attrs, sub) { return '<button class="act" ' + attrs + '><span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }
+    var exp = !o.voided && o.kind === 'expense' && !o.onCredit;
+    if (exp && E.refundable(s, o) > 0) A.push(act('مرتجع', 'data-go="refundForm" data-p=\'{"id":"' + o.id + '"}\''));
+    if (exp && !o.jarId) A.push(act('تعديل البند والدفع', 'data-act="editOpOpen" data-id="' + o.id + '"'));
+    if (!o.voided && o.kind === 'transfer') A.push(act('تعديل التحويل', 'data-act="editTrOpOpen" data-id="' + o.id + '"'));
+    if (exp && !o.jarId && !o.documentOnly) X.push(act('تحويل إلى سلفة لشخص', 'data-go="toLoan" data-p=\'{"id":"' + o.id + '"}\'', 'إن دفعتَ عن شخص آخر'));
+    if (o.voided) A.push(act('استرجاع العملية', 'data-act="unvoidOp" data-id="' + o.id + '"'));
+    if (X.length) A.push('<button class="act more" data-act="opMore"><span>' + (UI.D && UI.D.opmore ? 'أقل' : 'المزيد') + '</span><span class="mo">' + (UI.D && UI.D.opmore ? '﹀' : '›') + '</span></button>' + (UI.D && UI.D.opmore ? X.join('') : ''));
+    if (!o.voided) D.push('<button class="act dn" data-act="voidOp" data-id="' + o.id + '"><span>إلغاء العملية</span></button>');
+    else D.push('<button class="act dn" data-act="deleteOp" data-id="' + o.id + '"><span>حذف نهائي</span></button>');
+    if (A.length) foot += '<div class="acts">' + A.join('') + '</div>';
+    foot += '<div class="acts d">' + D.join('') + '</div>';
     return UI.page('تفاصيل العملية' + UI.potPill(it), rows, foot, it ? esc(it.name) : KIND[o.kind], it ? ' dbp' + UI.potCls(it) : '');
   };
 

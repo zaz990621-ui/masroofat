@@ -94,6 +94,7 @@
 
   /* ---------- شاشة المشروع ---------- */
   function row(label, val, sub) { return '<div class="item"><span>' + label + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span><span class="amt">' + val + '</span></div>'; }
+  UI.extra.opMore = function () { UI.D = UI.D || {}; UI.D.opmore = !UI.D.opmore; UI.render(); };
   UI.extra.pjDet = function () { UI.D = UI.D || {}; UI.D.pjdet = !UI.D.pjdet; UI.render(); };
   S.project = function (p) {
     var pr = proj(p.id); if (!pr) return UI.page('مشروع', '<div class="empty">غير موجود</div>');
