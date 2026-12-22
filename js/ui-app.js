@@ -113,7 +113,9 @@ var A = {
     },
     quickSave: function () {
       var D = UI.D, v = UI.pf(D.amountStr); if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);
-      UI.cur.err = null; A.saveExpense();
+      UI.cur.err = null;
+      if (UI.projNeedsEntry && UI.projNeedsEntry()) return A.amountNext();
+      A.saveExpense();
     },
     toggleTag: function (t) { var a = UI.D.tagIds = UI.D.tagIds || [], i = a.indexOf(t.dataset.id); if (i >= 0) a.splice(i, 1); else a.push(t.dataset.id); UI.render(); },
     newTag: function () {

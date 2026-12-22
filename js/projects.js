@@ -257,10 +257,16 @@
     input.pjarId = j.id; if (raw !== '') input.jarUse = use;
     if (use <= ji.balance + 0.004 && use <= amt + 0.004) {
       var short = R2(amt - use);
+      if (short > 0.004) {
+        var ra = E.riyal(E.potAvailable(UI.st, 'reserve'));
+        if (short > ra + 0.004) { fail(['الاحتياط لا يغطي الفرق ' + f2(short) + ' (المتاح فيه ' + f2(ra) + '). قلّل المبلغ أو ارفع حصة الحصالة.']); return false; }
+      }
       if (short > 0.004 && !confirm('سيُدفع ' + f2(use) + ' من الحصالة (المتاح ' + f2(ji.balance) + ') و ' + f2(short) + ' من الاحتياط. متابعة؟')) return false;
     }
     return true;
   };
+  /* الحفظ السريع يتخطى شاشة التفاصيل: في شراء المشروع بحصالة نمرّ على شاشة «حصة الحصالة» */
+  UI.projNeedsEntry = function () { var pl = UI.D && UI.D.projLine, pr = pl && proj(pl.pid); return !!(pr && liveJar(pr)); };
   var entryBig0 = S.entryBig;
   S.entryBig = function () {
     var h = entryBig0.apply(this, arguments), pl = UI.D && UI.D.projLine; if (!pl) return h;
