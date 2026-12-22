@@ -1,6 +1,6 @@
 /* النسخ التلقائي إلى درايف (المرحلة C2): رفع فقط.
    - يقرأ بياناتك ولا يكتب فيها، ولا يحذف شيئاً، ولا يرفع صوراً ولا مرفقات (D3 لاحقاً).
-   - المجلد: «مصروفات/نسخ». ملف لكل شهر للعمليات، ملف لكل سنة للأرشيف، وملف «حالة» لبقية البيانات.
+   - المجلد: masroofat/backups. ملف لكل شهر للعمليات (ops-YYYY-MM.json)، ملف لكل سنة للأرشيف (archive-YYYY.json)، وملف state.json لبقية البيانات.
    - يُحدَّث كل ملف في مكانه، ولا يُرفع إلا الملف الذي تغيّر محتواه (مقارنة بصمة SHA-256).
    - الصلاحية drive.file فقط: الملفات التي ينشئها التطبيق.
    - iOS لا يفتح نافذة جوجل إلا من لمسة، فالطلب التلقائي يجري عند أول لمسة بعد الفتح حين يكون الرفع مستحقاً. */
@@ -11,8 +11,8 @@
 
   var CLIENT_ID = '935000125311-ugjsscredaueh5nrfktqgk4d10i2n2dc.apps.googleusercontent.com';
   var SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  var ROOT = 'مصروفات', SUB = 'نسخ';
-  var K = { tok: 'dt_tok', st: 'ds_state', log: 'ds_log' };
+  var ROOT = 'masroofat', SUB = 'backups';
+  var K = { tok: 'dt_tok', st: 'ds_state2', log: 'ds_log' };
   var D = 'https://www.googleapis.com/drive/v3/files', U = 'https://www.googleapis.com/upload/drive/v3/files';
   var FIELDS = 'id,name,size,version,modifiedTime';
   var busy = false, tc = null, lastAsk = 0, P = null, timer = null, waitSign = false;
@@ -64,17 +64,17 @@
   }
   function build() {
     var s = UI.st, parts = {}, byM = {}, byY = {};
-    (s.ops || []).forEach(function (o) { var m = String(o.date || '').slice(0, 7) || 'بلا-تاريخ'; (byM[m] = byM[m] || []).push(o); });
-    Object.keys(byM).sort().forEach(function (m) { parts['عمليات-' + m + '.json'] = { kind: 'ops', meta: { month: m }, data: byM[m] }; });
+    (s.ops || []).forEach(function (o) { var m = String(o.date || '').slice(0, 7) || 'undated'; (byM[m] = byM[m] || []).push(o); });
+    Object.keys(byM).sort().forEach(function (m) { parts['ops-' + m + '.json'] = { kind: 'ops', meta: { month: m }, data: byM[m] }; });
     (s.archive || []).forEach(function (o) { var y = String(o.year || String(o.date || '').slice(0, 4) || '0'); (byY[y] = byY[y] || []).push(o); });
-    Object.keys(byY).sort().forEach(function (y) { parts['أرشيف-' + y + '.json'] = { kind: 'archive', meta: { year: y }, data: byY[y] }; });
+    Object.keys(byY).sort().forEach(function (y) { parts['archive-' + y + '.json'] = { kind: 'archive', meta: { year: y }, data: byY[y] }; });
     /* ملف كان مرفوعاً ولم يعد له بيانات (نُقلت عمليته لشهر آخر): يُرفع فارغاً حتى لا يبقى مكرَّراً */
     Object.keys(st.hashes).forEach(function (n) {
-      if (parts[n] || n === 'حالة.json') return;
-      var k = n.indexOf('عمليات-') === 0 ? 'ops' : 'archive'; parts[n] = { kind: k, meta: {}, data: [] };
+      if (parts[n] || n === 'state.json') return;
+      var k = n.indexOf('ops-') === 0 ? 'ops' : 'archive'; parts[n] = { kind: k, meta: {}, data: [] };
     });
     var names = Object.keys(parts).sort();
-    parts['حالة.json'] = { kind: 'state', meta: { parts: names }, data: { settings: s.settings, accounts: s.accounts, items: s.items, files: s.files, people: s.people, jars: s.jars, closes: s.closes, transfers: s.transfers } };
+    parts['state.json'] = { kind: 'state', meta: { parts: names }, data: { settings: s.settings, accounts: s.accounts, items: s.items, files: s.files, people: s.people, jars: s.jars, closes: s.closes, transfers: s.transfers } };
     return parts;
   }
   function body(name, part, dataStr) {
@@ -237,7 +237,7 @@
     [['daily', 'يومي (موصى به)'], ['weekly', 'كل 7 أيام'], ['manual', 'يدوي فقط']].forEach(function (f) { h += '<button class="cta ' + (st.freq === f[0] ? '' : 'sec') + '" data-act="dsFreq" data-v="' + f[0] + '">' + (st.freq === f[0] ? '✓ ' : '') + f[1] + '</button>'; });
     h += '<div class="sect">الرفع عند أول لمسة</div>';
     h += '<button class="cta ' + (st.auto ? '' : 'sec') + '" data-act="dsAuto">' + (st.auto ? '✓ مفعّل: يُطلب عند أول لمسة بعد الفتح' : 'متوقف: استخدم زر «ارفع الآن»') + '</button>';
-    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد «' + ROOT + '/' + SUB + '» في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف «حالة» للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد.</div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد.</div>';
     var l = jget(K.log, []);
     h += '<div class="sect">السجل</div>' + (l.length ? l.slice(0, 20).map(function (x) { return '<div class="item" style="font-size:13px;direction:rtl"><span>' + esc(x) + '</span></div>'; }).join('') : '<div class="empty">لا شيء بعد</div>');
     return UI.page('النسخ إلى درايف', h, '<button class="cta" data-act="dsNow">' + (busy ? 'جارٍ الرفع…' : 'ارفع الآن') + '</button>');
