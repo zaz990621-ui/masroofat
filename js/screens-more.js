@@ -110,7 +110,7 @@
     var s = UI.st, h = '', act = E.jars(s), done = s.jars.filter(function (j) { return j.state === 'executed' || j.state === 'cancelled'; });
     h += '<div class="sect">نشطة ' + UI.ar(act.length) + '</div>';
     h += act.map(function (i) {
-      var j = i.jar; if (j.kind === 'project' && UI.projJarCard) return UI.projJarCard(i);
+      var j = i.jar; if (UI.jarCardUI) return UI.jarCardUI(i);
       return '<div class="card"><div style="display:flex;justify-content:space-between"><b>' + esc(j.name) + '</b><span>' + (i.complete ? 'مكتملة · بانتظار الشراء' : 'تجميع') + '</span></div><div class="bar"><i style="width:' + Math.min(100, i.balance / j.target * 100) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:14px;color:#5b6475"><span>' + f0(i.balance) + ' / ' + f0(j.target) + '</span><span>' + (i.complete ? 'الأقساط متوقفة' : 'القسط ' + f0(i.installment) + ' · يبقى ' + f0(i.remaining) + ' · ' + UI.ar(i.months) + ' أشهر') + '</span></div><div style="display:flex;gap:8px;margin-top:10px">' +
         (i.complete ? '<button class="mini" data-act="jarBuy" data-id="' + j.id + '">اشترِ</button>' : '<button class="mini" data-go="jarDeposit" data-p=\'{"id":"' + j.id + '"}\'>إيداع إضافي</button>') + '<button class="mini sec" data-go="jarEdit" data-p=\'{"id":"' + j.id + '"}\'>تفاصيل وتعديل</button><button class="mini sec" data-act="jarCancel" data-id="' + j.id + '">إلغاء</button></div></div>';
     }).join('') || '<div class="empty">لا حصالات نشطة</div>';

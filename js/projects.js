@@ -41,13 +41,21 @@
   function pj(o) { return "data-p='" + JSON.stringify(o) + "'"; }
   UI.projectsActive = function () { return projects().filter(function (p) { return p.state === 'planning' || p.state === 'doing'; }).length; };
 
+  /* ---------- مكوّنات التصميم المشتركة (F3c) ---------- */
+  function pct(a, b) { return b > 0 ? Math.max(0, Math.min(100, a / b * 100)) : 0; }
+  function prog(a, b, cls) { return '<div class="pjbar' + (cls ? ' ' + cls : '') + '"><i style="width:' + pct(a, b) + '%"></i></div>'; }
+  function opened(k) { return !!(UI.D && UI.D.pjo && UI.D.pjo[k]); }
+  UI.extra.pjMore = function (t) { UI.D = UI.D || {}; UI.D.pjo = UI.D.pjo || {}; UI.D.pjo[t.dataset.k] = !UI.D.pjo[t.dataset.k]; UI.render(); };
+  function more(k) { return '<button class="pjmore" data-act="pjMore" data-k="' + k + '" aria-label="المزيد">' + (opened(k) ? '×' : '⋯') + '</button>'; }
+
   /* ---------- قائمة المشاريع ---------- */
   S.projects = function () {
     var l = projects(), act = l.filter(function (p) { return p.state === 'planning' || p.state === 'doing'; }), rest = l.filter(function (p) { return act.indexOf(p) < 0; });
     function card(p) {
-      var t = totals(p);
-      return '<button class="item" data-go="project" ' + pj({ id: p.id }) + '><span><b>' + esc(p.name) + '</b> <span class="pill">' + STATES[p.state] + '</span><div class="s">' +
-        (t.n ? ar(t.n) + ' بنود · التقدير ' + f2(t.est) + (t.noEst ? ' (+' + ar(t.noEst) + ' بلا تقدير)' : '') + (t.bought ? ' · اشتُري ' + f2(t.actual) : '') : 'لا بنود بعد') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+      var t = totals(p), j = liveJar(p), ji = j && E.jarInfo(UI.st, j.id);
+      return '<button class="pjc" data-go="project" ' + pj({ id: p.id }) + '><div class="pjc-h"><b>' + esc(p.name) + '</b><span class="pjpill s-' + p.state + '">' + STATES[p.state] + '</span></div>' +
+        (t.n ? '<div class="pjc-n">' + f0(t.projected || t.est) + '<small> متوقع</small></div>' + prog(t.actual, t.projected || t.est) +
+          '<div class="pjc-s"><span>' + ar(t.bought) + '/' + ar(t.n) + ' بنود</span>' + (ji ? '<span>الحصالة: المتاح ' + f0(ji.balance) + '</span>' : '<span>اشتُري ' + f0(t.actual) + '</span>') + '</div>' : '<div class="pjc-s"><span>لا بنود بعد</span></div>') + '</button>';
     }
     var h = '<div class="sect">نشطة ' + ar(act.length) + '</div>' + (act.map(card).join('') || '<div class="empty">لا مشاريع بعد. اضغط «مشروع جديد» وسجّل ما تنوي عمله.</div>');
     if (rest.length) h += '<div class="sect">مكتملة وملغاة ' + ar(rest.length) + '</div>' + rest.map(card).join('');
@@ -84,67 +92,80 @@
     UI.store.deleteIds('files', [pr.id]).then(function () { UI.toast('حُذف المشروع'); UI.toList('projects'); });
   };
 
-  /* ---------- بطاقة المشروع ---------- */
+  /* ---------- شاشة المشروع ---------- */
   function row(label, val, sub) { return '<div class="item"><span>' + label + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span><span class="amt">' + val + '</span></div>'; }
+  UI.extra.pjDet = function () { UI.D = UI.D || {}; UI.D.pjdet = !UI.D.pjdet; UI.render(); };
   S.project = function (p) {
     var pr = proj(p.id); if (!pr) return UI.page('مشروع', '<div class="empty">غير موجود</div>');
-    if (UI.D && UI.D.projLink) delete UI.D.projLink;
-    var t = totals(pr), h = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + esc(pr.name) + '</b><span class="pill">' + STATES[pr.state] + '</span></div>' +
-      (pr.when ? '<div class="s" style="font-size:14px;color:#5b6475;margin-top:4px">الموعد المتوقع: ' + esc(pr.when) + '</div>' : '') + (pr.note ? '<div class="s" style="font-size:14px;color:#5b6475;margin-top:4px">' + esc(pr.note) + '</div>' : '');
+    UI.D = UI.D || {}; if (UI.D.projLink) delete UI.D.projLink;
+    var t = totals(pr), j = jarOf(pr), live = liveJar(pr), ji = j && E.jarInfo(UI.st, j.id), h = '';
+    /* البطاقة الرئيسية */
+    h += '<div class="pjh"><div class="pjh-t"><b>' + esc(pr.name) + '</b><span class="pjpill s-' + pr.state + ' on">' + STATES[pr.state] + '</span></div>';
+    if (pr.when) h += '<div class="pjh-w">الموعد المتوقع: ' + esc(pr.when) + '</div>';
     if (t.n) {
-      h += row('التقدير الكلي', f2(t.est), t.noEst ? ar(t.noEst) + ' بنود بلا تقدير بعد' : '') + row('اشتُري فعلاً', f2(t.actual), ar(t.bought) + ' من ' + ar(t.n) + ' بنود');
-      h += row('المتبقي (تقدير)', f2(t.leftEst), t.leftNoEst ? 'غير شامل ' + ar(t.leftNoEst) + ' بنود بلا تقدير' : '');
-      if (t.boughtEst > 0) h += row('الفرق عن التقدير فيما اشتُري', (t.diff > 0 ? '+' : t.diff < 0 ? '−' : '') + f2(Math.abs(t.diff)), t.diff > 0 ? 'أكثر من التقدير' : t.diff < 0 ? 'أقل من التقدير' : 'مطابق');
-      if (t.bought) h += row('المتوقع النهائي', f2(R2(t.actual + t.leftEst)), 'المشترى فعلاً + تقدير المتبقي');
-    } else h += '<div class="empty" style="padding:14px 0">أضف البنود وتقدير كل بند حين تعرفه.</div>';
-    h += '</div>';
-    if (t.n) {
-      var pv = t.projected > 0 ? t.actual / t.projected * 100 : 0;
-      h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>البنود المشتراة</span><b>' + ar(t.bought) + '/' + ar(t.n) + '</b></div>' + bar(t.bought / t.n * 100) +
-        '<div style="display:flex;justify-content:space-between;margin-top:10px"><span>المبالغ</span><b>' + ar(Math.round(pv)) + '٪</b></div>' + bar(pv) + '<div class="s" style="font-size:12.5px;color:#5b6475;margin-top:6px">المبالغ = المشترى ÷ المتوقع النهائي (المشترى + تقدير المتبقي)</div></div>';
+      var fin = t.projected || t.est;
+      h += '<div class="pjh-l">المتوقع النهائي</div><div class="pjh-n">' + f2(fin) + '</div>' + prog(t.actual, fin, 'on') +
+        '<div class="pjh-g"><div><b>' + f0(t.actual) + '</b><span>اشتُري</span></div><div><b>' + f0(t.leftEst) + '</b><span>المتبقي' + (t.leftNoEst ? ' *' : '') + '</span></div><div><b>' + ar(t.bought) + '/' + ar(t.n) + '</b><span>البنود</span></div></div>';
+      if (t.leftNoEst) h += '<div class="pjh-w" style="margin-top:6px">* ' + ar(t.leftNoEst) + ' بنود بلا تقدير لا تدخل في المتبقي</div>';
+    } else h += '<div class="pjh-w" style="margin-top:10px">أضف البنود وتقدير كل بند حين تعرفه.</div>';
+    if (live) {
+      var diff = R2(t.projected - j.target);
+      h += '<div class="pjh-f"><div class="pjh-fr"><span>الحصالة · المتاح</span><b>' + f2(ji.balance) + '</b></div>' + prog(ji.contributed, j.target, 'on') +
+        '<div class="pjh-fr s"><span>المجمَّع ' + f0(ji.contributed) + ' من ' + f0(j.target) + '</span><span>' + (ji.remaining > 0 ? (ji.months ? ar(ji.months) + ' أشهر للتجميع' : 'يبقى ' + f0(ji.remaining)) : 'اكتمل التجميع') + '</span></div>' +
+        (t.projected > 0 && Math.abs(diff) > 0.004 ? '<button class="pjh-chip" data-act="pjDet">' + (diff > 0 ? 'الخطة تتجاوز ميزانية الحصالة بـ ' + f0(diff) : 'الخطة أقل من ميزانية الحصالة بـ ' + f0(-diff)) + ' ›</button>' : '') + '</div>';
     }
+    h += '</div>';
     if (t.n && t.bought === t.n && pr.state !== 'done') h += '<div class="impact">كل البنود اشتُريت.<br><button class="mini" style="margin-top:8px" data-act="projState" data-pid="' + pr.id + '" data-v="done">اجعل المشروع مكتملاً</button></div>';
 
+    /* البنود */
     h += '<div class="sect">البنود ' + ar(t.n) + '</div>';
     h += (pr.lines || []).map(function (l) {
-      var i = info(l), est = l.est > 0 ? Number(l.est) : 0, sub, amt, btn;
+      var i = info(l), est = l.est > 0 ? Number(l.est) : 0, sub, amt, main = '', sec;
       if (i.bought) {
         var d = est ? R2(i.actual - est) : 0;
-        amt = f2(i.actual); sub = 'اشتُري ' + UI.dateShort(i.op.date) + (est ? ' · التقدير ' + f2(est) + (d ? ' · ' + (d > 0 ? 'أكثر بـ ' : 'أقل بـ ') + f2(Math.abs(d)) : ' · مطابق') : ' · بلا تقدير');
-        btn = '<button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button><button class="mini sec" data-act="projUnlink" data-pid="' + pr.id + '" data-lid="' + l.id + '">فك الربط</button>';
+        amt = f2(i.actual); sub = UI.dateShort(i.op.date) + (est ? (d ? ' · ' + (d > 0 ? '+' : '−') + f2(Math.abs(d)) + ' عن التقدير' : ' · مطابق للتقدير') : '');
+        sec = '<button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button><button class="mini sec" data-act="projUnlink" data-pid="' + pr.id + '" data-lid="' + l.id + '">فك الربط</button>';
       } else {
         amt = est ? f2(est) : '—'; sub = est ? 'تقدير' : 'بلا تقدير بعد';
-        btn = '<button class="mini" data-act="projBuy" data-pid="' + pr.id + '" data-lid="' + l.id + '">اشتريت</button><button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button>';
+        main = '<button class="mini" data-act="projBuy" data-pid="' + pr.id + '" data-lid="' + l.id + '">اشتريت</button>';
+        sec = '<button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button>';
       }
-      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(l.name) + (i.bought ? ' <span class="pill v">مشترى</span>' : '') + '</b><span class="amt">' + amt + '</span></div><div class="s" style="font-size:13px;color:#5b6475;margin-top:2px">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</div><div style="display:flex;gap:8px;margin-top:10px">' + btn + '</div></div>';
-    }).join('');
+      var k = 'l' + l.id;
+      return '<div class="pjl' + (i.bought ? ' ok' : '') + '"><div class="pjl-r"><span class="pjl-d">' + (i.bought ? '✓' : '') + '</span><span class="pjl-m"><b>' + esc(l.name) + '</b><span class="s">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</span></span><span class="pjl-a">' + amt + '</span>' + main + more(k) + '</div>' +
+        (opened(k) ? '<div class="pjl-x">' + sec + '</div>' : '') + '</div>';
+    }).join('') || '<div class="empty">لا بنود بعد</div>';
 
-    /* التمويل */
-    h += '<div class="sect">التمويل</div>';
-    var j = jarOf(pr);
-    if (j) {
-      var ji = E.jarInfo(UI.st, j.id), live = !!liveJar(pr);
-      h += '<div class="card"><b>حصالة المشروع: ' + esc(j.name) + '</b>';
+    /* التفاصيل (مطوية) */
+    h += '<button class="pjtog" data-act="pjDet"><span>التفاصيل والأرقام</span><span>' + (UI.D.pjdet ? '﹀' : '›') + '</span></button>';
+    if (UI.D.pjdet) {
+      h += '<div class="card">';
+      if (t.n) {
+        h += row('التقدير الكلي', f2(t.est), t.noEst ? ar(t.noEst) + ' بنود بلا تقدير بعد' : '') + row('اشتُري فعلاً', f2(t.actual), ar(t.bought) + ' من ' + ar(t.n) + ' بنود');
+        h += row('المتبقي (تقدير)', f2(t.leftEst), t.leftNoEst ? 'غير شامل ' + ar(t.leftNoEst) + ' بنود بلا تقدير' : '');
+        if (t.boughtEst > 0) h += row('الفرق عن التقدير فيما اشتُري', (t.diff > 0 ? '+' : t.diff < 0 ? '−' : '') + f2(Math.abs(t.diff)), t.diff > 0 ? 'أكثر من التقدير' : t.diff < 0 ? 'أقل من التقدير' : 'مطابق');
+        var pv = t.projected > 0 ? t.actual / t.projected * 100 : 0;
+        h += row('إنجاز المبالغ', ar(Math.round(pv)) + '٪', 'المشترى ÷ المتوقع النهائي (المشترى + تقدير المتبقي)');
+      }
       if (live) {
-        h += bar(j.target > 0 ? ji.contributed / j.target * 100 : 0) + row('المجمَّع', f2(ji.contributed), 'من الهدف ' + f2(j.target)) + row('المسحوب', f2(ji.drawn), 'حصة الحصالة في مشتريات المشروع') + row('المتاح', f2(ji.balance));
-        h += '<div class="s" style="font-size:13px;color:#5b6475;margin-top:6px">' + (ji.remaining > 0 ? 'يبقى للتجميع ' + f2(ji.remaining) + (ji.months ? ' · ' + ar(ji.months) + ' أشهر بقسط ' + f2(ji.installment) : '') : 'اكتمل التجميع') + '</div>';
-        var diff = R2(t.projected - j.target);
-        if (t.projected > 0 && Math.abs(diff) > 0.004) {
+        h += row('المجمَّع في الحصالة', f2(ji.contributed), 'من الهدف ' + f2(j.target)) + row('المسحوب', f2(ji.drawn), 'حصة الحصالة في مشتريات المشروع') + row('المتاح', f2(ji.balance));
+        var d2 = R2(t.projected - j.target);
+        if (t.projected > 0 && Math.abs(d2) > 0.004) {
           var mon = j.installment > 0 && t.projected > ji.contributed ? Math.ceil((t.projected - ji.contributed) / j.installment) : 0;
-          h += '<div class="impact warn" style="margin:10px 0 0">' + (diff > 0 ? 'الخطة (المتوقع النهائي ' + f2(t.projected) + ') أكبر من ميزانية الحصالة ' + f2(j.target) + ' بـ ' + f2(diff) + '. يُغطّى الفرق من الاحتياط عند الشراء، أو ترفع الهدف.' : 'الخطة (المتوقع النهائي ' + f2(t.projected) + ') أقل من ميزانية الحصالة ' + f2(j.target) + ' بـ ' + f2(-diff) + '. يرجع الفائض للاحتياط عند الإغلاق، أو تخفض الهدف.') +
-            '<br><button class="mini" style="margin-top:8px" data-act="projJarSync" data-pid="' + pr.id + '">' + (diff > 0 ? 'ارفع' : 'اخفض') + ' الهدف إلى ' + f2(t.projected) + '</button>' + (mon ? '<div class="s" style="font-size:12.5px;margin-top:6px">بالقسط الحالي يكتمل التجميع بعد ' + ar(mon) + ' أشهر</div>' : '') + '</div>';
+          h += '<div class="impact warn" style="margin:10px 0 0">' + (d2 > 0 ? 'الخطة (المتوقع النهائي ' + f2(t.projected) + ') أكبر من ميزانية الحصالة ' + f2(j.target) + ' بـ ' + f2(d2) + '. يُغطّى الفرق من الاحتياط عند الشراء، أو ترفع الهدف.' : 'الخطة (المتوقع النهائي ' + f2(t.projected) + ') أقل من ميزانية الحصالة ' + f2(j.target) + ' بـ ' + f2(-d2) + '. يرجع الفائض للاحتياط عند الإغلاق، أو تخفض الهدف.') +
+            '<br><button class="mini" style="margin-top:8px" data-act="projJarSync" data-pid="' + pr.id + '">' + (d2 > 0 ? 'ارفع' : 'اخفض') + ' الهدف إلى ' + f2(t.projected) + '</button>' + (mon ? '<div class="s" style="font-size:12.5px;margin-top:6px">بالقسط الحالي يكتمل التجميع بعد ' + ar(mon) + ' أشهر</div>' : '') + '</div>';
         }
         h += '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini sec" data-go="jarEdit" ' + pj({ id: j.id }) + '>تفاصيل الحصالة والقسط</button><button class="mini sec" data-act="projJarUnlink" data-pid="' + pr.id + '">فك الربط</button></div>';
-      } else h += '<div class="s" style="font-size:14px;color:#5b6475">' + (j.state === 'executed' ? 'أُغلقت، وعاد المتاح إلى الاحتياط' : 'أُلغيت') + '</div>';
+      }
       h += '</div>';
-    } else {
+    }
+    if (j && !live) h += '<div class="card"><div class="s" style="font-size:14px;color:#5b6475">حصالة المشروع «' + esc(j.name) + '» ' + (j.state === 'executed' ? 'أُغلقت، وعاد المتاح إلى الاحتياط' : 'أُلغيت') + '</div></div>';
+    if (!j) {
       var used = projects().map(function (x) { return x.jarId; }), free = E.jars(UI.st).filter(function (i) { return used.indexOf(i.jar.id) < 0; });
-      h += '<div class="card"><div style="font-size:14px;color:#5b6475;line-height:1.6">بلا حصالة: المشتريات تُدفع من الاحتياط. الحصالة اختيارية، وتُنشأ حين تقرر أنك تريد التجميع لهذا المشروع.</div>';
+      h += '<div class="sect">التمويل</div><div class="card"><div style="font-size:14px;color:#5b6475;line-height:1.6">بلا حصالة: المشتريات تُدفع من الاحتياط. الحصالة اختيارية.</div>';
       h += t.est > 0 ? '<button class="mini" style="margin-top:10px" data-act="projJar" data-pid="' + pr.id + '">أنشئ حصالة بهدف ' + f2(t.est) + '</button>' : '<div class="s" style="font-size:13px;color:#5b6475;margin-top:8px">أضف تقديراً لبند واحد على الأقل لتنشئ حصالة بالهدف.</div>';
       if (free.length) h += UI.rowSel('أو اربط حصالة موجودة', 'pjjar', [{ v: '', t: '— اختر —' }].concat(free.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f2(i.balance) + ' من ' + f2(i.jar.target) }; })), UI.D.pjjar || '') + '<button class="mini sec" data-act="projJarLink" data-pid="' + pr.id + '">ربط</button>';
       h += '</div>';
     }
-
     return UI.page('المشروع', h + UI.err(), '<button class="cta" data-go="projLine" ' + pj({ pid: pr.id }) + '>بند جديد</button><button class="cta sec" data-go="projectEdit" ' + pj({ id: pr.id }) + '>تعديل المشروع أو حالته</button>');
   };
 
@@ -277,10 +298,19 @@
   };
 
   /* بطاقة الحصالة في «حصالاتي» */
-  UI.projJarCard = function (i) {
-    var j = i.jar, pr = UI.projectOfJar(j.id);
-    return '<div class="card"><div style="display:flex;justify-content:space-between"><b>' + esc(j.name) + '</b><span class="pill">حصالة مشروع</span></div>' + bar(j.target > 0 ? i.contributed / j.target * 100 : 0) +
-      '<div style="display:flex;justify-content:space-between;font-size:14px;color:#5b6475"><span>المجمَّع ' + f0(i.contributed) + ' / ' + f0(j.target) + '</span><span>المتاح ' + f0(i.balance) + '</span></div><div style="display:flex;gap:8px;margin-top:10px">' +
-      (pr ? '<button class="mini" data-go="project" ' + pj({ id: pr.id }) + '>المشروع</button>' : '') + '<button class="mini sec" data-go="jarEdit" ' + pj({ id: j.id }) + '>تفاصيل وتعديل</button><button class="mini sec" data-act="jarCancel" data-id="' + j.id + '">إلغاء</button></div></div>';
+  /* بطاقة الحصالة الموحّدة (عادية أو مشروع) */
+  UI.jarCardUI = function (i) {
+    var j = i.jar, isP = j.kind === 'project', pr = isP ? UI.projectOfJar(j.id) : null, k = 'j' + j.id;
+    var tag = isP ? 'حصالة مشروع' : i.complete ? 'مكتملة' : 'تجميع', cls = isP ? 'p' : i.complete ? 'c' : 'n';
+    var cur = isP ? i.contributed : i.balance, big = isP ? i.balance : i.balance;
+    var sub = isP ? 'المجمَّع ' + f0(i.contributed) + ' من ' + f0(j.target) : f0(i.balance) + ' من ' + f0(j.target);
+    var right = isP ? (i.drawn > 0 ? 'مسحوب ' + f0(i.drawn) : i.complete ? 'اكتمل التجميع' : 'قسط ' + f0(i.installment)) : i.complete ? 'الأقساط متوقفة' : 'قسط ' + f0(i.installment) + ' · ' + ar(i.months) + ' أشهر';
+    var main = isP ? (pr ? '<button class="mini" data-go="project" ' + pj({ id: pr.id }) + '>المشروع</button>' : '') : i.complete ? '<button class="mini" data-act="jarBuy" data-id="' + j.id + '">اشترِ</button>' : '<button class="mini" data-go="jarDeposit" data-p=\'{"id":"' + j.id + '"}\'>إيداع إضافي</button>';
+    var sec = (isP ? '<button class="mini sec" data-go="jarDeposit" data-p=\'{"id":"' + j.id + '"}\'>إيداع إضافي</button>' : '') + '<button class="mini sec" data-go="jarEdit" ' + pj({ id: j.id }) + '>تفاصيل وتعديل</button><button class="mini sec" data-act="jarCancel" data-id="' + j.id + '">إلغاء الحصالة</button>';
+    return '<div class="jc ' + cls + '"><div class="jc-h"><b>' + esc(j.name) + '</b><span class="jc-t">' + tag + '</span></div>' +
+      '<div class="jc-n">' + f0(big) + '<small>' + (isP ? ' متاح' : ' رصيد') + '</small></div>' + prog(cur, j.target) +
+      '<div class="jc-s"><span>' + sub + '</span><span>' + right + '</span></div>' +
+      '<div class="jc-a">' + main + more(k) + '</div>' + (opened(k) ? '<div class="pjl-x">' + sec + '</div>' : '') + '</div>';
   };
+  UI.projJarCard = UI.jarCardUI;
 })();
