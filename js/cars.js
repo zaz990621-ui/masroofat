@@ -26,6 +26,16 @@
     var left = m.lastOdo + m.every - c.odo;
     return { left: left, cls: left <= 0 ? 'late' : left <= (m.alert || 0) ? 'soon' : 'ok' };
   }
+  UI.defCarId = function () {
+    var st = UI.st.settings, cs = UI.cars();
+    if (st.defaultCar === '') return '';
+    if (st.defaultCar && car(st.defaultCar)) return st.defaultCar;
+    return cs[0] ? cs[0].id : '';
+  };
+  UI.extra.carDefault = function (t) {
+    var st = UI.st.settings; st.defaultCar = (UI.defCarId() === t.dataset.id) ? '' : t.dataset.id;
+    UI.save({ settings: true }); UI.render();
+  };
   UI.carDue = function () {
     var n = 0; UI.cars().forEach(function (c) { (c.maint || []).forEach(function (m) { if (mstat(c, m).cls !== 'ok') n++; }); }); return n;
   };
@@ -48,7 +58,7 @@
     var cs = UI.cars(), yr = E.yearOf(UI.today()), h = '';
     h += cs.map(function (c) {
       var due = (c.maint || []).filter(function (m) { return mstat(c, m).cls !== 'ok'; }).length;
-      return '<button class="item" data-go="car" data-p=\'{"id":"' + c.id + '"}\'><span>' + esc(c.name) + (due ? ' <span class="pill" style="background:#fdf0dc;color:#8a4b00">صيانة ' + UI.ar(due) + '</span>' : '') +
+      return '<button class="item" data-go="car" data-p=\'{"id":"' + c.id + '"}\'><span>' + esc(c.name) + (UI.defCarId() === c.id ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">الافتراضية</span>' : '') + (due ? ' <span class="pill" style="background:#fdf0dc;color:#8a4b00">صيانة ' + UI.ar(due) + '</span>' : '') +
         '<div class="s">' + km(c.odo) + ' · تكلفة ' + UI.ar(yr) + ': ' + f0(UI.carCost(c, yr).total) + '</div></span>' + UI.ic('chev', 18) + '</button>';
     }).join('') || '<div class="empty">لا سيارات بعد. أضف سيارة لتجمع تكلفتها وصيانتها في بطاقة واحدة.</div>';
     return UI.page('السيارات', h, '<button class="cta" data-act="carNewOpen">＋ سيارة</button>');
@@ -66,6 +76,7 @@
       (c.odoAt ? '<div style="font-size:12px;color:#8a93a5;margin-top:4px">آخر تحديث ' + UI.dateShort(c.odoAt) + '</div>' : '') + '</div>';
     h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>تكلفة ' + UI.ar(yr) + '</span><b class="sr" style="direction:ltr">' + f2(cost.total) + '</b></div>' +
       '<div style="font-size:13px;color:#5b6475;margin-top:6px;display:flex;gap:14px;flex-wrap:wrap"><span>بنزين ' + f0(cost.fuel) + '</span><span>صيانة ' + f0(cost.maint) + '</span><span>أخرى ' + f0(cost.other) + '</span></div></div>';
+    h += '<button class="item" data-act="carDefault" data-id="' + c.id + '"><span>' + (UI.defCarId() === c.id ? '✓ السيارة الافتراضية للبنزين' : 'اجعلها الافتراضية للبنزين') + '<div class="s">' + (UI.defCarId() === c.id ? 'اضغط لإلغاء الافتراضية (ستختار كل مرة)' : 'تُختار تلقائياً عند تسجيل البنزين') + '</div></span></button>';
     h += '<div class="sect">الصيانة الدورية</div>';
     h += (c.maint || []).map(function (m) {
       var st = mstat(c, m), col = st.cls === 'late' ? '#d23a52' : st.cls === 'soon' ? '#b36a00' : '#5b6475';

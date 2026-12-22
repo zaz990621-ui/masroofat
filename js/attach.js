@@ -76,6 +76,20 @@
       ingest(f).then(cb).catch(function (e) { msg('تعذّر الإرفاق: ' + (e && e.message || 'خطأ')); });
     });
   }
+  /* لصق من الحافظة (iOS يطلب تأكيد «لصق» في كل مرة) */
+  function paste(cb) {
+    if (!navigator.clipboard || !navigator.clipboard.read) { msg('اللصق غير متاح في هذا الجوال، استعمل «إضافة صورة أو ملف»'); return; }
+    navigator.clipboard.read().then(function (items) {
+      var pick = null;
+      items.forEach(function (it) { if (pick) return; it.types.forEach(function (t) { if (!pick && (/^image\//.test(t) || t === 'application/pdf')) pick = { it: it, t: t }; }); });
+      if (!pick) { msg('لا توجد صورة في الحافظة. انسخ لقطة الشاشة أولاً'); return; }
+      return pick.it.getType(pick.t).then(function (blob) {
+        msg('جارٍ تجهيز المرفق…');
+        var f = new File([blob], pick.t === 'application/pdf' ? 'pasted.pdf' : 'pasted.' + pick.t.split('/')[1], { type: pick.t });
+        return ingest(f).then(cb);
+      });
+    }).catch(function (e) { msg(e && e.name === 'NotAllowedError' ? 'لم يُسمح باللصق. اضغط «لصق» عند ظهورها' : 'تعذّر اللصق: ' + (e && e.message || 'خطأ')); });
+  }
 
   /* ---------- عرض المصغّرات (بعد الرسم) ---------- */
   var cache = {};
@@ -115,10 +129,14 @@
   UI.attEntryRow = function () {
     var D = UI.D, list = D.attPending || [];
     return '<div class="sect">مرفق (اختياري)</div>' + (list.length ? thumbs(list, 'attViewPending') : '') +
-      '<button class="item" data-act="attAddEntry"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">التقاط صورة أو اختيار من الصور أو ملف PDF</div></span>' + UI.ic('chev', 18) + '</button>';
+      '<button class="item" data-act="attAddEntry"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">التقاط صورة أو اختيار من الصور أو ملف PDF</div></span>' + UI.ic('chev', 18) + '</button>' +
+      '<button class="item" data-act="attPasteEntry"><span>لصق من الحافظة<div class="s">بعد نسخ لقطة شاشة</div></span>' + UI.ic('chev', 18) + '</button>';
   };
   UI.extra.attAddEntry = function () {
     add(function (m) { UI.D.attPending = (UI.D.attPending || []).concat([m]); UI.render(); });
+  };
+  UI.extra.attPasteEntry = function () {
+    paste(function (m) { UI.D.attPending = (UI.D.attPending || []).concat([m]); UI.render(); });
   };
   UI.extra.attViewPending = function (t) { UI.go('attView', { pending: 1, aid: t.dataset.id }); };
   /* يُستدعى من حفظ المصروف: يربط ما أُرفق قبل الحفظ بالعملية */
@@ -131,11 +149,16 @@
   UI.attSection = function (o) {
     var list = o.att || [];
     return '<div class="sect">المرفقات' + (list.length ? ' ' + ar(list.length) : '') + '</div>' + (list.length ? thumbs(list, 'attViewOp').replace(/data-id=/g, 'data-oid="' + o.id + '" data-id=') : '') +
-      '<button class="item" data-act="attAddOp" data-oid="' + o.id + '"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">الصورة تُضغط وتُحفظ على هذا الجوال</div></span>' + UI.ic('chev', 18) + '</button>';
+      '<button class="item" data-act="attAddOp" data-oid="' + o.id + '"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">الصورة تُضغط وتُحفظ على هذا الجوال</div></span>' + UI.ic('chev', 18) + '</button>' +
+      '<button class="item" data-act="attPasteOp" data-oid="' + o.id + '"><span>لصق من الحافظة<div class="s">بعد نسخ لقطة شاشة</div></span>' + UI.ic('chev', 18) + '</button>';
   };
   UI.extra.attAddOp = function (t) {
     var o = opOf(t.dataset.oid); if (!o) return;
     add(function (m) { o.att = (o.att || []).concat([m]); UI.save({ ops: [o] }).then(function () { msg('أُضيف المرفق'); UI.render(); }); });
+  };
+  UI.extra.attPasteOp = function (t) {
+    var o = opOf(t.dataset.oid); if (!o) return;
+    paste(function (m) { o.att = (o.att || []).concat([m]); UI.save({ ops: [o] }).then(function () { msg('أُضيف المرفق'); UI.render(); }); });
   };
   UI.extra.attViewOp = function (t) { UI.go('attView', { oid: t.dataset.oid, aid: t.dataset.id }); };
 

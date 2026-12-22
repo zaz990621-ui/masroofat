@@ -82,7 +82,7 @@
 
   function carRows(D, it) {
     var cs = UI.cars ? UI.cars() : []; if (!cs.length || !UI.isCarItem(it)) return '';
-    return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? cs[0].id : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
+    return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? UI.defCarId() : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
   }
   /* ---------- لوحة المبلغ ---------- */
   S.amount = function () {
@@ -118,17 +118,44 @@
     else if (D.supplier) input.supplier = D.supplier;
     if (D.jarId) input.jarId = D.jarId;
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
-    if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? cs[0].id : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
+    if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? UI.defCarId() : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
     var det = [], n = D.nlines || 1;
     for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
     if (det.length) input.details = det;
     if ((D.tagIds || []).length) input.tagIds = D.tagIds.slice();
     return input;
   };
+  /* D2: آخر شراء من نفس البند */
+  UI.lastBuy = function (it) {
+    var l = null;
+    UI.st.ops.forEach(function (o) {
+      if (o.voided || o.kind !== 'expense' || o.itemId !== it.id || o.documentOnly || o.onCredit) return;
+      if (!l || o.date > l.date || (o.date === l.date && o.createdAt > l.createdAt)) l = o;
+    });
+    return l;
+  };
+  UI.lastBuyHtml = function (it) {
+    var o = UI.lastBuy(it); if (!o) return '';
+    var tg = (o.tagIds || []).map(function (id) { var t = (it.tags || []).filter(function (x) { return x.id === id; })[0]; return t ? t.name : ''; }).filter(Boolean);
+    var acc = E.account(UI.st, o.accountId), bits = [f2(o.amount), UI.dateShort(o.date), acc ? acc.name : ''].concat(tg).filter(Boolean);
+    return '<div class="lastp"><div class="s">آخر شراء من «' + esc(it.name) + '»</div><div>' + bits.map(esc).join(' · ') + '</div>' +
+      (UI.D.usedLast ? '<div class="s">✓ طُبّقت القيم</div>' : '<button class="mini sec" data-act="useLast">استخدم نفس القيم</button>') + '</div>';
+  };
+  UI.extra = UI.extra || {};
+  UI.extra.useLast = function () {
+    var D = UI.D, it = E.item(UI.st, D.itemId), o = it && UI.lastBuy(it); if (!o) return;
+    var acc = E.account(UI.st, o.accountId); if (acc && !acc.archived) D.accountId = acc.id;
+    D.tagIds = (o.tagIds || []).filter(function (id) { return (it.tags || []).some(function (t) { return t.id === id && !t.archived; }); });
+    if (o.note) D.note = o.note;
+    if (o.supplier) D.supplier = o.supplier;
+    if (o.carId) D.carId = o.carId;
+    D.usedLast = 1; UI.render();
+  };
   function entry(kind) {
     var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st;
     var h = '<div class="ico">' + UI.itemIcon(it.name, 44) + '</div><div class="bigamt sr">' + f2(UI.pf(D.amountStr) || 0) + '</div>';
     h += '<div class="row"><span class="l">البند</span><span class="v">' + esc(it.name) + '</span></div>';
+    h += UI.lastBuyHtml(it);
     if (!D.onCredit && !D.documentOnly) h += UI.rowSel('دفعت بـ', 'accountId', UI.accOpts(null, true), D.accountId);
     h += carRows(D, it) + UI.tagChips(it, D.tagIds);
     h += UI.rowDate('التاريخ', 'date', D.date);
