@@ -42,7 +42,7 @@
 
   S.menu = function () {
     var s = UI.st, nb = UI.badgeCount(), nd = E.debts(s).filter(function (d) { return d.outstanding > 0; }).length;
-    var rows = [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['debts', 'الديون والسلف', nd], ['cars', 'السيارات', UI.carDue ? UI.carDue() : 0], ['accountsView', 'حساباتي', 0], ['jars', 'حصالاتي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
+    var rows = [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['debts', 'الديون والسلف', nd], ['cars', 'السيارات', UI.carDue ? UI.carDue() : 0], ['accountsView', 'حساباتي', 0], ['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['closeMonth', 'إقفال الشهر', 0], ['history', 'السجل الكامل', 0], ['settings', 'الإعدادات', 0]];
     return UI.page('القائمة', rows.map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') +
       '<div class="empty" style="font-size:13px">قريباً: أغراضي، الملفات، الطلبات، الأرشيف، الأرقام السرية</div>');
   };
@@ -133,7 +133,7 @@
     h += carRows(D, it) + UI.tagChips(it, D.tagIds);
     h += UI.rowDate('التاريخ', 'date', D.date);
     if (kind === 'big') {
-      var jr = E.jars(s).filter(function (i) { return i.complete; });
+      var jr = E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; });
       if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
     }
     var famItem = !D.onCredit && UI.FAMILY_ITEMS.indexOf(it.name) >= 0;

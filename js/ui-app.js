@@ -139,14 +139,16 @@ var A = {
       var s = UI.st, input = UI.buildExpense(), created = false;
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
-      var r = input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
+      var pjOk = UI.projPrepare ? UI.projPrepare(input) : true; if (pjOk === false) return;
+      var r = input.pjarId ? E.purchaseFromProjectJar(s, input) : input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
       if (!r.ok) { if (created) { /* الشخص يبقى، لا ضرر */ } return fail(r.errors); }
-      if (!input.jarId) E.commit(s, r);
+      if (!input.jarId && !input.pjarId) E.commit(s, r);
+      var linkedProj = UI.projAfterSave ? UI.projAfterSave(r.ops[0].id) : false;
       if (UI.carAfterSave) UI.carAfterSave(input);
       var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
       UI.sortOps();
       UI.lastSaved = { id: r.ops[0].id, at: Date.now() };
-      UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+      UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1, files: linkedProj }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     voidOp: function (t) {
       var id = t.dataset.id, r = E.voidOp(UI.st, id); if (!r.ok) return fail(r.errors);
@@ -234,7 +236,8 @@ var A = {
       var D = UI.D, t = UI.pf(D.jtarget), open = UI.pf(D.jopen) || 0, inst;
       if (!(D.jname || '').trim()) return fail(['اكتب اسم الحصالة']); if (!(t > 0)) return fail(['اكتب الهدف']);
       if (D.jmode === 'months') { var m = UI.pf(D.jmonths); if (!(m > 0)) return fail(['اكتب عدد الأشهر']); inst = Math.ceil((t - open) / m); } else { inst = UI.pf(D.jinst); if (!(inst > 0)) return fail(['اكتب القسط الشهري']); }
-      E.jarCreate(UI.st, { name: D.jname.trim(), target: t, opening: open, installment: Math.max(0, inst) });
+      var newJar = E.jarCreate(UI.st, { name: D.jname.trim(), target: t, opening: open, installment: Math.max(0, inst) });
+      if (UI.projJarDone && UI.projJarDone(newJar)) return;
       UI.save({ jars: 1 }).then(function () { UI.toast('أُنشئت'); UI.toList('jars'); });
     },
     saveJarDeposit: function (t) {

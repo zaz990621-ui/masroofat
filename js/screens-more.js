@@ -110,7 +110,7 @@
     var s = UI.st, h = '', act = E.jars(s), done = s.jars.filter(function (j) { return j.state === 'executed' || j.state === 'cancelled'; });
     h += '<div class="sect">نشطة ' + UI.ar(act.length) + '</div>';
     h += act.map(function (i) {
-      var j = i.jar;
+      var j = i.jar; if (j.kind === 'project' && UI.projJarCard) return UI.projJarCard(i);
       return '<div class="card"><div style="display:flex;justify-content:space-between"><b>' + esc(j.name) + '</b><span>' + (i.complete ? 'مكتملة · بانتظار الشراء' : 'تجميع') + '</span></div><div class="bar"><i style="width:' + Math.min(100, i.balance / j.target * 100) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:14px;color:#5b6475"><span>' + f0(i.balance) + ' / ' + f0(j.target) + '</span><span>' + (i.complete ? 'الأقساط متوقفة' : 'القسط ' + f0(i.installment) + ' · يبقى ' + f0(i.remaining) + ' · ' + UI.ar(i.months) + ' أشهر') + '</span></div><div style="display:flex;gap:8px;margin-top:10px">' +
         (i.complete ? '<button class="mini" data-act="jarBuy" data-id="' + j.id + '">اشترِ</button>' : '<button class="mini" data-go="jarDeposit" data-p=\'{"id":"' + j.id + '"}\'>إيداع إضافي</button>') + '<button class="mini sec" data-go="jarEdit" data-p=\'{"id":"' + j.id + '"}\'>تفاصيل وتعديل</button><button class="mini sec" data-act="jarCancel" data-id="' + j.id + '">إلغاء</button></div></div>';
     }).join('') || '<div class="empty">لا حصالات نشطة</div>';
@@ -323,10 +323,12 @@
   S.jarEdit = function (p) {
     var s = UI.st, j = E.byId(s.jars, p.id); if (!j) return UI.page('الحصالة', '<div class="empty">غير موجودة</div>');
     var i = E.jarInfo(s, j.id), h = UI.err();
-    h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>الرصيد</span><b>' + f2(i.balance) + ' / ' + f2(j.target) + '</b></div><div class="bar"><i style="width:' + Math.min(100, i.balance / j.target * 100) + '%"></i></div></div>';
+    if (i.project) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>المجمَّع</span><b>' + f2(i.contributed) + ' / ' + f2(j.target) + '</b></div><div class="bar"><i style="width:' + Math.min(100, i.contributed / j.target * 100) + '%"></i></div><div class="row"><span class="l">المسحوب (مشتريات المشروع)</span><span class="v">' + f2(i.drawn) + '</span></div><div class="row"><span class="l">المتاح</span><span class="v">' + f2(i.balance) + '</span></div></div>';
+    else h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>الرصيد</span><b>' + f2(i.balance) + ' / ' + f2(j.target) + '</b></div><div class="bar"><i style="width:' + Math.min(100, i.balance / j.target * 100) + '%"></i></div></div>';
     h += UI.rowText('الاسم', 'je_name', j.name, 'اسم الحصالة') + numRow('السعر المستهدف', 'je_target', j.target) + numRow('القسط الشهري', 'je_inst', j.installment || 0);
     var dep = s.ops.filter(function (o) { return o.kind === 'jarDeposit' && o.jarId === j.id && !o.voided; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; });
     if (dep.length) h += '<div class="sect">الإيداعات</div>' + dep.map(function (o) { return '<div class="row"><span class="l">' + UI.dateLong(o.date) + '</span><span class="v">' + f2(o.amount) + '</span></div>'; }).join('');
+    if ((j.instHistory || []).length) h += '<div class="sect">تغيّرات القسط</div>' + j.instHistory.slice().reverse().map(function (x) { return '<div class="row"><span class="l">' + UI.dateLong(x.date) + '</span><span class="v">' + f2(x.from) + ' ← ' + f2(x.to) + '</span></div>'; }).join('') + '<div class="s" style="font-size:12.5px;color:#5b6475;margin:6px 4px">القسط الجديد يسري من إقفال الشهر التالي، والتحويل المعلّق الذي حُسب قبل التعديل يبقى كما هو.</div>';
     return UI.page(esc(j.name), h, '<button class="cta" data-act="jarSave" data-id="' + j.id + '">حفظ</button>');
   };
   var xv = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
@@ -349,9 +351,10 @@
   UI.extra.jarSave = function (t) {
     var s = UI.st, j = E.byId(s.jars, t.dataset.id), n = xv('je_name').trim(), tg = UI.pf(xv('je_target')), ins = UI.pf(xv('je_inst')), errs = [], bal = E.jarInfo(s, j.id).balance;
     if (!n) errs.push('اكتب اسم الحصالة.');
-    if (isNaN(tg) || tg <= 0) errs.push('اكتب سعراً صحيحاً.'); else if (tg < bal) errs.push('السعر أقل من الرصيد الحالي ' + f2(bal) + '.');
+    if (isNaN(tg) || tg <= 0) errs.push('اكتب سعراً صحيحاً.'); else if (tg < bal && j.kind !== 'project') errs.push('السعر أقل من الرصيد الحالي ' + f2(bal) + '.');
     if (isNaN(ins) || ins < 0) errs.push('القسط غير صحيح.');
     if (errs.length) return xfail(errs);
+    if (ins !== (j.installment || 0)) { j.instHistory = j.instHistory || []; j.instHistory.push({ date: UI.today(), from: j.installment || 0, to: ins }); }
     j.name = n; j.target = tg; j.installment = ins;
     UI.save({ jars: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
   };

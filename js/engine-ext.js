@@ -7,7 +7,8 @@
   var C = E.cents, R = E.riyal;
 
   /* ---------- الحصالات ---------- */
-  function jarBalance(state, jarId) {
+  /* المجمَّع: الافتتاحي + الإيداعات + الأقساط المنفَّذة. المسحوب: حصة الحصالة في عمليات شراء المشروع القائمة (مشتق من العمليات). المتاح = المجمَّع − المسحوب − withdrawn القديم */
+  function jarContrib(state, jarId) {
     var j = E.byId(state.jars || [], jarId); if (!j) return 0;
     var b = C(j.opening || 0);
     E.active(state).forEach(function (o) {
@@ -16,13 +17,24 @@
     state.transfers.forEach(function (t) {
       if (t.status === 'done' && t.jarShares) t.jarShares.forEach(function (sh) { if (sh.jarId === jarId) b += C(sh.amount); });
     });
+    return b;
+  }
+  function jarDrawn(state, jarId) {
+    var d = 0;
+    E.active(state).forEach(function (o) { if (o.jarId === jarId && o.jarDraw) d += C(o.jarDraw); });
+    return d;
+  }
+  function jarBalance(state, jarId) {
+    var j = E.byId(state.jars || [], jarId); if (!j) return 0;
+    var b = jarContrib(state, jarId) - jarDrawn(state, jarId);
     if (j.withdrawn) b -= C(j.withdrawn);
     return b;
   }
   function jarInfo(state, jarId) {
-    var j = E.byId(state.jars, jarId), bal = jarBalance(state, jarId), left = C(j.target) - bal;
+    var j = E.byId(state.jars, jarId), bal = jarBalance(state, jarId), isP = j.kind === 'project', con = jarContrib(state, jarId);
+    var left = C(j.target) - (isP ? con : bal);
     var inst = Math.max(0, Math.min(C(j.installment || 0), left));
-    return { jar: j, balance: R(bal), remaining: R(Math.max(0, left)), installment: R(inst), complete: left <= 0, months: inst > 0 ? Math.ceil(left / C(j.installment)) : 0 };
+    return { jar: j, balance: R(bal), contributed: R(con), drawn: R(jarDrawn(state, jarId)), project: isP, remaining: R(Math.max(0, left)), installment: R(inst), complete: left <= 0, months: inst > 0 ? Math.ceil(left / C(j.installment)) : 0 };
   }
   function jars(state) {
     return (state.jars || []).filter(function (j) { return j.state === 'collecting' || j.state === 'complete'; }).map(function (j) {
@@ -48,22 +60,24 @@
     var j = { id: E.newId('jar'), name: d.name, target: Number(d.target), opening: Number(d.opening || 0), installment: Number(d.installment || 0), state: 'collecting', withdrawn: 0 };
     state.jars.push(j); return j;
   }
-  function jarCancel(state, jarId) {
+  function jarClose(state, jarId, fin) {
     var j = E.byId(state.jars, jarId); if (!j) return { ok: false, errors: ['غير موجودة'] };
     var bal = jarBalance(state, jarId);
-    j.state = 'cancelled';
-    var res = null;
+    j.state = fin;
     if (bal > 0) {
       var t = { id: E.newId('tr'), amount: R(bal), fromAccountId: E.mainAccount(state, 'jars'), toAccountId: E.mainAccount(state, 'reserve'), reason: 'jarExcess', sourceOpId: null, status: 'pending', doneDate: null, date: new Date().toISOString().slice(0, 10) };
       state.transfers.push(t); j.withdrawn = R(bal);
     }
-    return { ok: true };
+    return { ok: true, returned: R(Math.max(0, bal)) };
   }
+  function jarCancel(state, jarId) { return jarClose(state, jarId, 'cancelled'); }
+  function jarFinish(state, jarId) { return jarClose(state, jarId, 'executed'); }
 
   /* شراء كبير: إن حُددت حصالة فالمبلغ يُغطّى منها، والزائد يرجع للاحتياط، والناقص يُغطّى من الاحتياط */
   function purchaseFromJar(state, input) {
     var j = E.byId(state.jars, input.jarId);
     if (!j) return { ok: false, errors: ['اختر الحصالة'] };
+    if (j.kind === 'project') return { ok: false, errors: ['حصالة المشروع يُشترى منها من شاشة المشروع'] };
     var i = jarInfo(state, j.id);
     if (!i.complete) return { ok: false, errors: ['الحصالة لم تكتمل بعد'] };
     var base = Object.assign({}, input); delete base.jarId;
@@ -82,6 +96,33 @@
     j.state = 'executed'; j.withdrawn = R(bal);
     E.commit(state, r);
     return { ok: true, ops: r.ops, transfers: r.transfers, used: R(used), excess: R(excess), short: R(short) };
+  }
+
+
+  /* شراء بند من مشروع بحصالة المشروع: سحب جزئي بسقف المتاح، والباقي من الاحتياط، ولا تُغلق الحصالة */
+  function purchaseFromProjectJar(state, input) {
+    var j = E.byId(state.jars, input.pjarId);
+    if (!j || j.kind !== 'project') return { ok: false, errors: ['حصالة المشروع غير صالحة'] };
+    if (j.state !== 'collecting' && j.state !== 'complete') return { ok: false, errors: ['الحصالة مغلقة'] };
+    var amt = C(input.amount), avail = jarBalance(state, j.id);
+    var use = (input.jarUse == null || input.jarUse === '') ? Math.min(avail, amt) : C(input.jarUse), e = [];
+    if (!(amt > 0)) e.push('المبلغ مطلوب');
+    if (use < 0) e.push('حصة الحصالة لا تكون سالبة');
+    if (use > amt) e.push('حصة الحصالة أكبر من المبلغ');
+    if (use > avail) e.push('حصة الحصالة أكبر من المتاح (' + R(avail) + ')');
+    if (e.length) return { ok: false, errors: e };
+    var base = Object.assign({}, input); delete base.pjarId; delete base.jarUse; delete base.jarId;
+    var r = E.create(state, Object.assign(base, { skipAutoTransfer: false }));
+    if (!r.ok) return r;
+    var op = r.ops[0];
+    if (use > 0) { op.jarId = j.id; op.jarDraw = R(use); }
+    r.transfers = [];
+    var short = amt - use, jarsAcc = E.mainAccount(state, 'jars'), resAcc = E.mainAccount(state, 'reserve');
+    var mk = function (from, to, v, reason) { if (v > 0 && from !== to) r.transfers.push({ id: E.newId('tr'), amount: R(v), fromAccountId: from, toAccountId: to, reason: reason, sourceOpId: op.id, status: 'pending', doneDate: null, date: op.date }); };
+    mk(jarsAcc, op.accountId, use, 'jarPurchase');
+    mk(resAcc, op.accountId, short, 'reimburse');
+    E.commit(state, r);
+    return { ok: true, ops: r.ops, transfers: r.transfers, used: R(use), short: R(short) };
   }
 
   /* ---------- فحص سلامة البيانات ---------- */
@@ -106,6 +147,7 @@
       if (t.fromAccountId && !E.account(state, t.fromAccountId)) add('err', 'تحويل من حساب غير موجود');
       if (t.toAccountId && !E.account(state, t.toAccountId)) add('err', 'تحويل إلى حساب غير موجود');
     });
+    (state.jars || []).forEach(function (j) { if ((j.state === 'collecting' || j.state === 'complete') && jarBalance(state, j.id) < 0) add('err', 'رصيد حصالة سالب: ' + j.name); });
     var b = E.balances(state); Object.keys(b).forEach(function (k) { if (!isFinite(b[k])) add('err', 'رصيد غير صالح: ' + k); });
     var an = state.items.filter(function (i) { return i.pot === 'annual' && !i.archived; }).reduce(function (t, i) { return t + C(i.annualBudget || 0); }, 0), tot = C((set.annualTransfer || 0) * 12);
     if (an > tot + 100) add('err', 'مجموع بنود السنوي (' + R(an) + ') أكبر من الميزانية السنوية (' + R(tot) + ')');
@@ -158,6 +200,6 @@
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
 
-  Object.assign(E, { jarBalance: jarBalance, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
+  Object.assign(E, { jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });

@@ -87,7 +87,7 @@
   UI.save = function (opts) {
     opts = opts || {}; var s = UI.st, st = UI.store, p = [];
     if (opts.ops) p.push(st.saveColl('ops', opts.ops));
-    ['transfers', 'jars', 'closes', 'people', 'accounts', 'items'].forEach(function (c) { if (opts[c] || opts.all) p.push(st.saveColl(c, s[c])); });
+    ['transfers', 'jars', 'closes', 'people', 'accounts', 'items', 'files'].forEach(function (c) { if (opts[c] || opts.all) p.push(st.saveColl(c, s[c])); });
     if (opts.settings || opts.all) p.push(st.saveSettings());
     return Promise.all(p);
   };
