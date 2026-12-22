@@ -147,7 +147,7 @@ var A = {
     addLine: function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); },
     toggleOpts: function () { UI.D.showOpts = !UI.D.showOpts; UI.render(); },
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
-    dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.key] = 1; UI.save({ settings: true }); UI.render(); },
+    dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.rkey] = 1; UI.save({ settings: true }); UI.render(); },
     saveExpense: function () {
       var s = UI.st, input = UI.buildExpense(), created = false;
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }

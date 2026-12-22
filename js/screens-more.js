@@ -60,7 +60,7 @@
     }).join('') || '<div class="empty">لا تحويلات معلّقة</div>');
     if (due.length || rem.length) h += '<div class="sect">تذكيرات</div>';
     due.forEach(function (d) { h += '<div class="item"><span>دين مستحق لـ ' + esc(UI.personName(d.debt.personId)) + '<div class="s">' + f2(d.outstanding) + ' · حلّ في ' + UI.dateShort(d.debt.dueDate) + '</div></span><button class="mini" data-go="debtPay" data-p=\'{"id":"' + d.debt.id + '"}\'>سدّدت</button></div>'; });
-    rem.forEach(function (r) { h += '<div class="item"><span>' + esc(r.text) + '</span><span style="display:flex;gap:8px"><button class="mini sec" data-act="dismiss" data-key="' + r.key + '">لاحقاً</button>' + (r.go ? '<button class="mini" data-go="' + r.go + '">افتح</button>' : '<button class="mini" data-act="logCharity">سجّلت</button>') + '</span></div>'; });
+    rem.forEach(function (r) { h += '<div class="item"><span>' + esc(r.text) + '</span><span style="display:flex;gap:8px"><button class="mini sec" data-act="dismiss" data-rkey="' + r.key + '">لاحقاً</button>' + (r.go ? '<button class="mini" data-go="' + r.go + '"' + (r.p ? " data-p='" + JSON.stringify(r.p) + "'" : '') + '>افتح</button>' : (/^charity/.test(r.key) ? '<button class="mini" data-act="logCharity">سجّلت</button>' : '')) + '</span></div>'; });
     return UI.page('بانتظار إجراء', h);
   };
 

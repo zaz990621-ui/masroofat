@@ -33,7 +33,7 @@
     var out = [], dis = UI.st.settings.dismissed || {};
     UI.cars().forEach(function (c) { (c.maint || []).forEach(function (m) {
       var st = mstat(c, m), key = 'maint' + m.id + '_' + m.lastOdo;
-      if (st.cls !== 'ok' && !dis[key]) out.push({ key: key, text: c.name + ': ' + m.name + (st.left <= 0 ? ' متأخرة ' + km(-st.left) : ' بعد ' + km(st.left)) });
+      if (st.cls !== 'ok' && !dis[key]) out.push({ key: key, go: 'car', p: { id: c.id }, text: c.name + ': ' + m.name + (st.left <= 0 ? ' متأخرة ' + km(-st.left) : ' بعد ' + km(st.left)) });
     }); });
     return out;
   };
