@@ -243,3 +243,6 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .acts.d{background:rgba(190,36,56,.88)}.acts.d .act{color:#fff;justify-content:center;font-weight:600}
 .page.dbp .top h1{flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 8px}
 .page.dbp .top h1 .potpill{margin:0}
+/* K1c: منع تكبير الصفحة بالنقر المزدوج السريع (ضغط رقم مرتين) */
+*,*::before,*::after{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.keys button,.keys .k{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
