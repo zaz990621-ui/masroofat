@@ -15,7 +15,7 @@
   var K = { tok: 'dt_tok', st: 'ds_state2', log: 'ds_log' };
   var D = 'https://www.googleapis.com/drive/v3/files', U = 'https://www.googleapis.com/upload/drive/v3/files';
   var FIELDS = 'id,name,size,version,modifiedTime';
-  var busy = false, tc = null, lastAsk = 0, P = null, timer = null, waitSign = false;
+  var busy = false, tc = null, lastAsk = 0, P = null, timer = null, after = null;
 
   /* ---------- تخزين خفيف على الجوال ---------- */
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
@@ -28,7 +28,7 @@
   function save() { ls(K.st, JSON.stringify(st)); }
   function clock(t) { return new Date(t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
   function log(m) { var l = jget(K.log, []); l.unshift(clock(Date.now()) + '  ' + m); ls(K.log, JSON.stringify(l.slice(0, 30))); }
-  function repaint() { try { if (UI.cur && UI.cur.name === 'driveSync') UI.render(); } catch (e) {} }
+  function repaint() { try { if (UI.cur && (UI.cur.name === 'driveSync' || UI.cur.name === 'main')) UI.render(); } catch (e) {} }
 
   /* ---------- الموافقة (نفس رمز شاشة التجربة) ---------- */
   function tok() { return jget(K.tok, null); }
@@ -51,15 +51,15 @@
       callback: function (r) {
         if (r && r.access_token) {
           ls(K.tok, JSON.stringify({ t: r.access_token, at: Date.now(), exp: Date.now() + Number(r.expires_in || 3600) * 1000 }));
-          log('حُصل على موافقة'); var go = waitSign; waitSign = false; if (go) sync(); else repaint();
-        } else { waitSign = false; st.err = 'فشل الحصول على موافقة: ' + ((r && (r.error_description || r.error)) || 'غير معروف'); save(); log(st.err); repaint(); }
+          log('حُصل على موافقة'); var go = after; after = null; if (go) go(); else repaint();
+        } else { after = null; st.err = 'فشل الحصول على موافقة: ' + ((r && (r.error_description || r.error)) || 'غير معروف'); save(); log(st.err); repaint(); }
       },
-      error_callback: function (e) { waitSign = false; st.err = 'تعذّر فتح نافذة جوجل أو أُغلقت: ' + (e && e.type ? e.type : 'غير معروف'); save(); log(st.err); repaint(); }
+      error_callback: function (e) { after = null; st.err = 'تعذّر فتح نافذة جوجل أو أُغلقت: ' + (e && e.type ? e.type : 'غير معروف'); save(); log(st.err); repaint(); }
     });
     return tc;
   }
   /* يجب أن يُستدعى داخل لمسة من المستخدم، وبعد تحميل المكتبة */
-  function ask(thenSync) { client(); waitSign = !!thenSync; lastAsk = Date.now(); tc.requestAccessToken({ prompt: '' }); }
+  function ask(fn) { client(); after = fn || null; lastAsk = Date.now(); tc.requestAccessToken({ prompt: '' }); }
 
   /* ---------- بناء الملفات ---------- */
   function sha(str) {
@@ -77,7 +77,7 @@
       var k = n.indexOf('ops-') === 0 ? 'ops' : 'archive'; parts[n] = { kind: k, meta: {}, data: [] };
     });
     var names = Object.keys(parts).sort();
-    parts['state.json'] = { kind: 'state', meta: { parts: names }, data: { settings: s.settings, accounts: s.accounts, items: s.items, files: s.files, people: s.people, jars: s.jars, closes: s.closes, transfers: s.transfers } };
+    parts['state.json'] = { kind: 'state', meta: { parts: names, counts: { ops: (s.ops || []).length, archive: (s.archive || []).length } }, data: { settings: s.settings, accounts: s.accounts, items: s.items, files: s.files, people: s.people, jars: s.jars, closes: s.closes, transfers: s.transfers } };
     return parts;
   }
   function body(name, part, dataStr) {
@@ -101,12 +101,12 @@
   /* ---------- نداءات درايف ---------- */
   function api(url, opt) {
     if (!hasToken()) return Promise.reject(new Error('NOTOKEN'));
-    opt = opt || {}; opt.headers = Object.assign({ Authorization: 'Bearer ' + tok().t }, opt.headers || {});
+    opt = opt || {}; var raw = !!opt.raw; delete opt.raw; opt.headers = Object.assign({ Authorization: 'Bearer ' + tok().t }, opt.headers || {});
     return fetch(url, opt).then(function (r) {
       if (r.status === 401) { ls(K.tok, null); throw new Error('NOTOKEN'); }
       if (r.status === 404) { var e = new Error('404'); e.code = 404; throw e; }
       if (!r.ok) return r.text().then(function (x) { var e = new Error('خطأ ' + r.status + ': ' + x.slice(0, 140)); e.status = r.status; throw e; });
-      return r.json();
+      return raw ? r.text() : r.json();
     });
   }
   function folder(name, parent) {
@@ -211,7 +211,7 @@
     if (hasToken()) return void sync();
     if (!gesture) { if (!ready()) loadGis().catch(function () {}); return; }
     if (!ready() || Date.now() - lastAsk < 600000) return;
-    ask(true);
+    ask(sync);
   }
   document.addEventListener('click', function () { tryAuto(true); }, true);
 
@@ -264,6 +264,7 @@
     h += '<div class="sect">الرفع عند أول لمسة</div>';
     h += '<button class="cta ' + (st.auto ? '' : 'sec') + '" data-act="dsAuto">' + (st.auto ? '✓ مفعّل: يُطلب عند أول لمسة بعد الفتح' : 'متوقف: استخدم زر «ارفع الآن»') + '</button>';
     h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد. ابقَ في التطبيق أثناء الرفع، فخروجك منه يوقف الاتصال.</div>';
+    h += '<div class="sect">استعادة</div><button class="item" data-go="driveRestore"><span>استعادة من درايف<div class="s">فحص النسخة ثم استبدال بيانات هذا الجهاز بها بعد تأكيدك</div></span>' + UI.ic('chev', 18) + '</button>';
     var l = jget(K.log, []);
     h += '<div class="sect">السجل</div>' + (l.length ? l.slice(0, 20).map(function (x) { return '<div class="item" style="font-size:13px;direction:rtl"><span>' + esc(x) + '</span></div>'; }).join('') : '<div class="empty">لا شيء بعد</div>');
     return UI.page('النسخ إلى درايف', h, '<button class="cta" data-act="dsNow">' + (busy ? 'جارٍ الرفع…' : 'ارفع الآن') + '</button>');
@@ -272,7 +273,7 @@
     if (busy || Date.now() - lastAsk < 3000) return;
     if (hasToken()) return void sync();
     if (!ready()) { loadGis().then(function () { client(); log('المكتبة جاهزة، اضغط «ارفع الآن» مرة ثانية'); repaint(); }).catch(function (e) { st.err = e.message; save(); repaint(); }); return; }
-    st.err = ''; save(); ask(true);
+    st.err = ''; save(); ask(sync);
   };
   UI.extra.dsTakeover = function () { st.takeover = true; st.guard = false; st.err = ''; save(); UI.extra.dsNow(); };
   UI.extra.dsFreq = function (t) { st.freq = t.dataset.v; save(); UI.render(); };
@@ -285,6 +286,135 @@
     var s = statusLine(), col = s.c === '#1f8f5a' ? '#1f8f5a' : s.c === '#c0392b' ? '#c0392b' : '#e0a020';
     var row = '<button class="item" data-go="driveSync"><span><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + col + ';margin-left:8px"></span>النسخ إلى درايف<div class="s">' + esc(s.t) + '</div></span>' + UI.ic('chev', 18) + '</button>';
     return typeof h === 'string' && h.indexOf(mark) > -1 ? h.replace(mark, row + mark) : h;
+  };
+
+
+  /* ================= C3: استعادة من درايف ================= */
+  /* الاستعادة تنزّل كل الملفات وتتحقق منها كاملة في الذاكرة أولاً، ولا تكتب في الجهاز قبل ذلك ولا قبل تأكيدك.
+     قبل الاستبدال تُحفظ نسخة أمان من بيانات الجهاز (مفتاح preRestore) للتراجع. */
+  var RB = null, rbBusy = false, rbMsg = '', rbProg = '';
+  function repaintR() { try { if (UI.cur && UI.cur.name === 'driveRestore') UI.render(); } catch (e) {} }
+  function findFolder(name, parent) {
+    var q = "name='" + name + "' and mimeType='application/vnd.google-apps.folder' and trashed=false" + (parent ? " and '" + parent + "' in parents" : '');
+    return api(D + '?q=' + encodeURIComponent(q) + '&fields=files(id,name)').then(function (r) { return r.files && r.files.length ? r.files[0].id : null; });
+  }
+  function dl(file, label) {
+    return retry(function () { return api(D + '/' + file.id + '?alt=media', { raw: true }); }, label).then(function (t) {
+      if (file.size && Number(file.size) !== bytes(t)) throw new Error('تنزيل «' + label + '» ناقص: الحجم ' + bytes(t) + ' بدل ' + file.size);
+      var j; try { j = JSON.parse(t); } catch (e) { throw new Error('الملف «' + label + '» تالف: ليس بيانات صالحة'); }
+      if (!j || j.app !== 'masroofat') throw new Error('الملف «' + label + '» ليس من هذا التطبيق');
+      return j;
+    });
+  }
+  function scan() {
+    if (rbBusy) return; rbBusy = true; RB = null; rbMsg = ''; rbProg = 'يبحث عن النسخة في درايف…'; repaintR();
+    var files = {}, stateFile = null, sj = null, names = [], loaded = {};
+    retry(function () { return findFolder(ROOT, null); }, 'root').then(function (r) {
+      if (!r) throw new Error('لا يوجد مجلد ' + ROOT + ' في درايف لهذا الحساب: لم يُرفع شيء بعد، أو الحساب غير حساب الرفع');
+      return retry(function () { return findFolder(SUB, r); }, 'sub');
+    }).then(function (sub) {
+      if (!sub) throw new Error('لا يوجد مجلد ' + SUB + ' داخل ' + ROOT);
+      return retry(function () { return api(D + '?q=' + encodeURIComponent("'" + sub + "' in parents and trashed=false") + '&pageSize=1000&fields=files(id,name,size,appProperties)'); }, 'list');
+    }).then(function (r) {
+      (r.files || []).forEach(function (f) { files[f.name] = f; });
+      stateFile = files['state.json']; if (!stateFile) throw new Error('لا يوجد state.json في النسخة');
+      rbProg = 'تنزيل state.json…'; repaintR();
+      return dl(stateFile, 'state.json');
+    }).then(function (j) {
+      sj = j;
+      if (sj.kind !== 'state' || !sj.data || !Array.isArray(sj.parts)) throw new Error('ملف state.json غير مكتمل (قد يكون من إصدار أقدم من الرفع)');
+      if (sj.schema > Storage.SCHEMA) throw new Error('هذه النسخة أحدث من التطبيق؛ حدّث التطبيق أولاً');
+      names = sj.parts.slice();
+      var miss = names.filter(function (n) { return !files[n]; });
+      if (miss.length) throw new Error('ملفات ناقصة في درايف: ' + miss.join('، '));
+      return names.reduce(function (pr, n, i) {
+        return pr.then(function () { rbProg = 'تنزيل ' + n + ' (' + (i + 1) + ' من ' + names.length + ')…'; repaintR(); return dl(files[n], n).then(function (x) { loaded[n] = x; }); });
+      }, Promise.resolve());
+    }).then(function () {
+      var ops = [], arc = [];
+      names.forEach(function (n) {
+        var x = loaded[n]; if (!Array.isArray(x.data)) throw new Error('الملف «' + n + '» بلا بيانات صالحة');
+        if (n.indexOf('ops-') === 0) ops = ops.concat(x.data); else if (n.indexOf('archive-') === 0) arc = arc.concat(x.data);
+      });
+      if (sj.counts && (sj.counts.ops !== ops.length || sj.counts.archive !== arc.length)) throw new Error('العدد لا يطابق: المتوقع ' + sj.counts.ops + ' عملية و' + sj.counts.archive + ' في الأرشيف، والمُنزَّل ' + ops.length + ' و' + arc.length);
+      var d = sj.data, data = { settings: d.settings, accounts: d.accounts, items: d.items, files: d.files, people: d.people, jars: d.jars, closes: d.closes, transfers: d.transfers, ops: ops, archive: arc };
+      if (!data.settings || !Array.isArray(data.accounts) || !Array.isArray(data.items)) throw new Error('ملف الحالة ينقصه الحسابات أو البنود');
+      RB = { data: data, at: sj.exportedAt, mine: !!(stateFile.appProperties && stateFile.appProperties.dev === devId()), counts: { ops: ops.length, archive: arc.length, accounts: data.accounts.length, transfers: (data.transfers || []).length, files: names.length + 1 }, verifiedCounts: !!sj.counts };
+    }).catch(function (e) {
+      rbMsg = e && e.message === 'NOTOKEN' ? 'الموافقة منتهية: اضغط الزر مرة ثانية' : e instanceof TypeError ? 'تعذّر الاتصال بالإنترنت أو بجوجل' : ((e && e.message) || 'خطأ غير معروف');
+      log('فحص النسخة فشل: ' + rbMsg);
+    }).then(function () { rbBusy = false; rbProg = ''; repaintR(); });
+  }
+  function applyRestore() {
+    if (!RB || rbBusy) return;
+    var s = UI.st, lo = s.ops.length, la = (s.archive || []).length;
+    if (!confirm('سيُستبدل كل ما في هذا الجهاز (' + lo + ' عملية و' + la + ' في الأرشيف) بنسخة درايف (' + RB.counts.ops + ' عملية و' + RB.counts.archive + ' في الأرشيف). تُحفظ قبلها نسخة أمان من بيانات هذا الجهاز للتراجع. متابعة؟')) return;
+    if ((lo > 0 || la > 0) && !confirm('تأكيد أخير: بيانات هذا الجهاز ليست فارغة. هل تريد فعلاً استبدالها؟')) return;
+    rbBusy = true; rbProg = 'يحفظ نسخة الأمان ثم يستبدل…'; repaintR();
+    UI.store.a.put('meta', { key: 'preRestore', value: UI.store.exportJSON(), at: new Date().toISOString() }).then(function () {
+      st.hasPre = true; save();
+      return UI.store.importData(RB.data);
+    }).then(function () {
+      st.freq = 'manual'; st.auto = false; st.hashes = {}; st.ids = {}; st.folder = {}; st.lastOk = 0; st.lastDay = ''; st.err = ''; st.guard = false;
+      st.restore = { at: Date.now(), fromAt: RB.at, counts: RB.counts, verified: RB.verifiedCounts }; save();
+      location.reload();
+    }).catch(function (e) { rbBusy = false; rbProg = ''; rbMsg = 'فشلت الاستعادة: ' + ((e && e.message) || 'خطأ'); repaintR(); });
+  }
+  function undoRestore() {
+    UI.store.a.get('meta', 'preRestore').then(function (r) {
+      if (!r || !r.value) throw new Error('لا توجد نسخة أمان');
+      var j = JSON.parse(r.value);
+      if (!confirm('سيعود هذا الجهاز إلى بياناته قبل الاستعادة (' + (j.data.ops || []).length + ' عملية). متابعة؟')) return;
+      return UI.store.importData(j.data).then(function () { st.restore = null; save(); location.reload(); });
+    }).catch(function (e) { rbMsg = 'تعذّر التراجع: ' + ((e && e.message) || 'خطأ'); repaintR(); });
+  }
+  function fmt2(c) { return Number(UI.E ? UI.E.riyal(c) : Engine.riyal(c)).toFixed(2); }
+  function reportHtml() {
+    var r = st.restore, s = UI.st, E = Engine, h = '', bal = E.balances(s), dn = E.dailyNumber(s, UI.today());
+    var au = []; try { au = E.audit(s).filter(function (x) { return x.level === 'err'; }); } catch (e) {}
+    var ok = s.ops.length === r.counts.ops && (s.archive || []).length === r.counts.archive;
+    h += '<div class="card"><b style="color:' + (ok && !au.length ? '#1f8f5a' : '#c0392b') + '">' + (ok && !au.length ? 'اكتملت الاستعادة وتطابقت الأعداد' : 'تمت الاستعادة، لكن راجع الملاحظات') + '</b>';
+    h += '<div style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.8">العمليات: ' + s.ops.length + ' (المتوقع ' + r.counts.ops + ')<br>الأرشيف: ' + (s.archive || []).length + ' (المتوقع ' + r.counts.archive + ')<br>الحسابات: ' + s.accounts.length + ' · التحويلات: ' + (s.transfers || []).length + '<br>فحص السلامة: ' + (au.length ? au.length + ' خطأ يحتاج مراجعة' : 'سليم') + '<br>الرقم اليومي الآن: ' + (dn.ok ? Number(dn.number).toFixed(2) : 'غير محدد') + '<br>النسخة المستعادة رُفعت: ' + esc(r.fromAt ? clock(r.fromAt) : '—') + (r.verified ? '' : '<br>(النسخة من إصدار أقدم: لا يوجد فيها عدّاد للمطابقة)') + '</div></div>';
+    h += '<div class="sect">الأرصدة بعد الاستعادة (قارنها بجوالك الأساسي)</div>';
+    h += s.accounts.filter(function (a) { return !a.archived; }).map(function (a) { return '<div class="item"><span>' + esc(a.name) + '</span><b>' + fmt2(bal[a.id] || 0) + '</b></div>'; }).join('');
+    h += '<div style="font-size:13px;color:#5b6475;margin:10px 0">الرفع التلقائي موقوف على هذا الجهاز عمداً، حتى لا يكتب فوق نسخة جوالك الأساسي.</div>';
+    h += '<button class="cta sec" data-act="dsHideReport">إخفاء التقرير</button>';
+    return h;
+  }
+  S.driveRestore = function () {
+    var h = '';
+    if (st.restore) h += reportHtml();
+    if (rbMsg) h += '<div class="err" style="margin:10px 0">' + esc(rbMsg) + '</div>';
+    if (rbBusy) h += '<div class="card"><b style="color:#b26a00">' + esc(rbProg || 'جارٍ العمل…') + '</b><div style="font-size:13px;color:#5b6475;margin-top:4px">ابقَ في التطبيق حتى ينتهي.</div></div>';
+    else if (RB) {
+      var s = UI.st;
+      h += '<div class="card"><b>النسخة التي في درايف سليمة</b><div style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.8">رُفعت: ' + esc(RB.at ? clock(RB.at) : '—') + '<br>' + (RB.mine ? 'من هذا الجهاز' : 'من جهاز آخر') + '<br>العمليات: ' + RB.counts.ops + ' · الأرشيف: ' + RB.counts.archive + '<br>الحسابات: ' + RB.counts.accounts + ' · التحويلات: ' + RB.counts.transfers + '<br>' + (RB.verifiedCounts ? 'الأعداد طابقت العدّاد المسجّل في النسخة.' : 'لا عدّاد للمطابقة في هذه النسخة (رفع أقدم).') + '</div></div>';
+      h += '<div class="card"><b>هذا الجهاز الآن</b><div style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.8">العمليات: ' + s.ops.length + ' · الأرشيف: ' + (s.archive || []).length + '<br>الحسابات: ' + s.accounts.length + '</div></div>';
+      h += '<div style="font-size:13px;color:#5b6475;margin:10px 0;line-height:1.7">الاستبدال يمسح بيانات هذا الجهاز ويضع بيانات النسخة. تُحفظ نسخة أمان قبله وتقدر تتراجع.</div>';
+      h += '<button class="cta" data-act="dsApply">استبدال بيانات هذا الجهاز بالنسخة</button><button class="cta sec" data-act="dsScan">إعادة الفحص</button>';
+    } else {
+      h += '<div class="card" style="font-size:13px;line-height:1.8;color:#5b6475">يفحص النسخة التي رُفعت إلى درايف: ينزّل كل الملفات ويتحقق منها، ولا يكتب شيئاً في هذا الجهاز. بعد الفحص ترى المعاينة ثم تقرر. تسجيل الدخول بحساب جوجل الذي رُفعت منه النسخة.</div>';
+      h += '<button class="cta" data-act="dsScan">افحص النسخة في درايف</button>';
+    }
+    if (st.hasPre) h += '<div class="sect">تراجع</div><button class="cta sec" data-act="dsUndo">تراجع: أعد بيانات هذا الجهاز قبل آخر استعادة</button>';
+    return UI.page('استعادة من درايف', h);
+  };
+  UI.extra.dsScan = function () {
+    if (rbBusy) return;
+    if (hasToken()) return void scan();
+    if (!ready()) { loadGis().then(function () { client(); rbMsg = 'المكتبة جاهزة، اضغط الزر مرة ثانية'; repaintR(); }).catch(function (e) { rbMsg = e.message; repaintR(); }); return; }
+    rbMsg = ''; ask(scan);
+  };
+  UI.extra.dsApply = applyRestore;
+  UI.extra.dsUndo = undoRestore;
+  UI.extra.dsHideReport = function () { st.restore = null; save(); UI.render(); };
+
+  /* مؤشر «جارٍ الرفع» في الرئيسية */
+  var baseMain = S.main;
+  S.main = function () {
+    var h = baseMain.apply(this, arguments);
+    if (busy && typeof h === 'string' && h.indexOf('<div class="num">') > -1) h = h.replace('<div class="num">', '<div style="text-align:center;font-size:13px;color:#fff;margin-top:6px">● جارٍ الرفع إلى درايف… ابقَ في التطبيق</div><div class="num">');
+    return h;
   };
 
   window.__ds = { build: build, compute: compute, sync: sync, state: function () { return st; }, refresh: refresh };
