@@ -213,3 +213,21 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 /* D1: المرفقات */
 .attrow{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
 .attth{width:72px;height:72px;border-radius:14px;border:1px solid #dde3ee;background:#eef2f8 center/cover no-repeat;font-family:inherit;font-size:13px;color:#1557b0}
+
+/* K1a: شريط علوي رفيع، وأرقام ثابتة أسفل الشاشة، وقائمة إجراءات */
+.page.dbp .top{padding:calc(6px + env(safe-area-inset-top)) 10px 6px;gap:4px}
+.page.dbp .top h1{display:flex;align-items:center;justify-content:flex-start;gap:8px;font-size:16px;font-weight:600;text-align:left}
+.page.dbp .top .sub{font-size:12px}
+.page.dbp .ico{width:44px;height:44px;border-radius:22px;margin:6px auto 2px}.page.dbp .ico svg{width:24px;height:24px}
+.page.dbp.qa{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.page.dbp.qa .body{flex:1 1 auto!important;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+.page.dbp.qa .chips{flex-wrap:nowrap;overflow-x:auto;padding:4px 0;scrollbar-width:none}.page.dbp.qa .chips::-webkit-scrollbar{display:none}
+.page.dbp.qa .chip{flex:none;height:32px;padding:0 12px;font-size:14px}.page.dbp.qa .chips .l{flex:none}
+.acts{border-radius:16px;overflow:hidden;background:rgba(255,255,255,.2);margin:0 0 10px}
+.act{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:50px;padding:0 16px;border:0;border-bottom:1px solid rgba(255,255,255,.22);background:none;color:#fff;font-family:inherit;font-size:17px;text-align:right}
+.act:last-child{border-bottom:0}.act small{display:block;font-size:12.5px;opacity:.8;font-weight:400}.act:active{background:rgba(255,255,255,.16)}
+.act.more{font-size:15px;opacity:.9}
+.acts.d{background:rgba(110,0,25,.32)}.act.dn{justify-content:center;color:#ffe1e1;font-weight:600}
+.page:not(.dbp) .acts{background:#f1f4f9}.page:not(.dbp) .act{color:#14213d;border-bottom-color:#e1e6ef}.page:not(.dbp) .acts.d{background:#fde7e7}.page:not(.dbp) .act.dn{color:#a12626}
+.page.dbp .item .s,.page.dbp .act small{color:rgba(255,255,255,.78)}
+.page.dbp.qa .top h1{justify-content:flex-start}
