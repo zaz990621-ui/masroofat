@@ -159,6 +159,7 @@
       h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
     }
     h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
+    if (UI.attEntryRow) h += UI.attEntryRow();
     var impact = impactHtml(D, it);
     return UI.page('تفاصيل المصروف' + UI.potPill(it), h, impact + UI.err() + '<button class="cta" data-act="saveExpense">حفظ</button>', null, ' dbp' + UI.potCls(it));
   }

@@ -95,6 +95,17 @@
   UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, epm: !!o.paidMonthly, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id, tagIds: (o.tagIds || []).slice() };
   (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; if (d.tagId) UI.D['lt_' + i] = d.tagId; });
 };
+  /* تنبيه (لا منع): رصيد الحساب مع الحوالات المعلّقة الواردة والصادرة لا يكفي المبلغ */
+  UI.lowBalance = function (accId, amount) {
+    var s = UI.st, a = accId && E.account(s, accId); if (!a || !(amount > 0)) return null;
+    var bal = E.balances(s)[accId]; if (bal == null) return null;
+    var pin = 0, pout = 0;
+    s.transfers.forEach(function (t) { if (t.status !== 'pending') return; if (t.toAccountId === accId) pin += Math.round(t.amount * 100); if (t.fromAccountId === accId) pout += Math.round(t.amount * 100); });
+    var avail = bal + pin - pout, need = Math.round(amount * 100);
+    if (avail >= need) return null;
+    var f = function (c) { return UI.f2(c / 100); };
+    return 'رصيد «' + a.name + '» ' + f(bal) + (pin || pout ? ' (مع التحويلات المعلّقة: ' + f(avail) + ')' : '') + ' أقل من المبلغ ' + f(need) + ' بـ ' + f(need - avail) + '.\nحوّل ' + f(need - avail) + ' إلى «' + a.name + '» قبل الدفع، أو تأكد أن الدفع تم فعلاً.\nمتابعة الحفظ؟';
+  };
 var A = {
     back: function () { UI.back(); },
     home: function () { UI.home(); },
@@ -141,9 +152,11 @@ var A = {
       var s = UI.st, input = UI.buildExpense(), created = false;
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
+      if (!input.pjarId && !input.jarId && !input.onCredit && !input.documentOnly && !input.paidMonthly && input.kind === 'expense') { var lw = UI.lowBalance(input.accountId, input.amount); if (lw && !confirm(lw)) return; }
       var pjOk = UI.projPrepare ? UI.projPrepare(input) : true; if (pjOk === false) return;
       var r = input.pjarId ? E.purchaseFromProjectJar(s, input) : input.jarId ? E.purchaseFromJar(s, input) : E.create(s, input);
       if (!r.ok) { if (created) { /* الشخص يبقى، لا ضرر */ } return fail(r.errors); }
+      if (UI.attAfter) UI.attAfter(r.ops[0]);
       if (!input.jarId && !input.pjarId) E.commit(s, r);
       var linkedProj = UI.projAfterSave ? UI.projAfterSave(r.ops[0].id) : false;
       if (UI.carAfterSave) UI.carAfterSave(input);
@@ -202,6 +215,7 @@ var A = {
       var D = UI.D, s = UI.st, input;
       if (D.tmode === 'loan') input = { kind: 'loan', amount: UI.pf(D.tamount), date: D.tdate, personId: D.tperson, accountId: s.settings.mainAccount.loans, note: D.tnote || undefined };
       else input = { kind: 'transfer', amount: UI.pf(D.tamount), date: D.tdate, fromAccountId: D.tfrom, toAccountId: D.tto, note: D.tnote || undefined };
+      if (input.kind === 'transfer') { var lw2 = UI.lowBalance(input.fromAccountId, input.amount); if (lw2 && !confirm(lw2)) return; }
       var r = E.create(s, input); if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },

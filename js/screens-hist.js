@@ -24,6 +24,7 @@
     if (o.documentOnly) tags += '<span class="pill">توثيق</span>';
     if (o.onCredit) tags += '<span class="pill">لم يُدفع</span>';
     if (o.isExceptional) tags += '<span class="pill">استثنائي</span>';
+    if (o.att && o.att.length) tags += '<span class="pill">📎</span>';
     if (o.voided) tags += '<span class="pill v">ملغاة</span>';
     var amt = o.kind === 'settlement' ? o.sign * o.amount : o.amount, plus = INFLOW[o.kind] || (o.kind === 'settlement' && o.sign > 0);
     return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\' style="' + (o.voided ? 'opacity:.55' : '') + '"><span>' + opTitle(o) + tags + '<div class="s">' + opSub(o) + '</div></span><span class="amt ' + (plus ? 'in' : '') + '">' + (plus ? '+' : '') + f2(amt) + '</span></button>';
@@ -178,6 +179,7 @@
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price); }).join('<br>'));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
+    if (UI.attSection) rows += UI.attSection(o);
     if (UI.arcAttach && (o.img || o.img2 || o.file)) rows += UI.arcAttach(o);
     rows += '<button class="item" data-go="opLink" data-p=\'{"id":"' + o.id + '"}\' style="margin-top:10px"><span>' + ((o.img || o.img2 || o.file) ? 'تعديل رابط المرفق' : 'إرفاق رابط صورة أو ملف') + '<div class="s">رابط من درايف، يُعرض هنا مصغّراً</div></span>' + UI.ic('chev', 18) + '</button>';
     if (o.voided) R('الحالة', 'ملغاة · يمكن استرجاعها أو حذفها نهائياً');

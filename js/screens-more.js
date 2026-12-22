@@ -172,6 +172,7 @@
     var h = '<div class="card"><div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:' + (ba.cls === 'g' ? '#1f8f5a' : ba.cls === 'r' ? '#c0392b' : '#e0a020') + '"></span><b>' + ba.text + '</b></div><div style="font-size:13px;color:#5b6475;margin-top:4px">بياناتك محفوظة في هذا الجوال فقط. صدّر نسخة بانتظام وخزّنها في «الملفات» أو iCloud.</div></div>';
     h += '<div class="row"><span class="l">آخر تصدير</span><span class="v">' + (le ? new Date(le).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '—') + '</span></div>';
     h += '<div class="row"><span class="l">عدد العمليات</span><span class="v">' + UI.st.ops.length + '</span></div>';
+    if (UI.attBackupNote) h += UI.attBackupNote();
     h += '<div style="font-size:13px;color:#5b6475;margin:12px 0">التصدير يدوي حالياً: تتحول النقطة في الرئيسية للأحمر بعد ٣ أيام، ويظهر تذكير بعد ٧ أيام. الرفع إلى درايف من «الإعدادات ← النسخ إلى درايف». «تصدير للقراءة» ملفات CSV تُفتح في Excel، وليست نسخة احتياطية ولا تغيّر عدّاد الأيام.</div>';
     h += '<div class="sect">استعادة</div><button class="cta sec" data-act="pickImport">استعادة من ملف</button><input id="impfile" type="file" accept=".json,application/json" hidden>';
     return UI.page('النسخة الاحتياطية', h + UI.err(), '<button class="cta" data-act="export">تصدير نسخة الآن</button><button class="cta sec" data-act="exportDownload">تنزيل مباشر (إن ظهر الملف صغيراً)</button><button class="cta sec" data-act="exportCsv">تصدير للقراءة (CSV)</button>');

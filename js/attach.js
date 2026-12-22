@@ -1,0 +1,183 @@
+/* D1: مرفقات العمليات (صورة أو PDF). الصورة تُضغط عند الالتقاط ولا يُحفظ الأصل.
+   الملفات في مخزن IndexedDB مستقل «blobs»، وفي العملية بيانات وصفية صغيرة فقط: op.att = [{id, kind, name, size, at}].
+   لا تدخل الملفات في نسخة JSON اليدوية؛ رفعها إلى درايف في المرحلة D3. */
+(function () {
+  'use strict';
+  var UI = window.UI, S = UI.screens, esc = UI.esc, ar = UI.ar;
+  var MAXSIDE = 2000, QUALITY = 0.8, THUMB = 200, PDF_MAX = 15 * 1024 * 1024;
+
+  function mb(n) { return (n / 1048576).toFixed(n < 1048576 ? 2 : 1); }
+  function newId() { return 'at_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function opOf(id) { return UI.st.ops.filter(function (o) { return o.id === id; })[0]; }
+  function msg(t) { UI.toast(t); }
+
+  /* ---------- المعالجة ---------- */
+  function toBuf(blob) {
+    if (blob.arrayBuffer) return blob.arrayBuffer();
+    return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsArrayBuffer(blob); });
+  }
+  function canvasBlob(cv, q) { return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? res(b) : rej(new Error('toBlob')); }, 'image/jpeg', q); }); }
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return createImageBitmap(file); });
+    }
+    return Promise.reject(new Error('no bitmap'));
+  }
+  function loadImg(file) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { URL.revokeObjectURL(u); res(im); };
+      im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('img')); };
+      im.src = u;
+    });
+  }
+  function draw(src, w, h, max) {
+    var k = Math.min(1, max / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch); cx.drawImage(src, 0, 0, cw, ch);
+    return cv;
+  }
+  function processImage(file) {
+    return loadBitmap(file).catch(function () { return loadImg(file); }).then(function (src) {
+      var w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+      var big = draw(src, w, h, MAXSIDE), th = draw(src, w, h, THUMB);
+      if (src.close) src.close();
+      return canvasBlob(big, QUALITY).then(toBuf).then(function (buf) {
+        return { type: 'image/jpeg', buf: buf, size: buf.byteLength, thumb: th.toDataURL('image/jpeg', 0.6), kind: 'image' };
+      });
+    });
+  }
+  function processFile(file) {
+    var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    if (isPdf) {
+      if (file.size > PDF_MAX) return Promise.reject(new Error('ملف PDF أكبر من 15 ميغابايت'));
+      return toBuf(file).then(function (buf) { return { type: 'application/pdf', buf: buf, size: buf.byteLength, thumb: '', kind: 'pdf' }; });
+    }
+    if (/^image\//.test(file.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name || '')) return processImage(file);
+    return Promise.reject(new Error('الملف ليس صورة ولا PDF'));
+  }
+  /* يعالج الملف، يحفظه في المخزن، ويعيد البيانات الوصفية */
+  function ingest(file) {
+    return processFile(file).then(function (r) {
+      var id = newId();
+      return UI.store.putBlob({ id: id, type: r.type, buf: r.buf, thumb: r.thumb, size: r.size, at: new Date().toISOString() }).then(function () {
+        return { id: id, kind: r.kind, name: (file.name || (r.kind === 'pdf' ? 'ملف.pdf' : 'صورة.jpg')).slice(0, 60), size: r.size, at: new Date().toISOString() };
+      });
+    });
+  }
+  function pickFiles(cb) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf'; inp.style.display = 'none';
+    inp.onchange = function () { var f = inp.files && inp.files[0]; document.body.removeChild(inp); if (f) cb(f); };
+    document.body.appendChild(inp); inp.click();
+  }
+  function add(cb) {
+    pickFiles(function (f) {
+      msg('جارٍ تجهيز المرفق…');
+      ingest(f).then(cb).catch(function (e) { msg('تعذّر الإرفاق: ' + (e && e.message || 'خطأ')); });
+    });
+  }
+
+  /* ---------- عرض المصغّرات (بعد الرسم) ---------- */
+  var cache = {};
+  function hydrate() {
+    var els = document.querySelectorAll('[data-attthumb]');
+    Array.prototype.forEach.call(els, function (el) {
+      if (el.dataset.done) return; el.dataset.done = '1';
+      var id = el.dataset.attthumb;
+      var set = function (rec) {
+        if (!rec) { el.textContent = '؟'; el.title = 'الملف غير متوفر على هذا الجهاز'; return; }
+        if (rec.thumb) { el.style.backgroundImage = 'url(' + rec.thumb + ')'; el.textContent = ''; } else el.textContent = 'PDF';
+      };
+      if (id in cache) return set(cache[id]);
+      UI.store.getBlob(id).then(function (rec) { cache[id] = rec ? { thumb: rec.thumb } : null; set(cache[id]); }, function () { set(null); });
+    });
+    var big = document.getElementById('attbig');
+    if (big && !big.dataset.done) {
+      big.dataset.done = '1';
+      UI.store.getBlob(big.dataset.id).then(function (rec) {
+        if (!rec) { big.outerHTML = '<div class="empty">الملف غير متوفر على هذا الجهاز (ربما استُعيدت النسخة من ملف لا يحمل المرفقات).</div>'; return; }
+        var u = URL.createObjectURL(new Blob([rec.buf], { type: rec.type }));
+        if (rec.type === 'application/pdf') { big.outerHTML = '<div style="text-align:center;margin:30px 0"><div style="font-size:56px">📄</div><a class="mini" href="' + u + '" target="_blank" rel="noopener" style="display:inline-block;line-height:36px;text-decoration:none">فتح ملف PDF</a></div>'; }
+        else big.src = u;
+      }, function () { big.outerHTML = '<div class="empty">تعذّر قراءة الملف.</div>'; });
+    }
+  }
+  var host = document.getElementById('app');
+  if (host && window.MutationObserver) new MutationObserver(function () { hydrate(); }).observe(host, { childList: true, subtree: false });
+
+  function thumbs(list, act) {
+    return '<div class="attrow">' + list.map(function (a) {
+      return '<button class="attth" data-attthumb="' + a.id + '" data-act="' + act + '" data-id="' + a.id + '" aria-label="' + esc(a.name) + '"></button>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- شاشة الإدخال (قبل الحفظ) ---------- */
+  UI.attEntryRow = function () {
+    var D = UI.D, list = D.attPending || [];
+    return '<div class="sect">مرفق (اختياري)</div>' + (list.length ? thumbs(list, 'attViewPending') : '') +
+      '<button class="item" data-act="attAddEntry"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">التقاط صورة أو اختيار من الصور أو ملف PDF</div></span>' + UI.ic('chev', 18) + '</button>';
+  };
+  UI.extra.attAddEntry = function () {
+    add(function (m) { UI.D.attPending = (UI.D.attPending || []).concat([m]); UI.render(); });
+  };
+  UI.extra.attViewPending = function (t) { UI.go('attView', { pending: 1, aid: t.dataset.id }); };
+  /* يُستدعى من حفظ المصروف: يربط ما أُرفق قبل الحفظ بالعملية */
+  UI.attAfter = function (op) {
+    var list = UI.D && UI.D.attPending; if (!list || !list.length || !op) return;
+    op.att = (op.att || []).concat(list); UI.D.attPending = [];
+  };
+
+  /* ---------- تفاصيل العملية ---------- */
+  UI.attSection = function (o) {
+    var list = o.att || [];
+    return '<div class="sect">المرفقات' + (list.length ? ' ' + ar(list.length) : '') + '</div>' + (list.length ? thumbs(list, 'attViewOp').replace(/data-id=/g, 'data-oid="' + o.id + '" data-id=') : '') +
+      '<button class="item" data-act="attAddOp" data-oid="' + o.id + '"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">الصورة تُضغط وتُحفظ على هذا الجوال</div></span>' + UI.ic('chev', 18) + '</button>';
+  };
+  UI.extra.attAddOp = function (t) {
+    var o = opOf(t.dataset.oid); if (!o) return;
+    add(function (m) { o.att = (o.att || []).concat([m]); UI.save({ ops: [o] }).then(function () { msg('أُضيف المرفق'); UI.render(); }); });
+  };
+  UI.extra.attViewOp = function (t) { UI.go('attView', { oid: t.dataset.oid, aid: t.dataset.id }); };
+
+  /* ---------- العارض ---------- */
+  S.attView = function (p) {
+    var list = p.pending ? (UI.D.attPending || []) : ((opOf(p.oid) || {}).att || []), a = list.filter(function (x) { return x.id === p.aid; })[0];
+    if (!a) return UI.page('المرفق', '<div class="empty">المرفق غير موجود</div>');
+    var h = '<img id="attbig" data-id="' + a.id + '" style="width:100%;border-radius:14px;margin-top:10px" alt="">' +
+      '<div class="s" style="font-size:13px;color:#5b6475;margin-top:8px">' + esc(a.name) + ' · ' + mb(a.size) + ' ميغابايت</div>';
+    return UI.page('المرفق', h, '<button class="cta danger" data-act="attDel" data-oid="' + (p.oid || '') + '" data-id="' + a.id + '" data-pending="' + (p.pending ? 1 : '') + '">حذف المرفق</button>');
+  };
+  UI.extra.attDel = function (t) {
+    if (!confirm('حذف هذا المرفق نهائياً من الجوال؟')) return;
+    var id = t.dataset.id;
+    if (t.dataset.pending) { UI.D.attPending = (UI.D.attPending || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.back(); }
+    var o = opOf(t.dataset.oid); if (!o) return;
+    o.att = (o.att || []).filter(function (x) { return x.id !== id; });
+    UI.store.delBlob(id); delete cache[id];
+    UI.save({ ops: [o] }).then(function () { msg('حُذف المرفق'); UI.back(); });
+  };
+
+  /* ---------- ملخص في شاشة النسخة ---------- */
+  UI.attBackupNote = function () {
+    var n = 0, sz = 0; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { n++; sz += a.size || 0; }); });
+    return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.6">صور العمليات وملفات PDF محفوظة على هذا الجوال فقط، ولا تدخل في ملف النسخة اليدوي ولا في نسخة درايف الحالية. يُضاف رفعها إلى درايف في مرحلة لاحقة (D3). حتى ذلك الحين لا تحذف التطبيق ولا تمسح بيانات المتصفح إن كانت المرفقات تهمك.</div></div>';
+  };
+
+  /* ---------- تنظيف الملفات اليتيمة (عملية محذوفة أو إدخال لم يُحفظ) ---------- */
+  function cleanup() {
+    if (!UI.store || !UI.store.blobKeys) return;
+    UI.store.blobKeys().then(function (keys) {
+      var used = {}; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { used[a.id] = 1; }); });
+      var pend = {}; ((UI.D && UI.D.attPending) || []).forEach(function (a) { pend[a.id] = 1; });
+      var day = 86400000, now = Date.now();
+      keys.forEach(function (k) {
+        if (used[k] || pend[k]) return;
+        var t = parseInt(String(k).slice(3, 11), 36);   /* الوقت مضمّن في المعرّف */
+        if (isNaN(t) || now - t < day) return;
+        UI.store.delBlob(k);
+      });
+    }).catch(function () {});
+  }
+  setTimeout(cleanup, 15000);
+  UI.attCleanup = cleanup;
+})();

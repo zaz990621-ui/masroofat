@@ -4,11 +4,11 @@
   else root.Storage = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var SCHEMA = 3;
+  var SCHEMA = 4;  /* 4: مخزن «blobs» للمرفقات (صور وPDF) خارج حالة التطبيق */
   var COLL = ['ops', 'transfers', 'accounts', 'items', 'files', 'people', 'jars', 'closes', 'archive'];
 
   function memoryAdapter() {
-    var d = { meta: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {}, jars: {}, closes: {}, archive: {} };
+    var d = { meta: {}, blobs: {}, ops: {}, transfers: {}, accounts: {}, items: {}, files: {}, people: {}, jars: {}, closes: {}, archive: {} };
     return {
       open: function () { return Promise.resolve(); },
       getAll: function (s) { return Promise.resolve(Object.keys(d[s]).map(function (k) { return JSON.parse(JSON.stringify(d[s][k])); })); },
@@ -16,6 +16,7 @@
       putMany: function (s, arr) { arr.forEach(function (v) { d[s][v.id || v.key] = JSON.parse(JSON.stringify(v)); }); return Promise.resolve(); },
       clear: function (s) { d[s] = {}; return Promise.resolve(); },
       del: function (s, ids) { ids.forEach(function (i) { delete d[s][i]; }); return Promise.resolve(); },
+      keys: function (s) { return Promise.resolve(Object.keys(d[s])); },
       get: function (s, k) { return Promise.resolve(d[s][k] ? JSON.parse(JSON.stringify(d[s][k])) : null); },
       _raw: d
     };
@@ -31,7 +32,7 @@
           var r = indexedDB.open(name, SCHEMA);
           r.onupgradeneeded = function () {
             var d = r.result;
-            ['meta'].concat(COLL).forEach(function (s) { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'meta' ? 'key' : 'id' }); });
+            ['meta', 'blobs'].concat(COLL).forEach(function (s) { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'meta' ? 'key' : 'id' }); });
           };
           r.onsuccess = function () { db = r.result; res(); };
           r.onerror = function () { rej(r.error); };
@@ -46,6 +47,7 @@
           t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
         });
       },
+      keys: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAllKeys()); },
       get: function (s, k) { return wrap(tx(s, 'readonly').objectStore(s).get(k)).then(function (v) { return v || null; }); },
       put: function (s, v) { return wrap(tx(s, 'readwrite').objectStore(s).put(v)); },
       putMany: function (s, arr) {
@@ -119,6 +121,11 @@
     d.settings.v = 2; self.state = d;
     return self.clearAll().then(function () { return self.saveAll(); });
   };
+  /* المرفقات: سجل لكل ملف {id, type, buf, thumb, size, at}. لا يدخل في state ولا في التصدير. */
+  Store.prototype.putBlob = function (rec) { return this.a.put('blobs', rec); };
+  Store.prototype.getBlob = function (id) { return this.a.get('blobs', id); };
+  Store.prototype.delBlob = function (id) { return this.a.del('blobs', [id]); };
+  Store.prototype.blobKeys = function () { return this.a.keys ? this.a.keys('blobs') : Promise.resolve([]); };
   Store.prototype.deleteIds = function (c, ids) { return ids.length ? this.a.del(c, ids) : Promise.resolve(); };
   Store.prototype.saveSettings = function () { return this.a.put('meta', { key: 'settings', value: this.state.settings }); };
   Store.prototype.saveColl = function (c, arr) { return this.a.putMany(c, arr || this.state[c]); };
