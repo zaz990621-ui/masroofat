@@ -231,3 +231,15 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .page:not(.dbp) .acts{background:#f1f4f9}.page:not(.dbp) .act{color:#14213d;border-bottom-color:#e1e6ef}.page:not(.dbp) .acts.d{background:#fde7e7}.page:not(.dbp) .act.dn{color:#a12626}
 .page.dbp .item .s,.page.dbp .act small{color:rgba(255,255,255,.78)}
 .page.dbp.qa .top h1{justify-content:flex-start}
+/* K1b: شريط علوي بلا مستطيل: السهم يميناً والعنوان يساراً بالأبيض فوق التدرّج */
+.page.dbp .top,.page.dbp.pot-annual .top,.page.dbp.pot-off .top{background:none!important;border-bottom:0!important;box-shadow:none}
+.page.dbp .top h1{color:#fff;align-items:flex-end;justify-content:flex-end;text-align:left;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.page.dbp .top h1 .sub{color:rgba(255,255,255,.85)}
+.page.dbp .top .ibtn,.page.dbp.pot-annual .top .ibtn,.page.dbp.pot-off .top .ibtn{color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2))}
+.page.dbp .top .sv,.page.dbp.pot-annual .top .sv,.page.dbp.pot-off .top .sv{color:#fff}
+.page.dbp .top .potpill,.page.dbp.pot-off .top .potpill{background:rgba(255,255,255,.25);color:#fff}
+.page.dbp.qa .top h1,.page.dbp .top h1{justify-content:flex-end;align-items:flex-end}
+.page.dbp.qa .top h1{flex-direction:row;align-items:center}
+.acts.d{background:rgba(190,36,56,.88)}.acts.d .act{color:#fff;justify-content:center;font-weight:600}
+.page.dbp .top h1{flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.page.dbp .top h1 .potpill{margin:0}
