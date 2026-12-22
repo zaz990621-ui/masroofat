@@ -247,7 +247,7 @@
     if (busy) return { c: '#b26a00', t: 'جارٍ الرفع… ابقَ في التطبيق حتى ينتهي' };
     if (st.err) return { c: '#c0392b', t: st.err };
     if (!st.lastOk) return { c: '#c0392b', t: 'لم يُرفع شيء بعد' };
-    if (P && P.names.length) return { c: '#b26a00', t: 'بانتظار الرفع: ' + P.names.length + ' ملف تغيّر' };
+    if (P && P.names.length) return { c: '#b26a00', t: 'بانتظار الرفع: ' + P.names.length + ' ملف تغيّر' + (st.auto && !st.guard && st.freq !== 'manual' && !dueNow() ? (st.freq === 'weekly' ? ' · مؤجل تلقائياً حتى يمضي 7 أيام' : ' · مؤجل تلقائياً إلى الغد') + '، أو اضغط «ارفع الآن»' : '') };
     return { c: '#1f8f5a', t: 'كل شيء مرفوع' };
   }
   S.driveSync = function () {
