@@ -76,7 +76,8 @@
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
     var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
-    if (el.id === 'qkt') { var qb = document.getElementById('qksug'); if (qb && UI.qkSugHtml) { UI.D.qk_q = el.value; qb.innerHTML = UI.qkSugHtml(E.item(UI.st, UI.D.itemId), el.value); } return; }
+    var lm = /^(ld|ltx)_(\d+)$/.exec(el.id);
+    if (lm && UI.lineSugHtml) { var it0 = E.item(UI.st, UI.D.itemId), box = document.getElementById((lm[1] === 'ld' ? 'lsug_' : 'tsug_') + lm[2]); if (box && it0) box.innerHTML = lm[1] === 'ld' ? UI.lineSugHtml(it0, lm[2], el.value) : UI.tagSugHtml(it0, lm[2], el.value); return; }
     if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml && !UI.D.onCredit) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
     if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id)) rerenderKeep();
   });
@@ -95,7 +96,7 @@
   UI.loadEdit = function (o) {
   var n = (o.details || []).length;
   UI.D = { eamt: String(o.amount), eitem: o.itemId, eacc: o.accountId, edate: o.date, enote: o.note || '', eexc: !!o.isExceptional, epm: !!o.paidMonthly, ecar: o.carId || '', eodo: o.odo ? String(o.odo) : '', nlines: Math.max(1, n), eloaded: o.id, tagIds: (o.tagIds || []).slice() };
-  (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; if (d.tagId) UI.D['lt_' + i] = d.tagId; });
+  (o.details || []).forEach(function (d, i) { UI.D['ld_' + i] = d.desc || ''; UI.D['lq_' + i] = d.qty ? String(d.qty) : ''; UI.D['lp_' + i] = d.price ? String(d.price) : ''; if (d.tagId) UI.D['lt_' + i] = d.tagId; if (d.att && d.att.length) UI.D['la_' + i] = d.att.slice(); });
 };
   /* تنبيه (لا منع): رصيد الحساب مع الحوالات المعلّقة الواردة والصادرة لا يكفي المبلغ */
   UI.lowBalance = function (accId, amount) {
@@ -130,6 +131,7 @@ var A = {
       if (UI.projNeedsEntry && UI.projNeedsEntry()) return A.amountNext();
       A.saveExpense();
     },
+    toggleGap: function () { UI.D.showGap = !UI.D.showGap; UI.render(); },
     toggleLines: function () { UI.D.showLines = !UI.D.showLines; UI.render(); },
     toggleTag: function (t) { var a = UI.D.tagIds = UI.D.tagIds || [], i = a.indexOf(t.dataset.id); if (i >= 0) a.splice(i, 1); else a.push(t.dataset.id); UI.render(); },
     newTag: function () {
@@ -152,7 +154,7 @@ var A = {
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
     dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.rkey] = 1; UI.save({ settings: true }); UI.render(); },
     saveExpense: function () {
-      var s = UI.st, input = UI.buildExpense(), created = false;
+      var s = UI.st, madeTag = UI.ensureLineTags ? UI.ensureLineTags() : false, input = UI.buildExpense(), created = false;
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
       if (!input.pjarId && !input.jarId && !input.onCredit && !input.documentOnly && !input.paidMonthly && input.kind === 'expense') { var lw = UI.lowBalance(input.accountId, input.amount); if (lw && !confirm(lw)) return; }
@@ -166,7 +168,7 @@ var A = {
       var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
       UI.sortOps();
       UI.lastSaved = { id: r.ops[0].id, at: Date.now() };
-      UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1, files: linkedProj }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
+      UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1, files: linkedProj, items: madeTag }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
     voidOp: function (t) {
       var id = t.dataset.id, r = E.voidOp(UI.st, id); if (!r.ok) return fail(r.errors);
@@ -180,7 +182,7 @@ var A = {
     editOpOpen: function (t) { UI.loadEdit(E.op(UI.st, t.dataset.id)); UI.go('editOp', { id: t.dataset.id }); },
     saveEditOp: function (t) {
       var D = UI.D, amt = UI.pf(D.eamt), det = [], n = D.nlines || 1;
-      for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
+      for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); var la = D['la_' + i] || []; if (d || pr > 0 || la.length) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined, att: la.length ? la : undefined }); }
       var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, paidMonthly: !!D.epm, details: det.length ? det : undefined, tagIds: (D.tagIds || []).length ? D.tagIds.slice() : undefined };
       if (UI.cars && UI.cars().length) { patch.carId = D.ecar || undefined; var od = UI.pf(D.eodo); patch.odo = od > 0 ? od : undefined; }
       var r = E.editOp(UI.st, t.dataset.id, patch); if (!r.ok) return fail(r.errors);
@@ -199,6 +201,17 @@ var A = {
     unvoidOp: function (t, quiet) {
       var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);
       UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('أُرجعت العملية'); UI.render(); });
+    },
+    jarPurge: function (t) {
+      var j = E.byId(UI.st.jars, t.dataset.id); if (!j) return;
+      if (!confirm('حذف الحصالة «' + j.name + '» نهائياً مع إيداعاتها وتحويلاتها المرتبطة؟ لا يمكن التراجع.')) return;
+      var r = E.jarPurge(UI.st, j.id); if (!r.ok) return fail(r.errors);
+      Promise.all([UI.store.deleteIds('jars', [j.id]), UI.store.deleteIds('ops', r.opIds), UI.store.deleteIds('transfers', r.transferIds), UI.save({ files: 1 })]).then(function () { UI.toast('حُذفت الحصالة'); UI.render(); });
+    },
+    trPurge: function (t) {
+      if (!confirm('حذف هذا التحويل الملغى نهائياً؟')) return;
+      var id = t.dataset.id, r = E.trPurge(UI.st, id); if (!r.ok) return fail(r.errors);
+      UI.store.deleteIds('transfers', [id]).then(function () { UI.toast('حُذف'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
     },
     deleteOp: function (t) {
       if (!confirm('حذف العملية نهائياً؟ لا يمكن التراجع عن الحذف.')) return;

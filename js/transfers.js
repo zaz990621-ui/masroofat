@@ -45,6 +45,7 @@
     if (t.status === 'pending') foot += '<button class="cta" data-act="done" data-id="' + t.id + '">تم</button><button class="cta sec" data-act="cancelTr" data-id="' + t.id + '">إلغاء التحويل</button>';
     if (t.status === 'done') foot += '<button class="cta" data-act="saveTrDate" data-id="' + t.id + '">حفظ تاريخ التنفيذ</button>';
     if (t.status === 'done') foot += '<button class="cta sec" data-act="undoTr" data-id="' + t.id + '">تراجع (إعادته معلّقاً)</button>';
+    if (t.status === 'cancelled' || t.status === 'void') foot += '<button class="cta sec" data-act="trPurge" data-id="' + t.id + '">حذف نهائي</button>';
     if (t.status === 'cancelled') foot += '<button class="cta sec" data-act="undoTr" data-id="' + t.id + '">استعادة كمعلّق</button>';
     return UI.page('تفاصيل التحويل', h, foot);
   };

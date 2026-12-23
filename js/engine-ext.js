@@ -70,6 +70,65 @@
     }
     return { ok: true, returned: R(Math.max(0, bal)) };
   }
+  /* حذف نهائي لحصالة منفَّذة/ملغاة (لا تُحذف إن عليها مشتريات حقيقية) */
+  function jarPurge(state, jarId) {
+    var j = E.byId(state.jars, jarId); if (!j) return { ok: false, errors: ['غير موجودة'] };
+    if (j.state !== 'executed' && j.state !== 'cancelled') return { ok: false, errors: ['أغلق الحصالة أولاً (إلغاء أو تنفيذ)'] };
+    var live = state.ops.filter(function (o) { return !o.voided && o.jarId === jarId && o.kind !== 'jarDeposit'; });
+    if (live.length) return { ok: false, errors: ['عليها ' + live.length + ' عملية شراء فعلية؛ ألغها أولاً'] };
+    var opIds = state.ops.filter(function (o) { return o.jarId === jarId; }).map(function (o) { return o.id; });
+    var trIds = state.transfers.filter(function (t) { return t.jarId === jarId || (t.reason === 'jarExcess' && !t.sourceOpId && j.withdrawn && Math.abs(Number(t.amount) - Number(j.withdrawn)) < 0.005 && t.status !== 'done') || (opIds.indexOf(t.sourceOpId) >= 0 && t.sourceOpId); }).map(function (t) { return t.id; });
+    state.ops = state.ops.filter(function (o) { return opIds.indexOf(o.id) < 0; });
+    state.transfers = state.transfers.filter(function (t) { return trIds.indexOf(t.id) < 0; });
+    state.jars = state.jars.filter(function (x) { return x.id !== jarId; });
+    (state.files || []).forEach(function (f) { if (f.kind === 'project' && f.jarId === jarId) delete f.jarId; });
+    return { ok: true, opIds: opIds, transferIds: trIds };
+  }
+  function trPurge(state, id) {
+    var t = E.byId(state.transfers, id); if (!t) return { ok: false, errors: ['غير موجود'] };
+    if (t.status !== 'cancelled' && t.status !== 'void') return { ok: false, errors: ['لا يُحذف إلا الملغى'] };
+    state.transfers = state.transfers.filter(function (x) { return x.id !== id; });
+    return { ok: true };
+  }
+  /* من أين الفرق بين «المتبقي المتوقع» ورصيد وعاء الشهري الفعلي؟ */
+  function potGap(state, ym) {
+    var N = E.daysInMonth(ym), last = ym + '-' + (N < 10 ? '0' : '') + N, dn = E.dailyNumber(state, last);
+    if (!dn.ok) return { ok: false };
+    var pp = ym.split('-').map(Number), pm = pp[1] === 1 ? (pp[0] - 1) + '-12' : pp[0] + '-' + (pp[1] - 1 < 10 ? '0' : '') + (pp[1] - 1);
+    var prevEnd = pm + '-' + String(E.daysInMonth(pm)).padStart(2, '0');
+    var mon = state.accounts.filter(function (a) { return a.pot === 'monthly'; });
+    var potSum = function (st, date) { var b = date ? E.balancesAsOf(st, date) : E.balances(st); return mon.reduce(function (x, a) { return x + (b[a.id] || 0); }, 0); };
+    var cur = potSum(state), open = potSum(state, prevEnd), ceiling = C(dn.ceiling), expected = C(dn.remaining);
+    var gap = cur - expected, rows = [], sum = 0;
+    var push = function (label, c, opId) { if (Math.abs(c) < 1) return; rows.push({ label: label, amount: R(c), opId: opId || null }); sum += c; };
+    push('رصيد الوعاء أول الشهر أقل/أكثر من السقف', open - ceiling);
+    var base = potSum(state);
+    E.active(state).forEach(function (o) {
+      if (o.date && o.date <= prevEnd) return;
+      var d = base - potSum(Object.assign({}, state, { ops: state.ops.filter(function (x) { return x !== o; }) }));
+      var adj = 0, inM = o.date && o.date.slice(0, 7) === ym && o.date <= last;
+      if (inM && !o.documentOnly && (o.kind === 'expense' || o.kind === 'refund') && E.burdenPot(state, o) === 'monthly') adj = o.kind === 'expense' ? C(o.amount) : -C(o.amount);
+      if (inM && o.kind === 'settlement' && !o.inv) adj = -o.sign * C(o.amount);
+      var c = d + adj; if (Math.abs(c) < 1) return;
+      var lb;
+      if (o.kind === 'expense') lb = (E.burdenPot(state, o) === 'monthly' ? 'مصروف شهري دُفع من خارج وعاء الشهري' : 'مصروف على السنوي/الاحتياط دُفع من الشهري');
+      else if (o.kind === 'refund') lb = 'استرجاع';
+      else if (o.kind === 'settlement') lb = 'تسوية';
+      else if (o.kind === 'income') lb = 'دخل';
+      else lb = 'عملية (' + o.kind + ')';
+      if (o.date && o.date > last) lb += ' · بعد نهاية الشهر';
+      push(lb + (o.note ? ' · ' + o.note : ''), c, o.id);
+    });
+    state.transfers.forEach(function (t) {
+      if (t.status !== 'done') return;
+      var dd = t.doneDate || t.date || ''; if (dd && dd <= prevEnd) return;
+      var d = base - potSum(Object.assign({}, state, { transfers: state.transfers.filter(function (x) { return x !== t; }) }));
+      push('تحويل منفَّذ ' + (t.reason || '') + (dd ? ' · ' + dd : ''), d, null);
+    });
+    push('تحويلات تعويض معلّقة (تُخصم من المتوقع)', C(dn.pending));
+    var rest = gap - sum; if (Math.abs(rest) >= 1) rows.push({ label: 'غير مصنّف', amount: R(rest) });
+    return { ok: true, expected: R(expected), actual: R(cur), gap: R(gap), rows: rows };
+  }
   function jarCancel(state, jarId) { return jarClose(state, jarId, 'cancelled'); }
   function jarFinish(state, jarId) { return jarClose(state, jarId, 'executed'); }
 
@@ -200,6 +259,6 @@
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
 
-  Object.assign(E, { jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
+  Object.assign(E, { potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });

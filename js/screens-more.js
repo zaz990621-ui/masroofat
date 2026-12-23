@@ -114,7 +114,7 @@
       return '<div class="card"><div style="display:flex;justify-content:space-between"><b>' + esc(j.name) + '</b><span>' + (i.complete ? 'مكتملة · بانتظار الشراء' : 'تجميع') + '</span></div><div class="bar"><i style="width:' + Math.min(100, i.balance / j.target * 100) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:14px;color:#5b6475"><span>' + f0(i.balance) + ' / ' + f0(j.target) + '</span><span>' + (i.complete ? 'الأقساط متوقفة' : 'القسط ' + f0(i.installment) + ' · يبقى ' + f0(i.remaining) + ' · ' + UI.ar(i.months) + ' أشهر') + '</span></div><div style="display:flex;gap:8px;margin-top:10px">' +
         (i.complete ? '<button class="mini" data-act="jarBuy" data-id="' + j.id + '">اشترِ</button>' : '<button class="mini" data-go="jarDeposit" data-p=\'{"id":"' + j.id + '"}\'>إيداع إضافي</button>') + '<button class="mini sec" data-go="jarEdit" data-p=\'{"id":"' + j.id + '"}\'>تفاصيل وتعديل</button><button class="mini sec" data-act="jarCancel" data-id="' + j.id + '">إلغاء</button></div></div>';
     }).join('') || '<div class="empty">لا حصالات نشطة</div>';
-    if (done.length) h += '<div class="sect">منفَّذة / ملغاة ' + UI.ar(done.length) + '</div>' + done.map(function (j) { return '<div class="item"><span>' + esc(j.name) + '</span><span class="s">' + (j.state === 'executed' ? 'منفَّذة' : 'ملغاة') + '</span></div>'; }).join('');
+    if (done.length) h += '<div class="sect">منفَّذة / ملغاة ' + UI.ar(done.length) + '</div>' + done.map(function (j) { return '<div class="item"><span>' + esc(j.name) + '</span><span class="s">' + (j.state === 'executed' ? 'منفَّذة' : 'ملغاة') + '<button class="mini sec" data-act="jarPurge" data-id="' + j.id + '" style="margin-inline-start:8px">حذف نهائي</button></span></div>'; }).join('');
     return UI.page('حصالاتي', h, '<button class="cta" data-go="jarNew">حصالة جديدة</button>');
   };
   S.jarNew = function () {
@@ -149,6 +149,11 @@
     if (!dn.ok) return UI.page('إقفال الشهر', h + '<div class="empty">حدّد الرقم اليومي لهذا الشهر من الإعدادات أولاً</div>');
     var pv = UI.closePv = E.closePreview(s, ym2, UI.pf(D.cmactual) || 0, UI.pf(D.cmrate) || 0);
     h += '<div class="card"><div style="font-size:14px;color:#5b6475">المتبقي المتوقع</div><div class="amount" style="padding:0;font-size:40px">' + f0(dn.remaining) + '</div><div style="font-size:13px;color:#5b6475;text-align:center">صُرف ' + f0(dn.spent) + ' من ' + f0(dn.ceiling) + ' · يومية ' + f0(dn.rate) + ' × ' + N + ' يوماً</div></div>';
+    var pg = E.potGap ? E.potGap(s, ym2) : null;
+    if (pg && pg.ok) {
+      h += '<button class="item" data-act="toggleGap"><span>من أين الفرق؟<div class="s">وعاء الشهري الآن ' + f2(pg.actual) + ' · المتوقع ' + f2(pg.expected) + ' · الفرق ' + (pg.gap > 0 ? '+' : '') + f2(pg.gap) + '</div></span>' + UI.ic(D.showGap ? 'prev' : 'chev', 18) + '</button>';
+      if (D.showGap) h += (pg.rows.map(function (r) { return '<' + (r.opId ? 'button data-go="opDetail" data-p=\'{"id":"' + r.opId + '"}\'' : 'div') + ' class="item"><span>' + esc(r.label) + '</span><b class="amt">' + (r.amount > 0 ? '+' : '') + f2(r.amount) + '</b></' + (r.opId ? 'button' : 'div') + '>'; }).join('') || '<div class="empty">لا فرق</div>') + '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. الفرق هو ما يسجّله الإقفال تسوية.</div>';
+    }
     h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
     h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);

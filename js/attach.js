@@ -158,19 +158,27 @@
     var o = opOf(t.dataset.oid); if (!o) return;
     paste(function (m) { o.att = (o.att || []).concat([m]); UI.save({ ops: [o] }).then(function () { msg('أُضيف المرفق'); UI.render(); }); });
   };
+  /* مرفق سطر (قبل الحفظ): D['la_'+i] */
+  UI.attLine = function (i, isPaste) {
+    var go = function (m) { var D = UI.D; D['la_' + i] = (D['la_' + i] || []).concat([m]); UI.render(); };
+    if (isPaste) paste(go); else add(go);
+  };
+  UI.extra.attViewLine = function (t) { UI.go('attView', { oid: t.dataset.oid, line: Number(t.dataset.line), aid: t.dataset.id }); };
   UI.extra.attViewOp = function (t) { UI.go('attView', { oid: t.dataset.oid, aid: t.dataset.id }); };
 
   /* ---------- العارض ---------- */
   S.attView = function (p) {
-    var list = p.pending ? (UI.D.attPending || []) : ((opOf(p.oid) || {}).att || []), a = list.filter(function (x) { return x.id === p.aid; })[0];
+    var list = p.line != null ? (p.oid ? ((((opOf(p.oid) || {}).details || [])[p.line] || {}).att || []) : (UI.D['la_' + p.line] || [])) : p.pending ? (UI.D.attPending || []) : ((opOf(p.oid) || {}).att || []), a = list.filter(function (x) { return x.id === p.aid; })[0];
     if (!a) return UI.page('المرفق', '<div class="empty">المرفق غير موجود</div>');
     var h = '<img id="attbig" data-id="' + a.id + '" style="width:100%;border-radius:14px;margin-top:10px" alt="">' +
       '<div class="s" style="font-size:13px;color:#5b6475;margin-top:8px">' + esc(a.name) + ' · ' + mb(a.size) + ' ميغابايت</div>';
-    return UI.page('المرفق', h, '<button class="cta danger" data-act="attDel" data-oid="' + (p.oid || '') + '" data-id="' + a.id + '" data-pending="' + (p.pending ? 1 : '') + '">حذف المرفق</button>');
+    return UI.page('المرفق', h, '<button class="cta danger" data-act="attDel" data-oid="' + (p.oid || '') + '" data-id="' + a.id + '" data-pending="' + (p.pending ? 1 : '') + '"' + (p.line != null ? ' data-line="' + p.line + '"' : '') + '>حذف المرفق</button>');
   };
   UI.extra.attDel = function (t) {
     if (!confirm('حذف هذا المرفق نهائياً من الجوال؟')) return;
     var id = t.dataset.id;
+    if (t.dataset.line && t.dataset.oid) { var oo = opOf(t.dataset.oid), dd = oo && (oo.details || [])[Number(t.dataset.line)]; if (!dd) return; dd.att = (dd.att || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.save({ ops: [oo] }).then(function () { msg('حُذف المرفق'); UI.back(); }); }
+    if (t.dataset.line) { var ln = 'la_' + t.dataset.line; UI.D[ln] = (UI.D[ln] || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.back(); }
     if (t.dataset.pending) { UI.D.attPending = (UI.D.attPending || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.back(); }
     var o = opOf(t.dataset.oid); if (!o) return;
     o.att = (o.att || []).filter(function (x) { return x.id !== id; });
@@ -180,7 +188,7 @@
 
   /* ---------- ملخص في شاشة النسخة ---------- */
   UI.attBackupNote = function () {
-    var n = 0, sz = 0; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { n++; sz += a.size || 0; }); });
+    var n = 0, sz = 0; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { n++; sz += a.size || 0; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { n++; sz += a.size || 0; }); }); });
     return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.6">صور العمليات وملفات PDF محفوظة على هذا الجوال فقط، ولا تدخل في ملف النسخة اليدوي ولا في نسخة درايف الحالية. يُضاف رفعها إلى درايف في مرحلة لاحقة (D3). حتى ذلك الحين لا تحذف التطبيق ولا تمسح بيانات المتصفح إن كانت المرفقات تهمك.</div></div>';
   };
 
@@ -188,8 +196,8 @@
   function cleanup() {
     if (!UI.store || !UI.store.blobKeys) return;
     UI.store.blobKeys().then(function (keys) {
-      var used = {}; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { used[a.id] = 1; }); });
-      var pend = {}; ((UI.D && UI.D.attPending) || []).forEach(function (a) { pend[a.id] = 1; });
+      var used = {}; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { used[a.id] = 1; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { used[a.id] = 1; }); }); });
+      var pend = {}; ((UI.D && UI.D.attPending) || []).forEach(function (a) { pend[a.id] = 1; }); if (UI.D) Object.keys(UI.D).forEach(function (k) { if (/^la_\d+$/.test(k)) (UI.D[k] || []).forEach(function (a) { pend[a.id] = 1; }); });
       var day = 86400000, now = Date.now();
       keys.forEach(function (k) {
         if (used[k] || pend[k]) return;

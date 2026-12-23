@@ -119,12 +119,22 @@
     if (D.jarId) input.jarId = D.jarId;
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
     if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? UI.defCarId() : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
-    var det = [], n = D.nlines || 1;
-    for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (d || pr > 0) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined }); }
-    (D.qk || []).forEach(function (k) { if (!k.t) det.push({ desc: k.d, qty: 1, price: 0 }); });
+    var det = UI.linesFromD(cit).map(function (r) { var c = Object.assign({}, r); delete c.newTag; return c; });
     if (det.length) input.details = det;
-    if ((D.tagIds || []).length) input.tagIds = D.tagIds.slice();
+    var tg = (D.tagIds || []).slice(); det.forEach(function (r) { if (r.tagId && tg.indexOf(r.tagId) < 0) tg.push(r.tagId); });
+    if (tg.length) input.tagIds = tg;
     return input;
+  };
+  /* ينشئ الوسوم الجديدة المكتوبة في الأسطر قبل الحفظ */
+  UI.ensureLineTags = function () {
+    var D = UI.D, it = E.item(UI.st, D.itemId), made = false, n = D.nlines || 1; if (!it) return false;
+    for (var i = 0; i < n; i++) {
+      var tx = (D['ltx_' + i] || '').trim(); if (!tx || UI.qkTagOf(it, tx)) continue;
+      it.tags = it.tags || []; var ex = it.tags.filter(function (x) { return x.name === tx; })[0];
+      if (ex) ex.archived = false; else it.tags.push({ id: E.newId('tg'), name: tx });
+      made = true;
+    }
+    return made;
   };
   /* موردون سابقون: اقتراح أثناء الكتابة، الأقرب للبند أولاً ثم الأكثر استعمالاً */
   UI.suppliers = function (it) {
@@ -154,55 +164,101 @@
     if (r && r.lastItemOp && !(D.tagIds || []).length) D.tagIds = (r.lastItemOp.tagIds || []).filter(function (id) { return (it.tags || []).some(function (x) { return x.id === id && !x.archived; }); });
     UI.render();
   };
-  /* أصناف سريعة: اقتراح من أصناف سابقة لنفس البند ومن وسومه، بصف واحد لا يزاحم الشاشة */
+  /* ---------- ص2: الأصناف. كل سطر: وصف + وسم + كمية + سعر + مرفق ---------- */
   UI.lineDescs = function (it) {
     var m = {};
     UI.st.ops.forEach(function (o) {
       if (o.voided || o.itemId !== it.id) return;
-      (o.details || []).forEach(function (d) { var n = (d.desc || '').trim(); if (n) { var r = m[n] = m[n] || { d: n, c: 0, last: '' }; r.c++; if (o.date > r.last) r.last = o.date; } });
+      (o.details || []).forEach(function (d) {
+        var n = (d.desc || '').trim(); if (!n) return;
+        var r = m[n] = m[n] || { d: n, c: 0, last: '', tag: '' }; r.c++;
+        if (o.date >= r.last) { r.last = o.date; if (d.tagId) r.tag = d.tagId; }
+      });
     });
     return Object.keys(m).map(function (k) { return m[k]; });
   };
   UI.qkTagOf = function (it, name) { var n = (name || '').trim(); var t = (it.tags || []).filter(function (x) { return !x.archived && x.name === n; })[0]; return t ? t.id : ''; };
-  UI.qkSugHtml = function (it, q) {
-    var D = UI.D, used = {}; (D.qk || []).forEach(function (k) { used[k.d] = 1; });
-    q = (q || '').trim().toLowerCase();
-    var seen = {}, l = [];
-    UI.lineDescs(it).sort(function (a, b) { return b.c - a.c || (a.last < b.last ? 1 : -1); }).forEach(function (r) { l.push({ d: r.d, t: UI.qkTagOf(it, r.d) }); });
-    (it.tags || []).forEach(function (t) { if (!t.archived) l.push({ d: t.name, t: t.id }); });
-    l = l.filter(function (r) { if (seen[r.d] || used[r.d]) return false; seen[r.d] = 1; return !q || r.d.toLowerCase().indexOf(q) >= 0; });
-    if (q) l.sort(function (a, b) { return (a.d.toLowerCase().indexOf(q) === 0 ? 0 : 1) - (b.d.toLowerCase().indexOf(q) === 0 ? 0 : 1); });
-    l = l.slice(0, q ? 12 : 6); if (!l.length) return '';
-    return '<div class="chips sug">' + l.map(function (r) { return '<button class="chip" data-act="qkPick" data-d="' + esc(r.d) + '" data-t="' + (r.t || '') + '">' + esc(r.d) + '</button>'; }).join('') + '</div>';
+  UI.lineSugHtml = function (it, i, q) {
+    q = (q || '').trim().toLowerCase(); if (!q) return '';
+    var l = UI.lineDescs(it).filter(function (r) { var n = r.d.toLowerCase(); return n !== q && n.indexOf(q) >= 0; });
+    l.sort(function (a, b) { var as = a.d.toLowerCase().indexOf(q) === 0 ? 0 : 1, bs = b.d.toLowerCase().indexOf(q) === 0 ? 0 : 1; return as - bs || b.c - a.c || (a.last < b.last ? 1 : -1); });
+    l = l.slice(0, 6); if (!l.length) return '';
+    return '<div class="chips sug">' + l.map(function (r) { return '<button class="chip" data-act="lnPick" data-i="' + i + '" data-d="' + esc(r.d) + '" data-t="' + esc(r.tag ? UI.tagName(it.id, r.tag) : '') + '">' + esc(r.d) + '</button>'; }).join('') + '</div>';
   };
-  UI.qkHtml = function (it) {
-    var D = UI.D;
-    if (!D.qkInit) { D.qk = D.qk || []; (D.tagIds || []).forEach(function (id) { var nm = UI.tagName(it.id, id); if (nm && !D.qk.some(function (k) { return k.t === id; })) D.qk.push({ d: nm, t: id }); }); D.qkInit = 1; }
-    var toks = (D.qk || []).map(function (k, i) { return '<span class="tok">' + esc(k.d) + '<button data-act="qkDel" data-i="' + i + '" aria-label="حذف">×</button></span>'; }).join('');
-    return '<div class="sect">الأصناف (اختياري)</div>' + (toks ? '<div class="toks">' + toks + '</div>' : '') +
-      '<div class="qkin"><input id="qkt" placeholder="اكتب أول حرف أو اختر" autocomplete="off" enterkeyhint="done"><button class="qkadd" data-act="qkAdd" aria-label="إضافة">＋</button></div><div id="qksug">' + UI.qkSugHtml(it, D.qk_q) + '</div>';
+  UI.tagSugHtml = function (it, i, q) {
+    q = (q || '').trim().toLowerCase(); if (!q) return '';
+    var l = (it.tags || []).filter(function (t) { var n = t.name.toLowerCase(); return !t.archived && n !== q && n.indexOf(q) >= 0; }).slice(0, 6);
+    var exact = (it.tags || []).some(function (t) { return !t.archived && t.name.toLowerCase() === q; });
+    if (!l.length && exact) return '';
+    return '<div class="chips sug">' + (exact ? '' : '<span class="newtag">وسم جديد</span>') + l.map(function (t) { return '<button class="chip" data-act="lnTag" data-i="' + i + '" data-t="' + esc(t.name) + '">' + esc(t.name) + '</button>'; }).join('') + '</div>';
+  };
+  /* يجمع الأسطر من حالة النموذج */
+  UI.linesFromD = function (it) {
+    var D = UI.D, n = D.nlines || 1, out = [];
+    for (var i = 0; i < n; i++) {
+      var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]), tx = (D['ltx_' + i] || '').trim(), at = D['la_' + i] || [];
+      if (!d && !(pr > 0) && !tx && !at.length) continue;
+      var r = { desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0 };
+      var tg = it && tx ? UI.qkTagOf(it, tx) : ''; if (tg) r.tagId = tg;
+      if (tx && !tg) r.newTag = tx;
+      if (at.length) r.att = at.slice();
+      out.push(r);
+    }
+    return out;
   };
   UI.extra = UI.extra || {};
-  function qkFocus() { var el = document.getElementById('qkt'); if (el) { try { el.focus(); } catch (e) {} } }
-  function qkAddTok(name, tid) {
-    var D = UI.D, it = E.item(UI.st, D.itemId), n = (name || '').trim(); if (!n || !it) return;
-    D.qk = D.qk || []; if (D.qk.some(function (k) { return k.d === n; })) return;
-    var t = tid || UI.qkTagOf(it, n); D.qk.push({ d: n, t: t || '' });
-    if (t) { D.tagIds = D.tagIds || []; if (D.tagIds.indexOf(t) < 0) D.tagIds.push(t); }
-    D.qk_q = ''; UI.render(); qkFocus();
-  }
-  UI.extra.qkPick = function (t) { qkAddTok(t.dataset.d, t.dataset.t); };
-  UI.extra.qkAdd = function () { var el = document.getElementById('qkt'); qkAddTok(el ? el.value : '', ''); };
-  UI.extra.qkDel = function (t) {
-    var D = UI.D, k = (D.qk || [])[Number(t.dataset.i)]; if (!k) return;
-    D.qk.splice(Number(t.dataset.i), 1);
-    if (k.t && D.tagIds) D.tagIds = D.tagIds.filter(function (x) { return x !== k.t; });
-    UI.render();
+  UI.extra.lnPick = function (t) {
+    var D = UI.D, i = t.dataset.i; D['ld_' + i] = t.dataset.d; if (t.dataset.t && !(D['ltx_' + i] || '').trim()) D['ltx_' + i] = t.dataset.t;
+    UI.render(); var el = document.getElementById('lp_' + i); if (el) { try { el.focus(); } catch (e) {} }
   };
-  document.addEventListener('keydown', function (e) { if (e.target && e.target.id === 'qkt' && e.key === 'Enter') { e.preventDefault(); UI.extra.qkAdd(); } });
+  UI.extra.lnTag = function (t) { UI.D['ltx_' + t.dataset.i] = t.dataset.t; UI.render(); var el = document.getElementById('lq_' + t.dataset.i); if (el) { try { el.focus(); } catch (e) {} } };
+  UI.extra.lnAdd = function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); var el = document.getElementById('ld_' + (UI.D.nlines - 1)); if (el) { try { el.focus(); } catch (e) {} } };
+  UI.extra.lnDel = function (t) {
+    var D = UI.D, i = Number(t.dataset.i), n = D.nlines || 1, ks = ['ld_', 'lq_', 'lp_', 'lt_', 'ltx_', 'la_'];
+    for (var k = i; k < n; k++) ks.forEach(function (p) { if (D[p + (k + 1)] !== undefined) D[p + k] = D[p + (k + 1)]; else delete D[p + k]; });
+    ks.forEach(function (p) { delete D[p + (n - 1)]; });
+    D.nlines = Math.max(1, n - 1); UI.render();
+  };
+  UI.extra.lnAtt = function (t) { UI.attLine && UI.attLine(Number(t.dataset.i), false); };
+  UI.extra.lnPaste = function (t) { UI.attLine && UI.attLine(Number(t.dataset.i), true); };
+  UI.extra.lnView = function (t) { UI.go('attView', { line: Number(t.dataset.line), pending: 1, aid: t.dataset.id }); };
+  UI.extra.toLines = function () { UI.go('entryLines', {}); };
+  function refBar(D, it) {
+    var acc = D.documentOnly ? 'توثيق فقط' : D.onCredit ? 'لم أدفع بعد' : UI.accName(D.accountId);
+    return '<div class="refbar"><b>' + esc(it.name) + '</b><span>' + f2(UI.pf(D.amountStr) || 0) + '</span><span>' + esc(UI.dateLong ? UI.dateLong(D.date) : D.date) + '</span><span>' + esc(acc) + '</span>' + (D.supplier ? '<span>' + esc(D.supplier) + '</span>' : '') + '</div>';
+  }
+  S.entryLines = function () {
+    var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st, n = D.nlines || 1, h = refBar(D, it), sum = 0;
+    for (var i = 0; i < n; i++) {
+      var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
+      var at = D['la_' + i] || [];
+      h += '<div class="ln"><div class="ln1"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف: مثل موز" autocomplete="off"><button class="lx" data-act="lnDel" data-i="' + i + '" aria-label="حذف السطر">×</button></div>' +
+        '<div id="lsug_' + i + '">' + UI.lineSugHtml(it, i, D['ld_' + i]) + '</div>' +
+        '<div class="ln2"><input id="ltx_' + i + '" class="tg" value="' + esc(D['ltx_' + i] || '') + '" placeholder="وسم" autocomplete="off"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="direction:ltr">' +
+        '<button class="lb" data-act="lnAtt" data-i="' + i + '" aria-label="مرفق">📎</button><button class="lb" data-act="lnPaste" data-i="' + i + '" aria-label="لصق">📋</button></div>' +
+        '<div id="tsug_' + i + '">' + UI.tagSugHtml(it, i, D['ltx_' + i]) + '</div>' +
+        (at.length ? '<div class="attrow">' + at.map(function (a) { return '<button class="attth" data-attthumb="' + a.id + '" data-act="lnView" data-line="' + i + '" data-id="' + a.id + '"></button>'; }).join('') + '</div>' : '') + '</div>';
+    }
+    h += '<button class="addln" data-act="lnAdd">＋ صنف</button>';
+    var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div class="sumln">مجموع الأسعار ' + f2(sum) + (amt - sum > 0.004 ? ' · الباقي بلا تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : ' · يطابق المبلغ') + '</div>';
+    var pm26 = D.kindHint === 'annual' && D.date && D.date < '2027-01-01', annual = it.pot === 'annual';
+    pm26 = annual && D.date && D.date < '2027-01-01';
+    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
+    h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
+    if (D.showOpts || act.length) {
+      if (annual) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
+      if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
+      h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد في الصفحة السابقة');
+      h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
+    }
+    h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
+    if (UI.attEntryRow) h += UI.attEntryRow();
+    return UI.page('<button class="sv" data-act="saveExpense">حفظ</button>', h, UI.err(), null, ' dbp fx' + UI.potCls(it));
+  };
+
   function entry(kind) {
     var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st;
-    var h = '<div class="hero2"><div class="ico">' + UI.itemIcon(it.name, 36) + '</div><div class="hn"><div class="bigamt sr">' + f2(UI.pf(D.amountStr) || 0) + '</div><div class="qname" style="margin:0;text-align:start">' + esc(it.name) + UI.potPill(it) + '</div></div></div>';
+    var h = '<div class="hero2"><div class="ico">' + UI.itemIcon(it.name, 36) + '</div><div class="qname">' + esc(it.name) + UI.potPill(it) + '</div><div class="bigamt sr">' + f2(UI.pf(D.amountStr) || 0) + '</div></div>';
     h += '<div class="g2">' + (!D.onCredit && !D.documentOnly ? UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) : '') + UI.rowDate('التاريخ', 'date', D.date) + '</div>';
     h += carRows(D, it);
     if (kind === 'big') {
@@ -217,28 +273,10 @@
     h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, D.onCredit ? 'اسم من أخذت منه' : famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أو اختر', 'peoplelist');
     h += '<div id="supsug">' + (D.onCredit || famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
     h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
-    var n = D.nlines || 1, sum = 0, anyNum = false; for (var z = 0; z < n; z++) if (UI.pf(D['lq_' + z]) > 0 || UI.pf(D['lp_' + z]) > 0 || (D['ld_' + z] || '').trim()) anyNum = true;
-    h += UI.qkHtml(it);
-    h += '<button class="item" data-act="toggleLines"><span>بكمية وسعر لكل سطر' + (anyNum ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">مُدخل</span>' : '') + '</span>' + UI.ic(D.showLines || anyNum ? 'prev' : 'chev', 18) + '</button>';
-    var showL = D.showLines || anyNum;
-    for (var i = 0; showL && i < n; i++) {
-      var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
-      h += '<div class="dl"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف" style="flex:3"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="flex:1;direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="flex:1.2;direction:ltr"></div>' + UI.lineTag(it, i, D);
-    }
-    if (showL) h += '<button class="del" data-act="addLine">＋ سطر</button>';
-    var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div style="font-size:13px;color:rgba(255,255,255,.85);margin:4px 0">مجموع السطور ' + f2(sum) + (amt - sum > 0.004 ? ' · بدون تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : '') + '</div>';
-    var pm26 = kind === 'annual' && D.date && D.date < '2027-01-01', act = [kind === 'annual' && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
-    h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
-    if (D.showOpts || act.length) {
-      if (kind === 'annual') h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
-      if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
-      h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد أعلاه');
-      h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
-    }
-    h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
-    if (UI.attEntryRow) h += UI.attEntryRow();
-    var impact = impactHtml(D, it);
-    return UI.page('', h, impact + UI.err() + '<button class="cta" data-act="saveExpense">حفظ</button>', null, ' dbp fx' + UI.potCls(it));
+    var impact = impactHtml(D, it), cnt = UI.linesFromD(it).length;
+    h += '<button class="item" data-act="toLines"><span>الأصناف' + (cnt ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + UI.ar(cnt) + '</span>' : ' <span class="s" style="display:inline">(اختياري)</span>') + '<div class="s">الأوصاف والوسوم والأسعار والمرفقات والملاحظة</div></span>' + UI.ic('chev', 18) + '</button>';
+    h += impact;
+    return UI.page('<button class="sv" data-act="saveExpense">حفظ</button>', h, UI.err(), null, ' dbp fx' + UI.potCls(it));
   }
   S.entry = function () { return entry('monthly'); };
   S.entryAnnual = function () { return entry('annual'); };

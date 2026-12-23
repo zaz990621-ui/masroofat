@@ -295,7 +295,7 @@
     var pr = proj(pl.pid), j = liveJar(pr); if (!j) return h;
     var ji = E.jarInfo(UI.st, j.id);
     var blk = UI.rowText('حصة الحصالة', 'pjuse', UI.D.pjuse, 'الافتراضي: تلقائي') + '<div style="font-size:13px;color:rgba(255,255,255,.85);margin:4px 0">المتاح في الحصالة ' + f2(ji.balance) + ' · ما زاد عن حصتها يُدفع من الاحتياط · اكتب 0 ليُدفع كله من الاحتياط</div>';
-    return h.replace('<div class="sect">التفاصيل (اختياري)</div>', blk + '<div class="sect">التفاصيل (اختياري)</div>');
+    return h.replace('<button class="item" data-act="toLines">', blk + '<button class="item" data-act="toLines">');
   };
 
   /* بطاقة الحصالة في «حصالاتي» */
