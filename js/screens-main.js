@@ -44,7 +44,7 @@
     var s = UI.st, nb = UI.badgeCount(), nd = E.debts(s).filter(function (d) { return d.outstanding > 0; }).length;
     var due = (UI.carDue ? UI.carDue() : 0);
     var groups = [
-      ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['closeMonth', 'إقفال الشهر', 0]]],
+      ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['orders', 'طلبياتي', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['closeMonth', 'إقفال الشهر', 0]]],
       ['أموالي', [['accountsView', 'حساباتي', 0], ['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['debts', 'الديون والسلف', nd]]],
       ['معرّفاتي', [['entities', 'السيارات والأجهزة والخطوط والأشخاص', due], ['sites', 'المواقع والأرقام السرية', 0]]],
       ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
@@ -143,6 +143,7 @@
     else if (D.supplier) input.supplier = D.supplier;
     if (D.jarId) input.jarId = D.jarId;
     if (D.entityId && UI.entity && UI.entity(D.entityId)) input.entityId = D.entityId;
+    var ord = UI.orderInput && UI.orderInput(D); if (ord) input.order = ord;
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
     if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? UI.defCarId() : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }
     var det = UI.linesFromD(cit).map(function (r) { var c = Object.assign({}, r); delete c.newTag; return c; });
@@ -275,7 +276,7 @@
     var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div class="sumln">مجموع الأسعار ' + f2(sum) + (amt - sum > 0.004 ? ' · الباقي بلا تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : ' · يطابق المبلغ') + '</div>';
     var pm26 = D.kindHint === 'annual' && D.date && D.date < '2027-01-01', annual = it.pot === 'annual';
     pm26 = annual && D.date && D.date < '2027-01-01';
-    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
+    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : '', D.orderOn ? 'طلبية' : ''].filter(Boolean);
     var jr = it.pot !== 'monthly' && it.pot !== 'annual' ? E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; }) : [];
     h += '<!--extras-->';
     if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
@@ -284,6 +285,7 @@
       if (annual) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
       if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
       h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد في الصفحة السابقة');
+      if (UI.orderOpts && !D.onCredit && !D.documentOnly) h += UI.orderOpts(D);
       h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
     }
     h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');

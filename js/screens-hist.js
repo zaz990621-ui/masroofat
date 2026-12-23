@@ -189,6 +189,7 @@
     if (o.entityId && UI.entName && UI.entName(o.entityId)) R('المعرّف', esc(UI.entName(o.entityId)));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
+    if (UI.orderRow) rows += UI.orderRow(o);
     if (UI.attSection) rows += UI.attSection(o);
     if (UI.arcAttach && (o.img || o.img2 || o.file)) rows += UI.arcAttach(o);
     rows += '<button class="item" data-go="opLink" data-p=\'{"id":"' + o.id + '"}\' style="margin-top:10px"><span>' + ((o.img || o.img2 || o.file) ? 'تعديل رابط المرفق' : 'إرفاق رابط صورة أو ملف') + '<div class="s">رابط من درايف، يُعرض هنا مصغّراً</div></span>' + UI.ic('chev', 18) + '</button>';
