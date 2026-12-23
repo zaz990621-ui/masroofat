@@ -59,6 +59,7 @@
     m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
     return '';
   }
+  function dshow(t) { var i = toIso(t); return i ? UI.dateShort(i) : ''; }
   function toYN(t) { return /^(true|y|yes|1|نعم|ن)$/i.test((t || '').trim()); }
   /* اقتراح قيم الحقل من المواقع الموجودة: أكثرها تكراراً عند الفراغ، وما يحوي النص عند الكتابة، ونطاقات البريد بعد @ */
   function suggest(field, q) {
@@ -93,7 +94,7 @@
     var l = UI.sites().filter(function (s) { return !q || (s.name + ' ' + s.code + ' ' + (s.user || '') + ' ' + (s.email || '')).toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     var top = '<button class="item" data-act="siteNew"><span style="color:#1557b0;font-weight:600">＋ موقع جديد</span></button>';
     if (q && !UI.sites().some(function (s) { return s.name.toLowerCase() === q; })) top += '<button class="item" data-act="siteNew" data-n="' + esc(raw) + '"><span style="color:#1557b0">＋ إضافة «' + esc(raw) + '»</span></button>';
-    return top + l.map(function (s) { return '<button class="item" data-go="siteEdit" data-p=\'{"id":"' + s.id + '"}\'><span>' + esc(s.name) + (s.user ? '<div class="s">' + esc(s.user) + (s.added ? ' · ' + UI.dateShort(s.added) : '') + '</div>' : (s.email ? '<div class="s">' + esc(s.email) + (s.added ? ' · ' + UI.dateShort(s.added) : '') + '</div>' : (s.added ? '<div class="s">' + UI.dateShort(s.added) + '</div>' : ''))) + '</span><span class="amt" style="direction:ltr;font-weight:600">' + (s.sym ? '<span class="pill" style="background:#dff3e7;color:#1a6b43;margin-left:6px">Y</span>' : '') + esc(s.code) + '</span></button>'; }).join('') || '';
+    return top + l.map(function (s) { return '<button class="item" data-go="siteEdit" data-p=\'{"id":"' + s.id + '"}\'><span>' + esc(s.name) + (s.user ? '<div class="s">' + esc(s.user) + (s.added ? ' · ' + dshow(s.added) : '') + '</div>' : (s.email ? '<div class="s">' + esc(s.email) + (s.added ? ' · ' + dshow(s.added) : '') + '</div>' : (s.added ? '<div class="s">' + dshow(s.added) + '</div>' : ''))) + '</span><span class="amt" style="direction:ltr;font-weight:600">' + (s.sym ? '<span class="pill" style="background:#dff3e7;color:#1a6b43;margin-left:6px">Y</span>' : '') + esc(s.code) + '</span></button>'; }).join('') || '';
   }
   S.sites = function () {
     var D = UI.D, h = '<div class="row"><input class="inl" id="siteq" placeholder="بحث بالاسم أو الرمز" value="' + esc(D.siteq || '') + '" style="width:100%;text-align:right" autocomplete="off"></div>';
@@ -107,7 +108,7 @@
   UI.extra.siteNew = function (t) { UI.D = { sid: '', sname: (t && t.dataset && t.dataset.n) || '', scode: '', suser: '', semail: '', sadded: UI.today(), ssym: 'N' }; UI.go('siteEdit', {}); };
   S.siteEdit = function (p) {
     var D = UI.D, s = p && p.id ? UI.sites().filter(function (x) { return x.id === p.id; })[0] : null;
-    if (s && D.sid !== s.id) UI.D = D = { sid: s.id, sname: s.name, scode: s.code, suser: s.user || '', semail: s.email || '', sadded: s.added || '', ssym: s.sym ? 'Y' : 'N' };
+    if (s && D.sid !== s.id) UI.D = D = { sid: s.id, sname: s.name, scode: s.code, suser: s.user || '', semail: s.email || '', sadded: toIso(s.added), ssym: s.sym ? 'Y' : 'N' };
     var box = function (id) { return '<div id="ssug_' + id + '">' + sugHtml(id, D[id]) + '</div>'; };
     var h = UI.err() + UI.rowText('الاسم', 'sname', D.sname || '', 'مثال: الراجحي') + UI.rowText('الرمز', 'scode', D.scode || '', 'الرمز الذي تعرفه أنت') + box('scode') + UI.rowText('اسم المستخدم (اختياري)', 'suser', D.suser || '', '') + box('suser') + UI.rowText('البريد (اختياري)', 'semail', D.semail || '', '') + box('semail') + UI.rowDate('تاريخ الإضافة', 'sadded', D.sadded || UI.today()) + UI.rowSel('sym', 'ssym', [{ v: 'Y', t: 'نعم' }, { v: 'N', t: 'لا' }], D.ssym || 'N');
     if (s) h += '<button class="item" data-act="siteDel" data-id="' + s.id + '"><span style="color:#a12626">حذف الموقع</span></button>';
@@ -119,7 +120,7 @@
     UI.st.files = UI.st.files || [];
     var s = D.sid ? UI.sites().filter(function (x) { return x.id === D.sid; })[0] : null;
     if (!s) { s = { id: newId(), kind: 'site' }; UI.st.files.push(s); }
-    s.name = n; s.code = c; s.user = (D.suser || '').trim(); s.email = (D.semail || '').trim(); s.added = D.sadded || s.added || UI.today(); s.sym = D.ssym === 'Y';
+    s.name = n; s.code = c; s.user = (D.suser || '').trim(); s.email = (D.semail || '').trim(); s.added = toIso(D.sadded) || toIso(s.added) || UI.today(); s.sym = D.ssym === 'Y';
     UI.save({ files: 1 }).then(function () { UI.D = {}; UI.toast('حُفظ'); UI.back(); });
   };
   UI.extra.siteDel = function (t) {
