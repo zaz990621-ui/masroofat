@@ -76,6 +76,7 @@
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
     var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
+    if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml && !UI.D.onCredit) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
     if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id)) rerenderKeep();
   });
   document.addEventListener('change', function (e) {

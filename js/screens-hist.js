@@ -29,7 +29,15 @@
     var amt = o.kind === 'settlement' ? o.sign * o.amount : o.amount, plus = INFLOW[o.kind] || (o.kind === 'settlement' && o.sign > 0);
     return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\' style="' + (o.voided ? 'opacity:.55' : '') + '"><span>' + opTitle(o) + tags + '<div class="s">' + opSub(o) + '</div></span><span class="amt ' + (plus ? 'in' : '') + '">' + (plus ? '+' : '') + f2(amt) + '</span></button>';
   }
-  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '')).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
+  /* نص إضافي للبحث: أسماء الوسوم ووصف سطور التفاصيل واسم السيارة */
+  UI.opExtraText = function (o) {
+    var it = E.item(UI.st, o.itemId), t = [];
+    (o.tagIds || []).forEach(function (id) { var g = it && (it.tags || []).filter(function (x) { return x.id === id; })[0]; if (g) t.push(g.name); });
+    (o.details || []).forEach(function (d) { if (d.desc) t.push(d.desc); if (d.tagId && it) { var g = (it.tags || []).filter(function (x) { return x.id === d.tagId; })[0]; if (g) t.push(g.name); } });
+    if (o.carId) { var c = (UI.st.settings.cars || []).filter(function (x) { return x.id === o.carId; })[0]; if (c) t.push(c.name); }
+    return t.join(' ');
+  };
+  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '') + ' ' + UI.opExtraText(o)).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
   function tabs(cur) { return '<div class="seg">' + [['monthly', 'شهري'], ['annual', 'سنوي'], ['other', 'أخرى']].map(function (t) { return '<button data-hist="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 
   /* إبراز كلمة البحث داخل نص الصف فقط (لا داخل الوسوم) */

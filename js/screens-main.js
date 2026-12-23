@@ -125,6 +125,34 @@
     if ((D.tagIds || []).length) input.tagIds = D.tagIds.slice();
     return input;
   };
+  /* موردون سابقون: اقتراح أثناء الكتابة، الأقرب للبند أولاً ثم الأكثر استعمالاً */
+  UI.suppliers = function (it) {
+    var m = {};
+    UI.st.ops.forEach(function (o) {
+      var n = (o.supplier || '').trim(); if (!n || o.voided) return;
+      var r = m[n] = m[n] || { name: n, c: 0, ic: 0, last: '', lastItemOp: null };
+      r.c++; if (o.date > r.last) r.last = o.date;
+      if (it && o.itemId === it.id) { r.ic++; if (!r.lastItemOp || o.date > r.lastItemOp.date) r.lastItemOp = o; }
+    });
+    return Object.keys(m).map(function (k) { return m[k]; });
+  };
+  UI.supSugHtml = function (it, q) {
+    q = (q || '').trim().toLowerCase();
+    var l = UI.suppliers(it).filter(function (r) { var n = r.name.toLowerCase(); return n !== q && (!q || n.indexOf(q) >= 0); });
+    l.sort(function (a, b) {
+      var as = q && a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1, bs = q && b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+      return as - bs || b.ic - a.ic || b.c - a.c || (a.last < b.last ? 1 : -1);
+    });
+    l = l.slice(0, 6); if (!l.length) return '';
+    return '<div class="chips sug">' + l.map(function (r) { return '<button class="chip" data-act="pickSupplier" data-name="' + esc(r.name) + '">' + esc(r.name) + '</button>'; }).join('') + '</div>';
+  };
+  UI.extra = UI.extra || {};
+  UI.extra.pickSupplier = function (t) {
+    var D = UI.D, it = E.item(UI.st, D.itemId), r = it && UI.suppliers(it).filter(function (x) { return x.name === t.dataset.name; })[0];
+    D.supplier = t.dataset.name;
+    if (r && r.lastItemOp && !(D.tagIds || []).length) D.tagIds = (r.lastItemOp.tagIds || []).filter(function (id) { return (it.tags || []).some(function (x) { return x.id === id && !x.archived; }); });
+    UI.render();
+  };
   /* D2: آخر شراء من نفس البند */
   UI.lastBuy = function (it) {
     var l = null;
@@ -169,6 +197,7 @@
       h += '<div class="chips"><span class="l">المستلم</span>' + fam.map(function (p) { return '<button class="chip' + (D.supplier === p.name ? ' on' : '') + '" data-act="pickRecip" data-name="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" data-act="newRecip">＋ فرد جديد</button></div>';
     }
     h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, D.onCredit ? 'اسم من أخذت منه' : famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أو اختر', 'peoplelist');
+    h += '<div id="supsug">' + (D.onCredit || famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
     h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
     var n = D.nlines || 1, sum = 0; h += '<div class="sect">التفاصيل (اختياري)</div>';
     for (var i = 0; i < n; i++) {
