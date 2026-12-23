@@ -128,9 +128,8 @@
   /* ---------- شاشة الإدخال (قبل الحفظ) ---------- */
   UI.attEntryRow = function () {
     var D = UI.D, list = D.attPending || [];
-    return '<div class="sect">مرفق (اختياري)</div>' + (list.length ? thumbs(list, 'attViewPending') : '') +
-      '<button class="item" data-act="attAddEntry"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">التقاط صورة أو اختيار من الصور أو ملف PDF</div></span>' + UI.ic('chev', 18) + '</button>' +
-      '<button class="item" data-act="attPasteEntry"><span>لصق من الحافظة<div class="s">بعد نسخ لقطة شاشة</div></span>' + UI.ic('chev', 18) + '</button>';
+    return (list.length ? thumbs(list, 'attViewPending') : '') +
+      '<div class="g2b"><button class="btn2" data-act="attAddEntry">＋ ' + (list.length ? 'مرفق آخر' : 'صورة أو ملف') + '</button><button class="btn2" data-act="attPasteEntry">لصق من الحافظة</button></div>';
   };
   UI.extra.attAddEntry = function () {
     add(function (m) { UI.D.attPending = (UI.D.attPending || []).concat([m]); UI.render(); });
@@ -149,8 +148,7 @@
   UI.attSection = function (o) {
     var list = o.att || [];
     return '<div class="sect">المرفقات' + (list.length ? ' ' + ar(list.length) : '') + '</div>' + (list.length ? thumbs(list, 'attViewOp').replace(/data-id=/g, 'data-oid="' + o.id + '" data-id=') : '') +
-      '<button class="item" data-act="attAddOp" data-oid="' + o.id + '"><span>' + (list.length ? 'إضافة مرفق آخر' : 'إضافة صورة أو ملف') + '<div class="s">الصورة تُضغط وتُحفظ على هذا الجوال</div></span>' + UI.ic('chev', 18) + '</button>' +
-      '<button class="item" data-act="attPasteOp" data-oid="' + o.id + '"><span>لصق من الحافظة<div class="s">بعد نسخ لقطة شاشة</div></span>' + UI.ic('chev', 18) + '</button>';
+      '<div class="g2b"><button class="btn2" data-act="attAddOp" data-oid="' + o.id + '">＋ ' + (list.length ? 'مرفق آخر' : 'صورة أو ملف') + '</button><button class="btn2" data-act="attPasteOp" data-oid="' + o.id + '">لصق من الحافظة</button></div>';
   };
   UI.extra.attAddOp = function (t) {
     var o = opOf(t.dataset.oid); if (!o) return;

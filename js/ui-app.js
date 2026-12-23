@@ -76,6 +76,7 @@
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
     var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
+    if (el.id === 'qkt') { var qb = document.getElementById('qksug'); if (qb && UI.qkSugHtml) { UI.D.qk_q = el.value; qb.innerHTML = UI.qkSugHtml(E.item(UI.st, UI.D.itemId), el.value); } return; }
     if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml && !UI.D.onCredit) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
     if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id)) rerenderKeep();
   });
@@ -129,6 +130,7 @@ var A = {
       if (UI.projNeedsEntry && UI.projNeedsEntry()) return A.amountNext();
       A.saveExpense();
     },
+    toggleLines: function () { UI.D.showLines = !UI.D.showLines; UI.render(); },
     toggleTag: function (t) { var a = UI.D.tagIds = UI.D.tagIds || [], i = a.indexOf(t.dataset.id); if (i >= 0) a.splice(i, 1); else a.push(t.dataset.id); UI.render(); },
     newTag: function () {
       var it = E.item(UI.st, UI.cur.name === 'editOp' ? UI.D.eitem : UI.D.itemId), n = prompt('اسم الوسم الجديد'); if (!n || !n.trim()) return; n = n.trim();
