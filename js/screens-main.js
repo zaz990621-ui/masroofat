@@ -85,10 +85,21 @@
     return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? UI.defCarId() : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
   }
   /* ---------- لوحة المبلغ ---------- */
+  function supplierBlock(D, it) {
+    var s = UI.st, h = '', famItem = !D.onCredit && UI.FAMILY_ITEMS.indexOf(it.name) >= 0;
+    if (famItem) {
+      var fam = s.people.filter(function (p) { return p.isFamily; });
+      h += '<div class="chips"><span class="l">المستلم</span>' + fam.map(function (p) { return '<button class="chip' + (D.supplier === p.name ? ' on' : '') + '" data-act="pickRecip" data-name="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" data-act="newRecip">＋ فرد جديد</button></div>';
+    }
+    h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أول حرف', 'peoplelist');
+    h += '<div id="supsug">' + (D.onCredit || famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
+    h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
+    return h;
+  }
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0.00';
     var h = '<div class="ico">' + UI.itemIcon(it.name, 34) + '</div><div class="qname">' + esc(it.name) + '</div><div class="bigamt sr" id="amtdisp">' + esc(amt) + '</div>' +
-      UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + carRows(D, it) + UI.tagChips(it, D.tagIds) + UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
+      '<div class="g2">' + UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + '</div>' + carRows(D, it) + supplierBlock(D, it);
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     return '<div class="page dbp qa' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys k4">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '<button class="kdet" data-act="amountNext"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>تفاصيل</span></button><button class="ksave" data-act="quickSave">' + UI.ic('check', 30) + '<span>حفظ</span></button></div></div>';
   };
@@ -149,7 +160,7 @@
   };
   UI.supSugHtml = function (it, q) {
     q = (q || '').trim().toLowerCase(); if (!q) return '';
-    var l = UI.suppliers(it).filter(function (r) { var n = r.name.toLowerCase(); return n !== q && (!q || n.indexOf(q) >= 0); });
+    var l = UI.suppliers(it).filter(function (r) { var n = r.name.toLowerCase(); return r.ic > 0 && n !== q && (!q || n.indexOf(q) >= 0); });
     l.sort(function (a, b) {
       var as = q && a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1, bs = q && b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
       return as - bs || b.ic - a.ic || b.c - a.c || (a.last < b.last ? 1 : -1);
@@ -161,7 +172,6 @@
   UI.extra.pickSupplier = function (t) {
     var D = UI.D, it = E.item(UI.st, D.itemId), r = it && UI.suppliers(it).filter(function (x) { return x.name === t.dataset.name; })[0];
     D.supplier = t.dataset.name;
-    if (r && r.lastItemOp && !(D.tagIds || []).length) D.tagIds = (r.lastItemOp.tagIds || []).filter(function (id) { return (it.tags || []).some(function (x) { return x.id === id && !x.archived; }); });
     UI.render();
   };
   /* ---------- ص2: الأصناف. كل سطر: وصف + وسم + كمية + سعر + مرفق ---------- */
@@ -223,12 +233,16 @@
   UI.extra.lnPaste = function (t) { UI.attLine && UI.attLine(Number(t.dataset.i), true); };
   UI.extra.lnView = function (t) { UI.go('attView', { line: Number(t.dataset.line), pending: 1, aid: t.dataset.id }); };
   UI.extra.toLines = function () { UI.go('entryLines', {}); };
-  function refBar(D, it) {
+  function refBar(D, it, tags) {
     var acc = D.documentOnly ? 'توثيق فقط' : D.onCredit ? 'لم أدفع بعد' : UI.accName(D.accountId);
-    return '<div class="refbar"><b>' + esc(it.name) + '</b><span>' + f2(UI.pf(D.amountStr) || 0) + '</span><span>' + esc(UI.dateLong ? UI.dateLong(D.date) : D.date) + '</span><span>' + esc(acc) + '</span>' + (D.supplier ? '<span>' + esc(D.supplier) + '</span>' : '') + '</div>';
+    var parts = [esc(it.name), f2(UI.pf(D.amountStr) || 0), esc(UI.dateLong ? UI.dateLong(D.date) : D.date), esc(acc)];
+    if (D.supplier) parts.push(esc(D.supplier));
+    return '<div class="refbar">' + parts.join(' · ') + '</div>' + (tags.length ? '<div class="reftags">' + tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '');
   }
   S.entryLines = function () {
-    var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st, n = D.nlines || 1, h = refBar(D, it), sum = 0;
+    var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st, n = D.nlines || 1, sum = 0, tgs = [];
+    UI.linesFromD(it).forEach(function (r) { var nm = r.tagId ? UI.tagName(it.id, r.tagId) : r.newTag; if (nm && tgs.indexOf(nm) < 0) tgs.push(nm); });
+    var h = refBar(D, it, tgs);
     for (var i = 0; i < n; i++) {
       var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
       var at = D['la_' + i] || [];
@@ -244,6 +258,9 @@
     var pm26 = D.kindHint === 'annual' && D.date && D.date < '2027-01-01', annual = it.pot === 'annual';
     pm26 = annual && D.date && D.date < '2027-01-01';
     var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : ''].filter(Boolean);
+    var jr = it.pot !== 'monthly' && it.pot !== 'annual' ? E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; }) : [];
+    h += '<!--extras-->';
+    if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
     h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
     if (D.showOpts || act.length) {
       if (annual) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
@@ -253,32 +270,12 @@
     }
     h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     if (UI.attEntryRow) h += UI.attEntryRow();
+    h += impactHtml(D, it);
     return UI.page('<button class="sv" data-act="saveExpense">حفظ</button>', h, UI.err(), null, ' dbp fx' + UI.potCls(it));
   };
 
-  function entry(kind) {
-    var D = UI.D, it = E.item(UI.st, D.itemId), s = UI.st;
-    var h = '<div class="hero2"><div class="ico">' + UI.itemIcon(it.name, 36) + '</div><div class="qname">' + esc(it.name) + UI.potPill(it) + '</div><div class="bigamt sr">' + f2(UI.pf(D.amountStr) || 0) + '</div></div>';
-    h += '<div class="g2">' + (!D.onCredit && !D.documentOnly ? UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) : '') + UI.rowDate('التاريخ', 'date', D.date) + '</div>';
-    h += carRows(D, it);
-    if (kind === 'big') {
-      var jr = E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; });
-      if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
-    }
-    var famItem = !D.onCredit && UI.FAMILY_ITEMS.indexOf(it.name) >= 0;
-    if (famItem) {
-      var fam = s.people.filter(function (p) { return p.isFamily; });
-      h += '<div class="chips"><span class="l">المستلم</span>' + fam.map(function (p) { return '<button class="chip' + (D.supplier === p.name ? ' on' : '') + '" data-act="pickRecip" data-name="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" data-act="newRecip">＋ فرد جديد</button></div>';
-    }
-    h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, D.onCredit ? 'اسم من أخذت منه' : famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أو اختر', 'peoplelist');
-    h += '<div id="supsug">' + (D.onCredit || famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
-    h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
-    var impact = impactHtml(D, it), cnt = UI.linesFromD(it).length;
-    h += '<button class="item" data-act="toLines"><span>الأصناف' + (cnt ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + UI.ar(cnt) + '</span>' : ' <span class="s" style="display:inline">(اختياري)</span>') + '<div class="s">الأوصاف والوسوم والأسعار والمرفقات والملاحظة</div></span>' + UI.ic('chev', 18) + '</button>';
-    h += impact;
-    return UI.page('<button class="sv" data-act="saveExpense">حفظ</button>', h, UI.err(), null, ' dbp fx' + UI.potCls(it));
-  }
-  S.entry = function () { return entry('monthly'); };
-  S.entryAnnual = function () { return entry('annual'); };
-  S.entryBig = function () { return entry('big'); };
+  /* الصفحات القديمة صارت أسماء بديلة لصفحة الأصناف (ص2) */
+  S.entry = function () { return S.entryLines.apply(this, arguments); };
+  S.entryAnnual = function () { return S.entryLines.apply(this, arguments); };
+  S.entryBig = function () { return S.entryLines.apply(this, arguments); };
 })();

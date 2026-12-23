@@ -123,7 +123,7 @@ var A = {
       if (!(v > 0)) { return fail(['اكتب المبلغ أولاً']); }
       UI.cur.err = null;
       var it = E.item(UI.st, D.itemId);
-      UI.go(it.pot === 'monthly' ? 'entry' : it.pot === 'annual' ? 'entryAnnual' : 'entryBig');
+      UI.go('entryLines');
     },
     quickSave: function () {
       var D = UI.D, v = UI.pf(D.amountStr); if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);

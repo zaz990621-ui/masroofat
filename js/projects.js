@@ -289,13 +289,13 @@
   };
   /* الحفظ السريع يتخطى شاشة التفاصيل: في شراء المشروع بحصالة نمرّ على شاشة «حصة الحصالة» */
   UI.projNeedsEntry = function () { var pl = UI.D && UI.D.projLine, pr = pl && proj(pl.pid); return !!(pr && liveJar(pr)); };
-  var entryBig0 = S.entryBig;
-  S.entryBig = function () {
+  var entryBig0 = S.entryLines;
+  S.entryLines = function () {
     var h = entryBig0.apply(this, arguments), pl = UI.D && UI.D.projLine; if (!pl) return h;
     var pr = proj(pl.pid), j = liveJar(pr); if (!j) return h;
     var ji = E.jarInfo(UI.st, j.id);
     var blk = UI.rowText('حصة الحصالة', 'pjuse', UI.D.pjuse, 'الافتراضي: تلقائي') + '<div style="font-size:13px;color:rgba(255,255,255,.85);margin:4px 0">المتاح في الحصالة ' + f2(ji.balance) + ' · ما زاد عن حصتها يُدفع من الاحتياط · اكتب 0 ليُدفع كله من الاحتياط</div>';
-    return h.replace('<button class="item" data-act="toLines">', blk + '<button class="item" data-act="toLines">');
+    return h.replace('<!--extras-->', blk + '<!--extras-->');
   };
 
   /* بطاقة الحصالة في «حصالاتي» */
