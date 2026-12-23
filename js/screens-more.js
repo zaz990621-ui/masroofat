@@ -152,7 +152,19 @@
     var pg = E.potGap ? E.potGap(s, ym2) : null;
     if (pg && pg.ok) {
       h += '<button class="item" data-act="toggleGap"><span>من أين الفرق؟<div class="s">وعاء الشهري الآن ' + f2(pg.actual) + ' · المتوقع ' + f2(pg.expected) + ' · الفرق ' + (pg.gap > 0 ? '+' : '') + f2(pg.gap) + '</div></span>' + UI.ic(D.showGap ? 'prev' : 'chev', 18) + '</button>';
-      if (D.showGap) h += (pg.rows.map(function (r) { return '<' + (r.opId ? 'button data-go="opDetail" data-p=\'{"id":"' + r.opId + '"}\'' : 'div') + ' class="item"><span>' + esc(r.label) + '</span><b class="amt">' + (r.amount > 0 ? '+' : '') + f2(r.amount) + '</b></' + (r.opId ? 'button' : 'div') + '>'; }).join('') || '<div class="empty">لا فرق</div>') + '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. الفرق هو ما يسجّله الإقفال تسوية.</div>';
+      if (D.showGap) {
+        var sg = function (v) { return (v > 0 ? '+' : '') + f2(v); }, row = function (r) { return '<' + (r.opId ? 'button data-go="opDetail" data-p=\'{"id":"' + r.opId + '"}\'' : 'div') + ' class="item"><span>' + esc(r.label) + '</span><b class="amt">' + sg(r.amount) + '</b></' + (r.opId ? 'button' : 'div') + '>'; };
+        var first = pg.rows.filter(function (r) { return r.label.indexOf('رصيد الوعاء أول الشهر') === 0; }), rest = pg.rows.filter(function (r) { return first.indexOf(r) < 0; });
+        var tot = rest.reduce(function (x, r) { return x + r.amount; }, 0);
+        h += '<div style="font-size:13px;color:#5b6577;margin:2px 0 6px">وعاء الشهري في أول الشهر ' + f2(pg.open) + ' · سقف الشهر ' + f2(pg.ceiling) + '</div>';
+        h += first.map(row).join('') || '';
+        if (rest.length) {
+          h += '<button class="item" data-act="toggleGapAll"><span>' + (Math.abs(tot) < 0.005 ? 'بنود تعادلت مع بعضها (' + UI.ar(rest.length) + ')' : 'بنود أخرى (' + UI.ar(rest.length) + ')') + '</span><b class="amt">' + sg(Math.round(tot * 100) / 100) + '</b></button>';
+          if (D.showGapAll) h += rest.map(row).join('');
+        }
+        if (!first.length && !rest.length) h += '<div class="empty">لا فرق</div>';
+        h += '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. الفرق هو ما يسجّله الإقفال تسوية.</div>';
+      }
     }
     h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
@@ -196,10 +208,8 @@
     h += '<div class="sect">المال</div>';
     h += row('settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، قسط السنوي، سقف الاحتياط');
     h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع');
-    h += row('settingsItems', 'البنود', 'الأسماء والوسوم وميزانيات السنة');
-    h += row('people', 'الأشخاص', 'العائلة وغيرهم');
+    h += row('settingsItems', 'البنود والميزانيات', 'الأسماء والوسوم ومعرّفات البند وميزانيات السنة');
     h += '<div class="sect">البيانات</div>';
-    h += row('archive', 'الأرشيف (٢٠١٨ ـ ٢٠٢٦)', UI.st.archive.length ? UI.ar(UI.st.archive.length) + ' عملية، حسب السنة والبند' : 'لم يُستورد بعد');
     h += row('tools', 'الاستيراد والفحص والإصلاح', 'استيراد، تتبّع الفرق، ضبط الرصيد من الفعلي');
     h += '<div class="sect">عن التطبيق</div>';
     h += row('charter', 'سياسة الاستخدام', 'الميثاق، الإصدار ' + CHARTER_VERSION);
@@ -265,6 +275,7 @@
       h += '<div class="row"><input class="inl" id="tg_' + t.id + '" value="' + esc(t.name) + '" style="width:50%;text-align:right"><span class="v" style="width:30%">' + (l.length ? f0(sum) + ' · ' + UI.ar(l.length) : '—') + '</span><button class="mini sec" data-act="archiveTag" data-item="' + it.id + '" data-id="' + t.id + '">' + (t.archived ? 'إظهار' : 'إخفاء') + '</button></div>';
     });
     h += '<button class="item" data-act="addTagTo" data-id="' + it.id + '"><span style="color:#1557b0">＋ وسم جديد</span></button>';
+    h += '<div class="sect">المعرّفات</div><button class="item" data-go="itemEnt" data-p=\'{"id":"' + it.id + '"}\'><span>معرّفات هذا البند<div class="s">' + (UI.entTypesOf(it).map(function (k) { return UI.ET[k]; }).join('، ') || 'لا شيء') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     return UI.page('وسوم ' + it.name, h, '<button class="cta" data-act="saveTags" data-id="' + it.id + '">حفظ</button>');
   };
   S.exceptional = function () {

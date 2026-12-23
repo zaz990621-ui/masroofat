@@ -132,8 +132,8 @@
   /* صف في الإعدادات قبل قسم «عن التطبيق» */
   var base = S.settings;
   S.settings = function () {
-    var h = base.apply(this, arguments), mark = '<div class="sect">عن التطبيق</div>';
-    var row = '<div class="sect">تجارب</div><button class="item" data-go="driveTest"><span>تجربة ربط درايف<div class="s">مؤقتة (المرحلة C0)</div></span>' + UI.ic('chev', 18) + '</button>';
+    var h = base.apply(this, arguments), mark = '<button class="item" data-go="about">';
+    var row = '<button class="item" data-go="driveTest"><span>تجربة ربط درايف (متقدم)<div class="s">للتشخيص فقط</div></span>' + UI.ic('chev', 18) + '</button>';
     return typeof h === 'string' && h.indexOf(mark) > -1 ? h.replace(mark, row + mark) : h;
   };
 })();

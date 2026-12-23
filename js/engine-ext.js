@@ -127,7 +127,7 @@
     });
     push('تحويلات تعويض معلّقة (تُخصم من المتوقع)', C(dn.pending));
     var rest = gap - sum; if (Math.abs(rest) >= 1) rows.push({ label: 'غير مصنّف', amount: R(rest) });
-    return { ok: true, expected: R(expected), actual: R(cur), gap: R(gap), rows: rows };
+    return { ok: true, expected: R(expected), actual: R(cur), gap: R(gap), rows: rows, open: R(open), ceiling: R(ceiling) };
   }
   function jarCancel(state, jarId) { return jarClose(state, jarId, 'cancelled'); }
   function jarFinish(state, jarId) { return jarClose(state, jarId, 'executed'); }

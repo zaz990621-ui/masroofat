@@ -35,6 +35,7 @@
     (o.tagIds || []).forEach(function (id) { var g = it && (it.tags || []).filter(function (x) { return x.id === id; })[0]; if (g) t.push(g.name); });
     (o.details || []).forEach(function (d) { if (d.desc) t.push(d.desc); if (d.tagId && it) { var g = (it.tags || []).filter(function (x) { return x.id === d.tagId; })[0]; if (g) t.push(g.name); } });
     if (o.carId) { var c = (UI.st.settings.cars || []).filter(function (x) { return x.id === o.carId; })[0]; if (c) t.push(c.name); }
+    if (o.entityId && UI.entName) t.push(UI.entName(o.entityId));
     return t.join(' ');
   };
   function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '') + ' ' + UI.opExtraText(o)).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
@@ -184,7 +185,8 @@
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
-    if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d, di) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price) + ((d.att || []).length ? ' ' + (d.att || []).map(function (a) { return '<button class="pill" data-act="attViewLine" data-oid="' + o.id + '" data-line="' + di + '" data-id="' + a.id + '">📎</button>'; }).join('') : ''); }).join('<br>'));
+    if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d, di) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price) + (d.ktype && UI.KT ? ' · ' + UI.KT[d.ktype] : '') + ((d.att || []).length ? ' ' + (d.att || []).map(function (a) { return '<button class="pill" data-act="attViewLine" data-oid="' + o.id + '" data-line="' + di + '" data-id="' + a.id + '">📎</button>'; }).join('') : ''); }).join('<br>'));
+    if (o.entityId && UI.entName && UI.entName(o.entityId)) R('المعرّف', esc(UI.entName(o.entityId)));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
     R('ملاحظة', esc(o.note));
     if (UI.attSection) rows += UI.attSection(o);
