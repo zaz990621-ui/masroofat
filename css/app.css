@@ -291,3 +291,5 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .hero2{flex-direction:column;gap:2px;padding:0 0 6px}.hero2 .bigamt{font-size:36px;text-align:center!important}.hero2 .qname{display:flex;gap:8px;align-items:center;justify-content:center}
 .page.fx .body .impact{background:rgba(255,255,255,.16);color:#fff;border-radius:14px;margin:10px 0}.page.fx .body .impact b{color:#fff}
 .ln .attrow{margin-top:6px}.ln .attth{width:56px;height:56px;border-radius:10px;background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.5)}
+.refbar{display:block;background:none;padding:0;margin:0 0 4px;font-size:12.5px;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reftags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.reftags span{background:rgba(255,255,255,.22);color:#fff;border-radius:12px;padding:2px 10px;font-size:12.5px}
