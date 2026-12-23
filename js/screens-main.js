@@ -12,7 +12,7 @@
   }
   S.main = function () {
     var s = UI.st, t = UI.today(), dn = E.dailyNumber(s, t), ym = E.monthOf(t), nb = UI.badgeCount(), ba = UI.backupAge();
-    var h = '<div class="home' + (dn.ok && dn.number < 0 ? ' neg' : '') + '"><div class="hd"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><div class="mt">' + UI.monthName(ym) +
+    var h = '<div class="home' + (dn.ok && dn.number < 0 ? ' neg' : '') + '"><div class="hd"><span style="display:flex;align-items:center;gap:2px"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><button class="ibtn" data-go="sites" aria-label="المواقع والأرقام السرية"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button></span><div class="mt">' + UI.monthName(ym) +
       '<button class="bdot ' + ba.cls + '" data-go="backup" aria-label="النسخة الاحتياطية: ' + ba.text + '"></button></div>' +
       (nb ? '<button class="badge" data-go="pending" aria-label="' + nb + ' تحتاج إجراء"><b>' + UI.ar(nb) + '</b> إجراء</button>' : '<span style="width:48px"></span>') + '</div>';
     var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>جرد ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
