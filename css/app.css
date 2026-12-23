@@ -271,3 +271,23 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .qname{text-align:center;color:#fff;font-size:15px;opacity:.95;margin:-2px 0 2px}
 #supsug .chips{flex-wrap:nowrap;overflow-x:auto;padding:4px 0;scrollbar-width:none}#supsug .chip{flex:none;white-space:nowrap}.hero2 .hn{display:flex;flex-direction:column;align-items:flex-start}
 .g2 .row .l{white-space:nowrap}.g2 .row .v{font-size:14px}.hero2 .bigamt{width:auto!important;text-align:start}
+
+/* 0.2.72b: ص2 الأصناف */
+.refbar{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:rgba(255,255,255,.16);color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;margin:2px 0 8px}
+.refbar b{font-size:14px}.refbar span+span::before{content:"·";margin-inline-end:10px;opacity:.7}
+.ln{background:rgba(255,255,255,.14);border-radius:14px;padding:8px;margin:0 0 8px}
+.ln input{height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.2);color:#fff;font:inherit;font-size:16px;padding:0 10px;min-width:0}
+.ln input::placeholder{color:rgba(255,255,255,.7)}
+.ln1{display:flex;gap:6px}.ln1 input{flex:1}
+.lx{width:40px;height:40px;border:0;border-radius:10px;background:rgba(0,0,0,.18);color:#fff;font-size:20px}
+.ln2{display:grid;grid-template-columns:1.5fr 1fr 1fr 36px 36px;gap:6px;margin-top:6px;align-items:center}
+.lb{height:40px;border:0;border-radius:10px;background:rgba(255,255,255,.2);font-size:16px;padding:0}
+.addln{width:100%;height:42px;border-radius:12px;border:1px dashed rgba(255,255,255,.6);background:none;color:#fff;font:inherit;font-size:15px;margin:2px 0 8px}
+.sumln{font-size:13px;color:rgba(255,255,255,.9);margin:2px 0 8px}
+.ln .chips.sug{padding:6px 0 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ln .chips.sug .chip{flex:none;white-space:nowrap;height:32px;font-size:14px}
+.page.fx .top .sv{background:#fff;color:#1557b0;border:0;border-radius:18px;height:38px;padding:0 20px;font:inherit;font-weight:700;font-size:16px}
+.page.fx.pot-annual .top .sv{color:#9a4f0a}.page.fx.pot-off .top .sv{color:#5a3fb0}
+.newtag{flex:none;font-size:12px;color:#fff;background:rgba(0,0,0,.22);border-radius:10px;padding:4px 9px}
+.hero2{flex-direction:column;gap:2px;padding:0 0 6px}.hero2 .bigamt{font-size:36px;text-align:center!important}.hero2 .qname{display:flex;gap:8px;align-items:center;justify-content:center}
+.page.fx .body .impact{background:rgba(255,255,255,.16);color:#fff;border-radius:14px;margin:10px 0}.page.fx .body .impact b{color:#fff}
+.ln .attrow{margin-top:6px}.ln .attth{width:56px;height:56px;border-radius:10px;background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.5)}
