@@ -264,6 +264,12 @@ var A = {
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم'); UI.home(); });
     },
     fam: function (t) { var p = E.byId(UI.st.people, t.dataset.id); p.isFamily = !p.isFamily; UI.save({ people: 1 }); UI.render(); },
+    renamePerson: function (t) {
+      var p = E.byId(UI.st.people, t.dataset.id); if (!p) return;
+      var n = prompt('الاسم الجديد (تبقى كل عملياته مرتبطة به)', p.name); if (n == null) return; n = n.trim(); if (!n || n === p.name) return;
+      if (UI.st.people.some(function (x) { return x.id !== p.id && x.name === n; })) { UI.toast('الاسم موجود لشخص آخر'); return; }
+      p.prevNames = (p.prevNames || []).concat([p.name]); p.name = n; UI.save({ people: 1 }); UI.toast('تم تغيير الاسم'); UI.render();
+    },
     addPerson: function () { if (UI.askPerson()) UI.render(); },
     saveJar: function () {
       var D = UI.D, t = UI.pf(D.jtarget), open = UI.pf(D.jopen) || 0, inst;

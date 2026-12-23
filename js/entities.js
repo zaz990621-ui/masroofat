@@ -137,7 +137,7 @@
     }
     sh.forEach(function (x) {
       var k = dim === 'product' ? ((x.d.desc || '').trim() || 'بدون وصف') : dim === 'tag' ? ((x.d.tagId && tagName(it, x.d.tagId)) || 'بدون وسم') : (KT[x.d.ktype] || 'بدون نوع');
-      out.push({ key: k, amt: x.amt * sign * (o.amount ? 1 : 0) });
+      out.push({ key: k, amt: x.amt * sign, ln: true, desc: (x.d.desc || '').trim(), q: x.d.qty, pr: x.d.price });
     });
     return out;
   }
@@ -152,10 +152,10 @@
       contribs(o, src, dim, sign).forEach(function (c) {
         if (onlyKey != null && c.key !== onlyKey) return;
         var x = g[c.key] = g[c.key] || { key: c.key, total: 0, ops: [] };
-        x.total += c.amt; x.ops.push({ o: o, amt: c.amt });
+        x.total += c.amt; x.ops.push({ o: o, amt: c.amt, ln: c.ln, desc: c.desc, q: c.q, pr: c.pr, src: src });
       });
     });
-    return Object.keys(g).map(function (k) { var x = g[k], seen = {}; x.total = R2(x.total); x.ops.forEach(function (p) { seen[p.o.id] = 1; }); x.n = Object.keys(seen).length; return x; }).sort(function (a, b) { return b.total - a.total; });
+    return Object.keys(g).map(function (k) { var x = g[k], seen = {}; x.total = R2(x.total); x.ops.forEach(function (p) { seen[p.o.id] = 1; }); x.n = Object.keys(seen).length; x.lines = x.ops.filter(function (p) { return p.ln; }).length; return x; }).sort(function (a, b) { return b.total - a.total; });
   }
   UI.reportCompute = compute;
   S.reports = function () {
@@ -165,7 +165,7 @@
     h += '<div class="card" style="text-align:center"><div style="font-size:30px;font-weight:300">' + f2(tot) + '</div><div style="font-size:13px;color:#5b6475">' + UI.ar(gs.length) + ' مجموعة</div></div>';
     RP.keys = gs.map(function (x) { return x.key; });
     h += gs.map(function (x, i) {
-      return '<button class="item rpi" data-act="rpOpen" data-i="' + i + '"><span>' + esc(x.key) + '<div class="s">' + UI.ar(x.n) + ' عملية · المتوسط ' + f0(x.n ? x.total / x.n : 0) + '</div><div class="rpbar"><i style="width:' + Math.max(2, Math.round(Math.abs(x.total) / mx * 100)) + '%"></i></div></span><span class="amt">' + f2(x.total) + '</span></button>';
+      return '<button class="item rpi" data-act="rpOpen" data-i="' + i + '"><span>' + esc(x.key) + '<div class="s">' + UI.ar(x.n) + ' عملية' + (x.lines && x.lines !== x.n ? ' · ' + UI.ar(x.lines) + ' سطر' : '') + ' · المتوسط ' + f0(x.n ? x.total / x.n : 0) + '</div><div class="rpbar"><i style="width:' + Math.max(2, Math.round(Math.abs(x.total) / mx * 100)) + '%"></i></div></span><span class="amt">' + f2(x.total) + '</span></button>';
     }).join('') || '<div class="empty">لا عمليات في هذه الفترة</div>';
     if (RP.dim === 'product' || RP.dim === 'tag' || RP.dim === 'ktype') h += '<div style="font-size:12px;color:#8b94a5;margin:8px 0">السطر بلا سعر يأخذ حصة متساوية من باقي مبلغ العملية، فتكون الأرقام تقريبية حتى تُدخل الأسعار.</div>';
     h += '<div style="font-size:12px;color:#8b94a5;margin:4px 0">من عمليات التطبيق الحالية، والأرشيف القديم غير داخل هنا. المرتجعات تُطرح.</div>';
@@ -183,7 +183,17 @@
     var mx = Math.max.apply(null, cols.map(function (m) { return Math.abs(months[m] || 0); })) || 1;
     var h = '<div class="card" style="text-align:center"><div style="font-size:13px;color:#5b6475">' + esc(DIMS.filter(function (d) { return d[0] === RP.dim; })[0][1]) + '</div><div style="font-size:32px;font-weight:300">' + f2(g.total) + '</div><div style="font-size:13px;color:#5b6475">' + UI.ar(g.n) + ' عملية · المتوسط ' + f2(g.n ? g.total / g.n : 0) + '</div></div>';
     h += '<div class="sect">آخر 12 شهراً</div><div class="rpcols">' + cols.map(function (m) { var v = months[m] || 0; return '<div><i style="height:' + Math.max(v ? 4 : 0, Math.round(Math.abs(v) / mx * 70)) + 'px"></i><span>' + UI.ar(Number(m.slice(5))) + '</span></div>'; }).join('') + '</div>';
-    h += '<div class="sect">العمليات</div>' + g.ops.sort(function (a, b) { return a.o.date < b.o.date ? 1 : -1; }).slice(0, 60).map(function (p) { var it = E.item(UI.st, p.o.itemId); return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + p.o.id + '"}\'><span>' + esc(it ? it.name : '') + (p.o.supplier ? ' · ' + esc(p.o.supplier) : '') + '<div class="s">' + UI.dateShort(p.o.date) + '</div></span><span class="amt">' + f2(p.amt) + '</span></button>'; }).join('');
+    /* كل عملية سطر عنوان (البند والمورّد والتاريخ ومجموع حصتها)، وتحتها أسطرها المحسوبة هنا بوصفها */
+    var order = [], by = {};
+    g.ops.forEach(function (p) { var id = p.o.id; if (!by[id]) { by[id] = { o: p.o, src: p.src, rows: [], tot: 0 }; order.push(id); } by[id].rows.push(p); by[id].tot += p.amt; });
+    order.sort(function (x, y) { return by[x].o.date < by[y].o.date ? 1 : -1; });
+    h += '<div class="sect">' + UI.ar(g.n) + ' عملية' + (g.lines && g.lines !== g.n ? '، ' + UI.ar(g.lines) + ' سطر' : '') + '</div>';
+    h += order.slice(0, 60).map(function (id) {
+      var r = by[id], o = r.o, it = E.item(UI.st, o.itemId), lineDim = r.rows[0].ln, ds = (r.src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean);
+      var head = '<button class="item rph" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + esc(it ? it.name : '') + (o.supplier || r.src.supplier ? ' · ' + esc(o.supplier || r.src.supplier) : '') + '<div class="s">' + UI.dateShort(o.date) + (lineDim ? '' : (ds.length ? ' · ' + esc(ds.join('، ')) : '')) + '</div></span><span class="amt">' + f2(R2(r.tot)) + '</span></button>';
+      if (!lineDim) return head;
+      return head + r.rows.map(function (p) { return '<div class="rpl"><span>' + esc(p.desc || 'بدون وصف') + (p.q > 1 || p.pr > 0 ? '<i>' + (p.q > 1 ? UI.ar(p.q) + '×' : '') + (p.pr > 0 ? f2(p.pr) : '') + '</i>' : '') + '</span><b>' + f2(R2(p.amt)) + '</b></div>'; }).join('');
+    }).join('');
     return UI.page(key, h);
   };
 })();

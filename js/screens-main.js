@@ -50,10 +50,16 @@
       ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
     ];
-    return UI.page('القائمة', groups.map(function (g) {
-      return (g[0] ? '<div class="sect">' + g[0] + '</div>' : '<div class="sect"></div>') + g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('');
+    var open = UI.menuOpen === undefined ? 'اليوم' : UI.menuOpen;
+    return UI.page('القائمة', groups.map(function (g, gi) {
+      var nn = g[1].reduce(function (t, r) { return t + (r[2] || 0); }, 0), isOpen = open === g[0];
+      if (!g[0]) return '<div class="sect"></div>' + g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('');
+      return '<button class="msec' + (isOpen ? ' open' : '') + '" data-act="menuSec" data-k="' + g[0] + '"><span>' + g[0] + (nn && !isOpen ? '<span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(nn) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button><div class="mbody' + (isOpen ? ' open' : '') + '">' +
+        g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') + '</div>';
     }).join(''));
   };
+  UI.extra = UI.extra || {};
+  UI.extra.menuSec = function (t) { UI.menuOpen = UI.menuOpen === t.dataset.k ? '' : t.dataset.k; UI.render(); };
 
   S.plus = function () {
     var rows = [['refundList', 'مرتجع', 'استرداد مبلغ عملية سابقة'], ['transfer', 'تحويل', 'بين الحسابات، أو سلفة لشخص'], ['income', 'دخل آخر', 'مبلغ يدخل أحد الحسابات (ليس راتباً)']];

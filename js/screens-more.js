@@ -101,7 +101,7 @@
 
   /* ---------- الأشخاص ---------- */
   S.people = function () {
-    var s = UI.st, h = s.people.map(function (p) { return '<div class="item"><span>' + esc(p.name) + '</span><button class="mini ' + (p.isFamily ? '' : 'sec') + '" data-act="fam" data-id="' + p.id + '">' + (p.isFamily ? 'عائلة' : 'غيرهم') + '</button></div>'; }).join('') || '<div class="empty">لا أشخاص بعد. يُضافون عند الإدخال أو من هنا.</div>';
+    var s = UI.st, h = s.people.map(function (p) { return '<div class="item"><span>' + esc(p.name) + '</span><button class="mini sec" data-act="renamePerson" data-id="' + p.id + '">الاسم</button><button class="mini ' + (p.isFamily ? '' : 'sec') + '" data-act="fam" data-id="' + p.id + '">' + (p.isFamily ? 'عائلة' : 'غيرهم') + '</button></div>'; }).join('') || '<div class="empty">لا أشخاص بعد. يُضافون عند الإدخال أو من هنا.</div>';
     return UI.page('الأشخاص', h, '<button class="cta" data-act="addPerson">شخص أو جهة جديدة</button>');
   };
 
