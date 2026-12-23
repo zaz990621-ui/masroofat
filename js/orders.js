@@ -49,37 +49,61 @@
     return p.join(' · ');
   }
 
-  /* ---- بطاقة طلبية ببنودها ---- */
-  var B = 'style="border:1px solid #cfd6e4;background:#fff;border-radius:8px;padding:5px 10px;font-size:13px;margin-inline-start:6px"', BP = 'style="border:0;background:#2f6fed;color:#fff;border-radius:8px;padding:5px 12px;font-size:13px;margin-inline-start:6px"';
-  function btn(act, o, i, label, prim) { return '<button ' + (prim ? BP : B) + ' data-act="' + act + '" data-id="' + o.id + '" data-i="' + i + '">' + label + '</button>'; }
-  function card(o, link) {
-    var r = o.order, z = items(o), l = late(o), h = '';
-    h += '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><div style="font-size:15px">' + title(o) + (l ? ' <span class="pill" style="background:#fde7e7;color:#a12626">متأخر</span>' : '') + '</div>';
-    h += '<div style="font-size:12px;color:#5b6475">دُفع ' + UI.dateShort(o.date) + (isDone(o) ? '' : ' · منذ ' + UI.ar(days(o)) + ' يوماً') + (r.expected ? ' · المتوقع ' + UI.dateShort(r.expected) : '') + '</div><div style="font-size:12px;color:#5b6475">' + sumLine(o) + '</div></div><div style="font-size:18px">' + f2(o.amount) + '</div></div>';
-    z.forEach(function (x) {
-      var name = x.sh.desc || (E.item(UI.st, o.itemId) || {}).name || 'البند', st = x.st, tx = '', ac = '';
-      if (st === 'w') { tx = 'بانتظار الوصول'; ac = btn('ordDo', o, x.i, 'وصل', 1) + btn('ordCancel', o, x.i, 'ألغِ') + btn('ordReturn', o, x.i, 'استرجع'); }
-      else if (st === 'a') { tx = 'وصل ' + UI.dateShort(x.it.d); ac = btn('ordUndo', o, x.i, 'تراجع'); }
-      else if (st === 'x') { tx = (x.it.why === 'c' ? 'أُلغي' : 'استُرجع') + ' · ينتظر استرداد ' + f2(x.left); ac = btn('ordRefund', o, x.i, 'استرددت', 1) + btn('ordUndo', o, x.i, 'تراجع'); }
-      else { tx = (x.it.why === 'c' ? 'أُلغي' : 'استُرجع') + ' · استُرد ' + f2(x.it.owed); }
-      h += '<div style="border-top:1px solid #e6eaf2;margin-top:8px;padding-top:8px"><div style="display:flex;justify-content:space-between"><span>' + esc(name) + (x.sh.q > 1 ? ' × ' + UI.ar(x.sh.q) : '') + '</span><span style="color:#5b6475">' + f2(x.sh.amt) + '</span></div><div style="font-size:12px;color:#5b6475">' + tx + '</div>' + (ac ? '<div style="margin-top:6px;text-align:end">' + ac + '</div>' : '') + '</div>';
-    });
-    if (z.filter(function (x) { return x.st === 'w'; }).length > 1) h += '<div style="margin-top:10px;text-align:end">' + btn('ordAll', o, 0, 'وصلت كلها', 1) + '</div>';
-    if (link) h += '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>تفاصيل العملية</span>' + UI.ic('chev', 18) + '</button>';
+  /* ---- العرض: بطاقات مطوية، شريط تقدم مقسّم بعدد البنود، والبنود تظهر عند الفتح ---- */
+  function dd(a, b) { return Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000); }
+  function tone(o) { var z = items(o); if (isDone(o)) return 'done'; if (late(o)) return 'late'; if (z.some(function (x) { return x.st === 'x'; }) && !waiting(o).length) return 'refund'; return 'wait'; }
+  function chip(o) {
+    var t = tone(o), r = o.order, td = UI.today();
+    if (t === 'done') return 'مكتملة';
+    if (t === 'refund') return 'ينتظر استرداداً';
+    if (r.expected && r.expected < td) return (function (n) { return n === 1 ? 'تأخرت يوماً' : n === 2 ? 'تأخرت يومين' : 'تأخرت ' + UI.ar(n) + (n <= 10 ? ' أيام' : ' يوماً'); })(dd(td, r.expected));
+    if (r.expected) { var n = dd(r.expected, td); return n === 0 ? 'تصل اليوم' : n === 1 ? 'تصل غداً' : n === 2 ? 'تصل بعد يومين' : 'تصل بعد ' + UI.ar(n) + (n <= 10 ? ' أيام' : ' يوماً'); }
+    return 'منذ ' + UI.ar(days(o)) + ' يوماً';
+  }
+  function seg(o) { return '<span class="odseg">' + items(o).map(function (x) { return '<i class="' + x.st + '"></i>'; }).join('') + '</span>'; }
+  function line(o) {
+    var z = items(o), n = z.length, ok = z.filter(function (x) { return x.st === 'a' || x.st === 'r'; }).length;
+    return n === 1 ? (z[0].st === 'w' ? 'بانتظار الوصول' : z[0].st === 'a' ? 'وصل' : z[0].st === 'x' ? 'بانتظار الاسترداد' : 'استُرد') : 'حُسم ' + UI.ar(ok) + ' من ' + UI.ar(n);
+  }
+  function ib(act, o, i, label, cls) { return '<button class="odb ' + (cls || '') + '" data-act="' + act + '" data-id="' + o.id + '" data-i="' + i + '">' + label + '</button>'; }
+  function rowOf(o, x) {
+    var name = x.sh.desc || (E.item(UI.st, o.itemId) || {}).name || 'البند', st = x.st, tx, ac = '', more = '';
+    if (st === 'w') { tx = 'بانتظار الوصول'; ac = ib('ordDo', o, x.i, 'وصل', 'p') + '<button class="odm" data-act="ordMore" data-id="' + o.id + '" data-i="' + x.i + '" aria-label="المزيد">⋯</button>'; if (UI.ordMore === o.id + ':' + x.i) more = '<div class="odmore">' + ib('ordCancel', o, x.i, 'ألغِ البند') + ib('ordReturn', o, x.i, 'استرجع') + '</div>'; }
+    else if (st === 'a') { tx = 'وصل ' + UI.dateShort(x.it.d); ac = ib('ordUndo', o, x.i, 'تراجع', 'g'); }
+    else if (st === 'x') { tx = (x.it.why === 'c' ? 'أُلغي' : 'استُرجع') + ' · ينتظر ' + f2(x.left); ac = ib('ordRefund', o, x.i, 'استرددت', 'p') + ib('ordUndo', o, x.i, 'تراجع', 'g'); }
+    else { tx = (x.it.why === 'c' ? 'أُلغي' : 'استُرجع') + ' · استُرد ' + f2(x.it.owed); }
+    return '<div class="odi ' + st + '"><span class="dot"></span><div class="odn"><div>' + esc(name) + (x.sh.q > 1 ? ' <small>× ' + UI.ar(x.sh.q) + '</small>' : '') + '</div><small>' + tx + '</small></div><div class="oda2">' + f2(x.sh.amt) + '</div><div class="odac">' + ac + '</div>' + more + '</div>';
+  }
+  function card(o, force) {
+    var r = o.order, t = tone(o), op = force || UI.ordOpen === o.id, h = '';
+    h += '<div class="od ' + t + (op ? ' open' : '') + '"><button class="odh" data-act="ordTog" data-id="' + o.id + '"><div class="odt"><b>' + (o.supplier ? esc(o.supplier) : title(o)) + '</b><span class="odchip">' + chip(o) + '</span></div>';
+    h += '<div class="ods"><span>' + (o.supplier ? title(o).replace(/ · .*$/, '') + ' · ' : '') + line(o) + ' · ' + UI.dateShort(o.date) + '</span><span class="odm2">' + f2(o.amount) + '</span></div>' + seg(o) + '</button>';
+    if (op) {
+      h += '<div class="odbody">' + items(o).map(function (x) { return rowOf(o, x); }).join('');
+      if (waiting(o).length > 1) h += '<button class="odall" data-act="ordAll" data-id="' + o.id + '" data-i="0">وصلت كلها</button>';
+      h += '<button class="odlink" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'>تفاصيل العملية ' + UI.ic('chev', 16) + '</button></div>';
+    }
     return h + '</div>';
   }
   S.orders = function () {
-    var op = open().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), dn = orders().filter(isDone).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 10);
-    var h = '<div class="sect">مفتوحة ' + UI.ar(op.length) + '</div>' + (op.map(function (o) { return card(o, 1); }).join('') || '<div class="empty">لا طلبيات مفتوحة. فعّل «طلبية بانتظار الوصول» من خيارات المصروف.</div>');
-    if (dn.length) h += '<div class="sect">مكتملة</div>' + dn.map(function (o) { return card(o, 1); }).join('');
+    var all = orders(), op = open(), dn = all.filter(isDone).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 10);
+    var nItems = op.reduce(function (t, o) { return t + waiting(o).length; }, 0), nLate = op.filter(late).length;
+    var h = '<div class="odsum"><div><b>' + UI.ar(op.length) + '</b><span>طلبية مفتوحة</span></div><div><b>' + UI.ar(nItems) + '</b><span>بند بانتظار الوصول</span></div><div class="' + (nLate ? 'bad' : '') + '"><b>' + UI.ar(nLate) + '</b><span>متأخرة</span></div></div>';
+    var rank = { late: 0, refund: 1, wait: 2 }, srt = function (a, b) { var x = rank[tone(a)] - rank[tone(b)]; return x || ((a.order.expected || a.date) < (b.order.expected || b.date) ? -1 : 1); };
+    op.sort(srt);
+    h += op.length ? op.map(function (o) { return card(o); }).join('') : '<div class="empty">لا طلبيات مفتوحة. فعّل «طلبية بانتظار الوصول» من خيارات المصروف.</div>';
+    if (dn.length) h += '<button class="msec' + (UI.ordDone ? ' open' : '') + '" data-act="ordDoneTog">المكتملة (' + UI.ar(dn.length) + ')' + UI.ic('chev', 18) + '</button>' + (UI.ordDone ? dn.map(function (o) { return card(o); }).join('') : '');
     return UI.page('طلبياتي', h + UI.err());
   };
   S.orderOne = function (p) {
     var o = E.op(UI.st, p.id); if (!o || !o.order) return UI.page('طلبية', '<div class="empty">غير موجود</div>');
     return UI.page('طلبية', card(o, 1) + UI.err());
   };
+  UI.extra.ordTog = function (t) { UI.ordOpen = UI.ordOpen === t.dataset.id ? '' : t.dataset.id; UI.ordMore = ''; UI.render(); };
+  UI.extra.ordMore = function (t) { var k = t.dataset.id + ':' + t.dataset.i; UI.ordMore = UI.ordMore === k ? '' : k; UI.render(); };
+  UI.extra.ordDoneTog = function () { UI.ordDone = !UI.ordDone; UI.render(); };
   function act(t, fn, msg) { var o = E.op(UI.st, t.dataset.id), i = +t.dataset.i; norm(o); fn(o, o.order.items[i], i); stamp(o).then(function () { if (msg) UI.toast(msg); UI.render(); }); }
-  UI.extra.ordDo = function (t) { act(t, function (o, it) { it.s = 'a'; it.d = UI.today(); }, 'سُجّل الوصول'); };
+  UI.extra.ordDo = function (t) { act(t, function (o, it) { it.s = 'a'; it.d = UI.today(); UI.ordMore = ''; }, 'سُجّل الوصول'); };
   UI.extra.ordAll = function (t) { act(t, function (o) { o.order.items.forEach(function (it) { if (it.s === 'w') { it.s = 'a'; it.d = UI.today(); } }); }, 'سُجّل وصول الكل'); };
   UI.extra.ordUndo = function (t) { act(t, function (o, it) { it.s = 'w'; delete it.d; delete it.owed; delete it.why; delete it.at; }, 'أُعيد إلى الانتظار'); };
   function back(t, why) {
