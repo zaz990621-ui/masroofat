@@ -208,7 +208,7 @@
     h += '<div class="sect">المال</div>';
     h += row('settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، قسط السنوي، سقف الاحتياط');
     h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع');
-    h += row('settingsItems', 'البنود والميزانيات', 'الأسماء والوسوم ومعرّفات البند وميزانيات السنة');
+    h += row('settingsItems', 'البنود والميزانيات', 'الأسماء والوسوم وما يُسأل عنه عند الإدخال وميزانيات السنة');
     h += '<div class="sect">البيانات</div>';
     h += row('tools', 'الاستيراد والفحص والإصلاح', 'استيراد، تتبّع الفرق، ضبط الرصيد من الفعلي');
     h += '<div class="sect">عن التطبيق</div>';
@@ -275,7 +275,7 @@
       h += '<div class="row"><input class="inl" id="tg_' + t.id + '" value="' + esc(t.name) + '" style="width:50%;text-align:right"><span class="v" style="width:30%">' + (l.length ? f0(sum) + ' · ' + UI.ar(l.length) : '—') + '</span><button class="mini sec" data-act="archiveTag" data-item="' + it.id + '" data-id="' + t.id + '">' + (t.archived ? 'إظهار' : 'إخفاء') + '</button></div>';
     });
     h += '<button class="item" data-act="addTagTo" data-id="' + it.id + '"><span style="color:#1557b0">＋ وسم جديد</span></button>';
-    h += '<div class="sect">المعرّفات</div><button class="item" data-go="itemEnt" data-p=\'{"id":"' + it.id + '"}\'><span>معرّفات هذا البند<div class="s">' + (UI.entTypesOf(it).map(function (k) { return UI.ET[k]; }).join('، ') || 'لا شيء') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+    h += '<div class="sect">أغراضي وخدماتي</div><button class="item" data-go="itemEnt" data-p=\'{"id":"' + it.id + '"}\'><span>ما يُسأل عنه عند الإدخال<div class="s">' + (UI.entTypesOf(it).map(function (k) { return UI.ET[k]; }).join('، ') || 'لا شيء') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     return UI.page('وسوم ' + it.name, h, '<button class="cta" data-act="saveTags" data-id="' + it.id + '">حفظ</button>');
   };
   S.exceptional = function () {

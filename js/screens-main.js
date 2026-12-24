@@ -46,16 +46,16 @@
     var groups = [
       ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['orders', 'طلبياتي', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['closeMonth', 'إقفال الشهر', 0]]],
       ['أموالي', [['accountsView', 'حساباتي', 0], ['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['debts', 'الديون والسلف', nd]]],
-      ['معرّفاتي', [['entities', 'السيارات والأجهزة والخطوط والأشخاص', due], ['sites', 'المواقع والأرقام السرية', 0]]],
+      ['أغراضي وخدماتي', [['entities', 'أغراضي', due, { open: 'things' }], ['entities', 'خدماتي', 0, { open: 'services' }], ['sites', 'المواقع والأرقام السرية', 0]]],
       ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
     ];
     var open = UI.menuOpen || '';
     return UI.page('القائمة', groups.map(function (g, gi) {
       var nn = g[1].reduce(function (t, r) { return t + (r[2] || 0); }, 0), isOpen = open === g[0];
-      if (!g[0]) return '<div class="sect"></div>' + g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('');
+      if (!g[0]) return '<div class="sect"></div>' + g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"' + (r[3] ? ' data-p=\'' + JSON.stringify(r[3]) + '\'' : '') + '><span>' + r[1] + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('');
       return '<button class="msec' + (isOpen ? ' open' : '') + '" data-act="menuSec" data-k="' + g[0] + '"><span>' + g[0] + (nn && !isOpen ? '<span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(nn) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button><div class="mbody' + (isOpen ? ' open' : '') + '">' +
-        g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') + '</div>';
+        g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"' + (r[3] ? ' data-p=\'' + JSON.stringify(r[3]) + '\'' : '') + '><span>' + r[1] + (r[2] ? ' <span class="pill" style="background:#fde7e7;color:#a12626">' + UI.ar(r[2]) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') + '</div>';
     }).join(''));
   };
   UI.extra = UI.extra || {};

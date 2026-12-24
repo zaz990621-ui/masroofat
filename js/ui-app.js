@@ -50,6 +50,7 @@
     if (d.pick) {
       var it = E.item(s, d.pick);
       UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc(it.pot), note: '' };
+      if (UI.entPre) { UI.D.entityId = UI.entPre; UI.entPre = ''; }
       return UI.go('amount');
     }
     if (d.key) {

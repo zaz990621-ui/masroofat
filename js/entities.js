@@ -1,4 +1,4 @@
-/* المعرّفات والتقارير (المرحلة L)
+/* التقارير وأنواع سطور الصيانة (المرحلة L). الأغراض والخدمات في things.js
    - المعرّف: جهاز، خط جوال، اشتراك، رحلة… يُحفظ في مجموعة files بنوع kind:'entity' (يدخل في النسخ والاستعادة دون تغيير في التخزين).
    - السيارات تبقى في إعداداتها والأشخاص في قائمتهم، وتُعرض كلها معاً في شاشة «معرّفاتي» دون ترحيل بيانات.
    - العملية تحمل entityId (مثل carId). الأسطر قد تحمل ktype: part / labor / acc.
@@ -7,106 +7,12 @@
   'use strict';
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc, f0 = UI.f0, f2 = UI.f2, ar = UI.ar;
   UI.extra = UI.extra || {};
-  var ET = { device: 'جهاز', line: 'خط جوال', subscription: 'اشتراك', trip: 'رحلة', other: 'أخرى' };
-  var ETS = { device: 'الأجهزة', line: 'الخطوط', subscription: 'الاشتراكات', trip: 'الرحلات', other: 'أخرى' };
   var KT = { part: 'قطعة', labor: 'شغل يد', acc: 'ملحقات' };
   var R2 = function (n) { return Math.round(n * 100) / 100; };
-  UI.ET = ET; UI.KT = KT;
-
-  UI.entities = function () { return (UI.st.files || []).filter(function (f) { return f.kind === 'entity'; }); };
-  UI.entity = function (id) { return UI.entities().filter(function (e) { return e.id === id; })[0]; };
-  UI.entName = function (id) { var e = UI.entity(id); return e ? e.name : ''; };
-  /* أنواع المعرّفات المعروضة عند إدخال بند: من إعداد البند، وإلا افتراضي بالاسم */
-  UI.entTypesOf = function (it) {
-    if (!it) return [];
-    if (Array.isArray(it.entTypes)) return it.entTypes;
-    var n = it.name || '', r = [];
-    if (n.indexOf('فواتير') >= 0) r = ['line', 'subscription', 'device'];
-    else if (n.indexOf('جوال') >= 0 || n.indexOf('صيانة') >= 0) r = ['device'];
-    else if (n.indexOf('سفر') >= 0 || n.indexOf('رحلة') >= 0) r = ['trip'];
-    else if (n.indexOf('اشتراك') >= 0) r = ['subscription'];
-    return r;
-  };
-  UI.lineKindsOn = function (it) { return !!it && (UI.entTypesOf(it).indexOf('device') >= 0 || (UI.isCarItem && UI.isCarItem(it))); };
-  UI.entRow = function (D, it) {
-    var ts = UI.entTypesOf(it); if (!ts.length) return '';
-    var l = UI.entities().filter(function (e) { return !e.archived && ts.indexOf(e.etype) >= 0; });
-    var h = UI.rowSel('المعرّف', 'entityId', [{ v: '', t: 'بدون' }].concat(l.map(function (e) { return { v: e.id, t: e.name + ' · ' + ET[e.etype] }; })), D.entityId || '');
-    h += '<div class="chips"><button class="chip" data-act="entNewFrom">＋ معرّف جديد</button></div>';
-    return h;
-  };
-  function entOps(id) { return UI.st.ops.filter(function (o) { return !o.voided && o.entityId === id; }); }
-  function net(o) {
-    if (o.kind === 'expense') return o.documentOnly ? 0 : o.amount;
-    if (o.kind === 'refund') return -o.amount;
-    return 0;
-  }
-  function total(list) { return R2(list.reduce(function (t, o) { return t + net(o); }, 0)); }
-
-  /* ---------- معرّفاتي ---------- */
-  S.entities = function () {
-    var s = UI.st, h = '', open = UI.entOpen || '';
-    var sec = function (k, title, n, body) {
-      var on = open === k;
-      return '<button class="msec' + (on ? ' open' : '') + '" data-act="entSec" data-k="' + k + '"><span>' + title + '<span class="pill" style="background:#eef1f6;color:#5b6475">' + UI.ar(n) + '</span></span>' + UI.ic('chev', 18) + '</button><div class="mbody' + (on ? ' open' : '') + '">' + (on ? body : '') + '</div>';
-    };
-    var cars = UI.cars ? UI.cars() : [];
-    h += sec('cars', 'السيارات', cars.length, cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') || '<div class="empty" style="font-size:13px">لا سيارات</div>');
-    Object.keys(ETS).forEach(function (k) {
-      var l = UI.entities().filter(function (e) { return e.etype === k && !e.archived; });
-      if (!l.length && k === 'other') return;
-      h += sec(k, ETS[k], l.length, l.map(function (e) {
-        var ops = entOps(e.id), yr = E.yearOf(UI.today());
-        var ty = total(ops.filter(function (o) { return E.yearOf(o.date) === yr; }));
-        return '<button class="item" data-go="entity" data-p=\'{"id":"' + e.id + '"}\'><span>' + esc(e.name) + '<div class="s">' + (ops.length ? UI.ar(ops.length) + ' عملية · هذه السنة ' + f0(ty) : 'بلا عمليات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
-      }).join('') + '<button class="item" data-act="entNew" data-t="' + k + '"><span style="color:#1557b0">＋ ' + ET[k] + ' جديد</span></button>');
-    });
-    h += sec('people', 'الأشخاص', s.people.length, '<button class="item" data-go="people"><span>العائلة والموردون والأشخاص</span>' + UI.ic('chev', 18) + '</button>');
-    h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports"><span>تقارير حسب المعرّف أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
-    return UI.page('معرّفاتي', h);
-  };
-  UI.extra.entSec = function (t) { UI.entOpen = UI.entOpen === t.dataset.k ? '' : t.dataset.k; UI.render(); };
-  UI.extra.entNew = function (t) { UI.D = { entype: t.dataset.t || 'device', entname: '' }; UI.go('entityNew', {}); };
-  UI.extra.entNewFrom = function () { var D = UI.D; D._ret = 1; D.entype = (UI.entTypesOf(E.item(UI.st, D.itemId))[0]) || 'device'; D.entname = ''; UI.go('entityNew', {}); };
-  S.entityNew = function () {
-    var D = UI.D, h = UI.err() + UI.rowSel('النوع', 'entype', Object.keys(ET).map(function (k) { return { v: k, t: ET[k] }; }), D.entype || 'device') + UI.rowText('الاسم', 'entname', D.entname || '', 'مثال: آيفون عزيز، خط STC، نتفلكس');
-    return UI.page('معرّف جديد', h, '<button class="cta" data-act="entSave">حفظ</button>');
-  };
-  UI.extra.entSave = function () {
-    var D = UI.D, nm = (D.entname || '').trim();
-    if (!nm) { UI.cur.err = ['اكتب الاسم']; return UI.render(); }
-    if (UI.entities().some(function (e) { return e.etype === D.entype && e.name === nm && !e.archived; })) { UI.cur.err = ['موجود بنفس الاسم']; return UI.render(); }
-    var e = { id: E.newId('en'), kind: 'entity', etype: D.entype || 'device', name: nm, createdAt: new Date().toISOString() };
-    UI.st.files = UI.st.files || []; UI.st.files.push(e);
-    UI.save({ files: 1 }).then(function () { if (D._ret) { D.entityId = e.id; delete D._ret; } UI.toast('أُضيف'); UI.back(); });
-  };
-  S.entity = function (p) {
-    var e = UI.entity(p.id); if (!e) return UI.page('معرّف', '<div class="empty">غير موجود</div>');
-    var ops = entOps(e.id).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), yr = E.yearOf(UI.today());
-    var h = '<div class="card" style="text-align:center"><div style="font-size:13px;color:#5b6475">' + ET[e.etype] + '</div><div style="font-size:34px;font-weight:300">' + f2(total(ops)) + '</div><div style="font-size:13px;color:#5b6475">الإجمالي · هذه السنة ' + f2(total(ops.filter(function (o) { return E.yearOf(o.date) === yr; }))) + ' · ' + UI.ar(ops.length) + ' عملية</div></div>';
-    h += ops.slice(0, 30).map(function (o) { var it = E.item(UI.st, o.itemId); return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + esc(it ? it.name : '') + (o.supplier ? ' · ' + esc(o.supplier) : '') + '<div class="s">' + UI.dateShort(o.date) + '</div></span><span class="amt">' + f2(net(o)) + '</span></button>'; }).join('') || '<div class="empty">لا عمليات بعد. اختره عند إدخال مصروف.</div>';
-    h += '<div class="sect">إدارة</div><div class="row"><span class="l">الاسم</span><input class="inl" id="entname" value="' + esc(e.name) + '" style="width:60%;text-align:right"></div>';
-    h += '<button class="item" data-act="entRename" data-id="' + e.id + '"><span style="color:#1557b0">حفظ الاسم</span></button><button class="item" data-act="entArchive" data-id="' + e.id + '"><span style="color:#a12626">أرشفة المعرّف</span></button>';
-    return UI.page(e.name, h);
-  };
-  UI.extra.entRename = function (t) { var e = UI.entity(t.dataset.id), v = (UI.D.entname || '').trim(); if (!e || !v) return; e.name = v; UI.save({ files: 1 }).then(function () { UI.toast('حُفظ'); UI.render(); }); };
-  UI.extra.entArchive = function (t) { var e = UI.entity(t.dataset.id); if (!e || !confirm('أرشفة «' + e.name + '»؟ تبقى عملياته وتختفي من القوائم.')) return; e.archived = true; UI.save({ files: 1 }).then(function () { UI.back(); }); };
-
-  /* معرّفات البند: أي الأنواع تظهر عند إدخاله */
-  S.itemEnt = function (p) {
-    var it = E.item(UI.st, p.id), on = UI.entTypesOf(it);
-    var h = '<div style="font-size:13px;color:#5b6475;padding:4px 2px 10px">اختر أنواع المعرّفات التي تُسأل عنها عند إدخال «' + esc(it.name) + '» في الشاشة الأولى. السيارات لها إعدادها الخاص.</div>';
-    h += Object.keys(ET).map(function (k) { return '<button class="item" data-act="itemEntTog" data-id="' + it.id + '" data-t="' + k + '"><span>' + ET[k] + '</span><span class="pill" style="' + (on.indexOf(k) >= 0 ? 'background:#dff3e7;color:#1a6b43' : 'background:#eef0f4;color:#6b7385') + '">' + (on.indexOf(k) >= 0 ? 'مفعّل' : 'متوقف') + '</span></button>'; }).join('');
-    return UI.page('معرّفات ' + it.name, h);
-  };
-  UI.extra.itemEntTog = function (t) {
-    var it = E.item(UI.st, t.dataset.id), on = UI.entTypesOf(it).slice(), k = t.dataset.t, i = on.indexOf(k);
-    if (i >= 0) on.splice(i, 1); else on.push(k);
-    it.entTypes = on; UI.save({ items: 1 }).then(function () { UI.render(); });
-  };
+  UI.KT = KT;
 
   /* ---------- التقارير ---------- */
-  var DIMS = [['supplier', 'المورّد'], ['product', 'المنتج'], ['tag', 'الوسم'], ['entity', 'المعرّف'], ['item', 'البند'], ['ktype', 'نوع السطر']];
+  var DIMS = [['supplier', 'المورّد'], ['product', 'المنتج'], ['tag', 'الوسم'], ['entity', 'الغرض أو الخدمة'], ['item', 'البند'], ['ktype', 'نوع السطر']];
   var PERS = [['month', 'هذا الشهر'], ['m3', '3 أشهر'], ['year', 'هذه السنة'], ['all', 'الكل']];
   UI.RP = UI.RP || { dim: 'supplier', per: 'year' };
   function range(per) {
@@ -130,7 +36,7 @@
     if (dim === 'item') return [{ key: it ? it.name : '؟', amt: a }];
     if (dim === 'entity') {
       var nm = src.entityId ? UI.entName(src.entityId) : '', c = src.carId && (UI.cars ? UI.cars() : []).filter(function (x) { return x.id === src.carId; })[0];
-      return [{ key: nm || (c ? c.name : '') || 'بدون معرّف', amt: a }];
+      return [{ key: nm || (c ? c.name : '') || 'بدون غرض أو خدمة', amt: a }];
     }
     var sh = lineShares({ details: src.details, amount: o.amount });
     if (!sh) {
