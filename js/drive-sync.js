@@ -1,5 +1,5 @@
 /* النسخ التلقائي إلى درايف (المرحلة C2): رفع فقط.
-   - يقرأ بياناتك ولا يكتب فيها، ولا يحذف شيئاً، ولا يرفع صوراً ولا مرفقات (D3 لاحقاً).
+   - يقرأ بياناتك ولا يكتب فيها إلا علامة الرفع على المرفق (fid وupAt). المرفقات (D3) تُرفع إلى masroofat/attachments/YYYY-MM ملفاً لكل مرفق، ويُحذف الأصل المحلي بعد 30 يوماً من تحقق الرفع والحجم.
    - المجلد: masroofat/backups. ملف لكل شهر للعمليات (ops-YYYY-MM.json)، ملف لكل سنة للأرشيف (archive-YYYY.json)، وملف state.json لبقية البيانات.
    - يُحدَّث كل ملف في مكانه، ولا يُرفع إلا الملف الذي تغيّر محتواه (مقارنة بصمة SHA-256).
    - الصلاحية drive.file فقط: الملفات التي ينشئها التطبيق.
@@ -90,7 +90,7 @@
     return Promise.all(names.map(function (n) {
       var ds = JSON.stringify(parts[n].data); out.strs[n] = ds;
       return sha(ds + '|' + JSON.stringify(parts[n].meta)).then(function (h) { out.hashes[n] = h; if (st.hashes[n] !== h) out.names.push(n); });
-    })).then(function () { out.names.sort(); return out; });
+    })).then(function () { out.names.sort(); return pendingAtt(); }).then(function (l) { out.att = l; return out; });
   }
   function refresh() {
     if (!UI.st || !UI.store || busy) return Promise.resolve(P);
@@ -183,7 +183,7 @@
     if (busy) return Promise.resolve();
     busy = true; st.err = ''; save(); repaint();
     var n = 0, total = 0;
-    return retry(ensureFolders, 'folders').then(function () { return retry(verify, 'verify'); }).then(compute).then(function (x) {
+    return retry(ensureFolders, 'folders').then(function () { return retry(verify, 'verify'); }).then(syncAtt).then(compute).then(function (x) {
       P = x; total = x.total;
       return x.names.reduce(function (pr, name) { return pr.then(function () { var t0 = Date.now(); return retry(function () { return upOne(name, x); }, name).then(function () { n++; log(name + ': ' + Math.round(bytes(x.strs[name]) / 1024) + ' ك.ب في ' + ((Date.now() - t0) / 1000).toFixed(1) + ' ث'); }); }); }, Promise.resolve());
     }).then(function () {
@@ -200,6 +200,111 @@
     }).then(function () { busy = false; return refresh(); }).then(function () { repaint(); });
   }
 
+
+  /* ================= D3: المرفقات ================= */
+  var AT = 'attachments', DROP_DAYS = 30;
+  function allAtt() {
+    var l = [];
+    ((UI.st && UI.st.ops) || []).forEach(function (o) {
+      var m = String(o.date || '').slice(0, 7) || 'undated';
+      (o.att || []).forEach(function (a) { l.push({ a: a, o: o, m: m }); });
+      (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { l.push({ a: a, o: o, m: m }); }); });
+    });
+    return l;
+  }
+  /* ما له ملف محلي ولم يُرفع بعد */
+  function pendingAtt() {
+    if (!UI.store || !UI.store.blobKeys) return Promise.resolve([]);
+    return UI.store.blobKeys().then(function (keys) { var k = {}; (keys || []).forEach(function (x) { k[x] = 1; }); return allAtt().filter(function (x) { return !x.a.fid && k[x.a.id]; }); }).catch(function () { return []; });
+  }
+  function attCounts() {
+    var l = allAtt(); return { total: l.length, up: l.filter(function (x) { return x.a.fid; }).length, dropped: l.filter(function (x) { return x.a.dropped; }).length, pending: P && P.att ? P.att.length : 0 };
+  }
+  function attFolder(month) {
+    st.folder.att = st.folder.att || {};
+    if (st.folder.att[month]) return Promise.resolve(st.folder.att[month]);
+    var r = st.folder.attRoot ? Promise.resolve(st.folder.attRoot) : folder(AT, st.folder.root).then(function (id) { st.folder.attRoot = id; save(); return id; });
+    return r.then(function (root) { return folder(month, root); }).then(function (id) { st.folder.att[month] = id; save(); return id; });
+  }
+  function sendBin(existingId, name, parent, rec) {
+    var b = 'da' + Date.now(), meta = existingId ? { appProperties: { dev: devId() } } : { name: name, parents: [parent], mimeType: rec.type, appProperties: { dev: devId() } };
+    var body = new Blob(['--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: ' + rec.type + '\r\n\r\n', new Blob([rec.buf], { type: rec.type }), '\r\n--' + b + '--']);
+    return api((existingId ? U + '/' + existingId : U) + '?uploadType=multipart&fields=' + FIELDS, { method: existingId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body });
+  }
+  function upAttOne(x) {
+    return UI.store.getBlob(x.a.id).then(function (rec) {
+      if (!rec || !rec.buf) return 'skip';
+      var name = x.a.id + '.' + (rec.type === 'application/pdf' ? 'pdf' : 'jpg'), want = rec.buf.byteLength;
+      var run = function () {
+        return attFolder(x.m).then(function (fid) {
+          var q = "name='" + name + "' and '" + fid + "' in parents and trashed=false";
+          return api(D + '?q=' + encodeURIComponent(q) + '&fields=files(id,size)').then(function (r) {
+            var ex = r.files && r.files[0];
+            return ex && Number(ex.size) === want ? ex : sendBin(ex ? ex.id : null, name, fid, rec);
+          });
+        });
+      };
+      return run().catch(function (e) { if (e.code === 404) { st.folder.att = {}; delete st.folder.attRoot; save(); return run(); } throw e; }).then(function (f) {
+        if (Number(f.size) !== want) throw new Error('حجم المرفق المرفوع (' + f.size + ') لا يطابق المحلي (' + want + ')');
+        x.a.fid = f.id; x.a.upAt = new Date().toISOString(); x.a.dsize = want; return 'ok';
+      });
+    });
+  }
+  function seq(list, fn) { return list.reduce(function (pr, x) { return pr.then(function () { return fn(x); }); }, Promise.resolve()); }
+  /* يرفع كل ما ينتظر، ثم يحذف الأصل المحلي لما مضى على رفعه 30 يوماً وتأكد حجمه في درايف */
+  function syncAtt() {
+    var changed = {}, up = 0, fail = 0, freed = 0;
+    return pendingAtt().then(function (list) {
+      return seq(list, function (x) {
+        return retry(function () { return upAttOne(x); }, 'مرفق').then(function (r) { if (r === 'ok') { up++; changed[x.o.id] = x.o; } }).catch(function (e) {
+          if (e && e.message === 'NOTOKEN') throw e;
+          fail++; log('تعذّر رفع مرفق: ' + ((e && e.message) || 'خطأ').slice(0, 90));
+        });
+      });
+    }).then(function () {
+      var cut = Date.now() - DROP_DAYS * 86400000;
+      var c = allAtt().filter(function (x) { return x.a.fid && x.a.upAt && Date.parse(x.a.upAt) < cut && !x.a.dropped; });
+      return seq(c, function (x) {
+        return api(D + '/' + x.a.fid + '?fields=id,size,trashed').then(function (f) {
+          if (f.trashed || Number(f.size) !== x.a.dsize) { log('مرفق في درايف لا يطابق، أُبقي الأصل المحلي'); return; }
+          return UI.store.getBlob(x.a.id).then(function (rec) {
+            var fin = function () { x.a.dropped = 1; changed[x.o.id] = x.o; freed++; };
+            if (!rec || !rec.buf) return fin();
+            rec.buf = null; rec.dropped = 1; return UI.store.putBlob(rec).then(fin);
+          });
+        }).catch(function (e) { if (e && e.message === 'NOTOKEN') throw e; if (e && e.code === 404) { log('مرفق غير موجود في درايف، أُبقي الأصل المحلي'); return; } log('تعذّر التحقق من مرفق: ' + ((e && e.message) || '').slice(0, 80)); });
+      });
+    }).then(function () {
+      var ops = Object.keys(changed).map(function (k) { return changed[k]; });
+      return (ops.length ? UI.save({ ops: ops }) : Promise.resolve()).then(function () {
+        if (up || freed || fail) log('المرفقات: رُفع ' + up + (freed ? '، فُرّغ من الجوال ' + freed : '') + (fail ? '، تعذّر ' + fail : ''));
+        st.attFail = fail; save();
+      });
+    });
+  }
+  /* واجهة لعارض المرفقات: جلب الأصل من درايف عند الضغط */
+  UI.drive = {
+    has: hasToken,
+    ask: function (cb) {
+      if (hasToken()) return cb();
+      if (!ready()) { loadGis().then(function () { client(); UI.toast('المكتبة جاهزة، اضغط مرة ثانية'); }).catch(function (e) { UI.toast(e.message); }); return; }
+      ask(cb);
+    },
+    fetchFile: function (fid) {
+      return fetch(D + '/' + fid + '?alt=media', { headers: { Authorization: 'Bearer ' + tok().t } }).then(function (r) {
+        if (r.status === 401) { ls(K.tok, null); throw new Error('انتهت الموافقة، اضغط مرة ثانية'); }
+        if (r.status === 404) throw new Error('الملف محذوف من درايف');
+        if (!r.ok) throw new Error('خطأ ' + r.status);
+        return r.arrayBuffer();
+      });
+    },
+    trash: function (fid) {
+      if (!fid || !hasToken()) return Promise.resolve(false);
+      return api(D + '/' + fid + '?fields=id', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).then(function () { return true; }, function () { return false; });
+    },
+    counts: attCounts
+  };
+
   /* ---------- متى يُطلب الرفع ---------- */
   function dueNow() {
     if (st.freq === 'manual') return false; if (!st.lastOk || !st.lastDay) return true;
@@ -207,7 +312,7 @@
     return st.freq === 'weekly' ? days >= 7 : days >= 1;
   }
   function tryAuto(gesture) {
-    if (!UI.st || busy || st.guard || !st.auto || !P || !P.names.length || !dueNow()) return;
+    if (!UI.st || busy || st.guard || !st.auto || !P || !(P.names.length || (P.att || []).length) || !dueNow()) return;
     if (hasToken()) return void sync();
     if (!gesture) { if (!ready()) loadGis().catch(function () {}); return; }
     if (!ready() || Date.now() - lastAsk < 600000) return;
@@ -232,7 +337,7 @@
       var dis = UI.st.settings.dismissed || {}, key = 'ds-' + UI.today(), text = '';
       if (UI.st.ops.length && st.freq !== 'manual' && !dis[key]) {
         if (!st.lastOk) text = 'لم تُرفع نسخة إلى درايف بعد';
-        else if (P && P.names.length) {
+        else if (P && (P.names.length || (P.att || []).length)) {
           var d = Math.round((Date.parse(UI.today() + 'T00:00:00Z') - Date.parse(st.lastDay + 'T00:00:00Z')) / 86400000);
           if (d >= (st.freq === 'weekly' ? 9 : 2)) text = 'لم يُرفع إلى درايف منذ ' + d + ' أيام';
         }
@@ -247,7 +352,7 @@
     if (busy) return { c: '#b26a00', t: 'جارٍ الرفع… ابقَ في التطبيق حتى ينتهي' };
     if (st.err) return { c: '#c0392b', t: st.err };
     if (!st.lastOk) return { c: '#c0392b', t: 'لم يُرفع شيء بعد' };
-    if (P && P.names.length) return { c: '#b26a00', t: 'بانتظار الرفع: ' + P.names.length + ' ملف تغيّر' + (st.auto && !st.guard && st.freq !== 'manual' && !dueNow() ? (st.freq === 'weekly' ? ' · مؤجل تلقائياً حتى يمضي 7 أيام' : ' · مؤجل تلقائياً إلى الغد') + '، أو اضغط «ارفع الآن»' : '') };
+    if (P && (P.names.length || (P.att || []).length)) return { c: '#b26a00', t: 'بانتظار الرفع: ' + (P.names.length ? P.names.length + ' ملف تغيّر' : '') + (P.names.length && (P.att || []).length ? ' و' : '') + ((P.att || []).length ? (P.att || []).length + ' مرفق' : '') + (st.auto && !st.guard && st.freq !== 'manual' && !dueNow() ? (st.freq === 'weekly' ? ' · مؤجل تلقائياً حتى يمضي 7 أيام' : ' · مؤجل تلقائياً إلى الغد') + '، أو اضغط «ارفع الآن»' : '') };
     return { c: '#1f8f5a', t: 'كل شيء مرفوع' };
   }
   S.driveSync = function () {
@@ -257,13 +362,15 @@
     else ts = 'الموافقة منتهية: تُطلب تلقائياً عند أول لمسة حين يستحق الرفع، أو بزر «ارفع الآن»';
     var h = '<div class="card"><b style="color:' + s.c + '">' + esc(s.t) + '</b>';
     h += '<div style="font-size:13px;color:#5b6475;margin-top:6px">' + (st.lastOk ? 'آخر رفع ناجح: ' + esc(clock(st.lastOk)) + (st.lastRun ? ' (رُفع ' + st.lastRun.up + ' من ' + st.lastRun.total + ' ملف)' : '') : 'لم يتم رفع بعد') + '</div>';
-    h += '<div style="font-size:13px;color:#5b6475;margin-top:4px">' + esc(ts) + '</div></div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin-top:4px">' + esc(ts) + '</div>';
+    var ac = attCounts(); if (ac.total) h += '<div style="font-size:13px;color:#5b6475;margin-top:4px">المرفقات: ' + ac.total + ' · في درايف ' + ac.up + ' · بانتظار الرفع ' + ac.pending + (ac.dropped ? ' · الأصل محذوف من الجوال ' + ac.dropped : '') + (st.attFail ? ' · تعذّر ' + st.attFail : '') + '</div>';
+    h += '</div>';
     if (st.guard) h += '<div class="card" style="border:1px solid #c0392b"><div style="font-size:13px;line-height:1.7">إن كان هذا هو جوالك الأساسي وتريد أن تحلّ نسخته محل نسخة الجهاز الآخر في درايف، اضغط الزر. وإن كان هذا جهازاً ثانوياً أو للتجربة فلا تضغط.</div><button class="cta" data-act="dsTakeover" style="margin-top:8px">نعم، اجعل هذا الجهاز مصدر النسخ</button></div>';
     h += '<div class="sect">التكرار</div>';
     [['daily', 'يومي (موصى به)'], ['weekly', 'كل 7 أيام'], ['manual', 'يدوي فقط']].forEach(function (f) { h += '<button class="cta ' + (st.freq === f[0] ? '' : 'sec') + '" data-act="dsFreq" data-v="' + f[0] + '">' + (st.freq === f[0] ? '✓ ' : '') + f[1] + '</button>'; });
     h += '<div class="sect">الرفع عند أول لمسة</div>';
     h += '<button class="cta ' + (st.auto ? '' : 'sec') + '" data-act="dsAuto">' + (st.auto ? '✓ مفعّل: يُطلب عند أول لمسة بعد الفتح' : 'متوقف: استخدم زر «ارفع الآن»') + '</button>';
-    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. هذا رفع فقط: لا يغيّر بياناتك ولا يحذف شيئاً، ولا يرفع الصور بعد. ابقَ في التطبيق أثناء الرفع، فخروجك منه يوقف الاتصال.</div>';
+    h += '<div style="font-size:13px;color:#5b6475;margin:12px 0;line-height:1.7">يرفع إلى مجلد ' + ROOT + '/' + SUB + ' في درايف: ملف لكل شهر للعمليات، وملف لكل سنة للأرشيف، وملف state.json للحسابات والبنود والإعدادات. يُحدَّث كل ملف في مكانه ولا يُرفع إلا ما تغيّر. والمرفقات (الصور وPDF) تُرفع إلى مجلد attachments ملفاً لكل مرفق في مجلد لكل شهر، وبعد 30 يوماً من رفعه والتحقق من حجمه يُحذف الأصل من الجوال ويبقى المصغّر. ابقَ في التطبيق أثناء الرفع، فخروجك منه يوقف الاتصال.</div>';
     h += '<div class="sect">استعادة</div><button class="item" data-go="driveRestore"><span>استعادة من درايف<div class="s">فحص النسخة ثم استبدال بيانات هذا الجهاز بها بعد تأكيدك</div></span>' + UI.ic('chev', 18) + '</button>';
     var l = jget(K.log, []);
     h += '<div class="sect">السجل</div>' + (l.length ? l.slice(0, 20).map(function (x) { return '<div class="item" style="font-size:13px;direction:rtl"><span>' + esc(x) + '</span></div>'; }).join('') : '<div class="empty">لا شيء بعد</div>');

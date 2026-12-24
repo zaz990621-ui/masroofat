@@ -1,6 +1,6 @@
 /* D1: مرفقات العمليات (صورة أو PDF). الصورة تُضغط عند الالتقاط ولا يُحفظ الأصل.
    الملفات في مخزن IndexedDB مستقل «blobs»، وفي العملية بيانات وصفية صغيرة فقط: op.att = [{id, kind, name, size, at}].
-   لا تدخل الملفات في نسخة JSON اليدوية؛ رفعها إلى درايف في المرحلة D3. */
+   لا تدخل الملفات في نسخة JSON اليدوية؛ تُرفع إلى درايف (D3) فتحمل بياناتها الوصفية fid وupAt وdsize، وبعد 30 يوماً من تحقق الرفع يُحذف الأصل المحلي (dropped) ويبقى المصغّر. */
 (function () {
   'use strict';
   var UI = window.UI, S = UI.screens, esc = UI.esc, ar = UI.ar;
@@ -108,7 +108,13 @@
     var big = document.getElementById('attbig');
     if (big && !big.dataset.done) {
       big.dataset.done = '1';
+      var fid = big.dataset.fid, kind = big.dataset.kind;
+      var remote = function (rec) {
+        var th = rec && rec.thumb ? '<img src="' + rec.thumb + '" style="width:60%;border-radius:14px;margin-top:10px;opacity:.8" alt="">' : '<div style="font-size:56px;margin-top:20px">📄</div>';
+        big.outerHTML = '<div id="attremote" style="text-align:center">' + th + '<div class="s" style="font-size:13px;color:#5b6475;margin:10px 0">الأصل محفوظ في درايف (حُذف من الجوال لتوفير المساحة)</div><button class="mini" data-act="attFetch" data-fid="' + fid + '" data-kind="' + kind + '">افتح الأصل من درايف</button></div>';
+      };
       UI.store.getBlob(big.dataset.id).then(function (rec) {
+        if ((!rec || !rec.buf) && fid) return remote(rec);
         if (!rec) { big.outerHTML = '<div class="empty">الملف غير متوفر على هذا الجهاز (ربما استُعيدت النسخة من ملف لا يحمل المرفقات).</div>'; return; }
         var u = URL.createObjectURL(new Blob([rec.buf], { type: rec.type }));
         if (rec.type === 'application/pdf') { big.outerHTML = '<div style="text-align:center;margin:30px 0"><div style="font-size:56px">📄</div><a class="mini" href="' + u + '" target="_blank" rel="noopener" style="display:inline-block;line-height:36px;text-decoration:none">فتح ملف PDF</a></div>'; }
@@ -116,6 +122,21 @@
       }, function () { big.outerHTML = '<div class="empty">تعذّر قراءة الملف.</div>'; });
     }
   }
+  /* جلب الأصل من درايف وعرضه دون حفظه على الجوال */
+  UI.extra.attFetch = function (t) {
+    var fid = t.dataset.fid, kind = t.dataset.kind, box = document.getElementById('attremote');
+    if (!UI.drive) return msg('ربط درايف غير متاح');
+    UI.drive.ask(function () {
+      msg('جارٍ جلب الأصل من درايف…');
+      UI.drive.fetchFile(fid).then(function (buf) {
+        var type = kind === 'pdf' ? 'application/pdf' : 'image/jpeg', u = URL.createObjectURL(new Blob([buf], { type: type }));
+        if (!box) return;
+        if (kind === 'pdf') box.innerHTML = '<div style="margin:30px 0"><div style="font-size:56px">📄</div><a class="mini" href="' + u + '" target="_blank" rel="noopener" style="display:inline-block;line-height:36px;text-decoration:none">فتح الملف</a></div>';
+        else box.innerHTML = '<img src="' + u + '" style="width:100%;border-radius:14px;margin-top:10px" alt="">';
+      }).catch(function (e) { msg(e && e.message ? e.message : 'تعذّر الجلب'); });
+    });
+  };
+
   var host = document.getElementById('app');
   if (host && window.MutationObserver) new MutationObserver(function () { hydrate(); }).observe(host, { childList: true, subtree: false });
 
@@ -170,13 +191,14 @@
   S.attView = function (p) {
     var list = p.line != null ? (p.oid ? ((((opOf(p.oid) || {}).details || [])[p.line] || {}).att || []) : (UI.D['la_' + p.line] || [])) : p.pending ? (UI.D.attPending || []) : ((opOf(p.oid) || {}).att || []), a = list.filter(function (x) { return x.id === p.aid; })[0];
     if (!a) return UI.page('المرفق', '<div class="empty">المرفق غير موجود</div>');
-    var h = '<img id="attbig" data-id="' + a.id + '" style="width:100%;border-radius:14px;margin-top:10px" alt="">' +
+    var h = '<img id="attbig" data-id="' + a.id + '"' + (a.fid ? ' data-fid="' + a.fid + '"' : '') + ' data-kind="' + (a.kind || '') + '" style="width:100%;border-radius:14px;margin-top:10px" alt="">' +
       '<div class="s" style="font-size:13px;color:#5b6475;margin-top:8px">' + esc(a.name) + ' · ' + mb(a.size) + ' ميغابايت</div>';
     return UI.page('المرفق', h, '<button class="cta danger" data-act="attDel" data-oid="' + (p.oid || '') + '" data-id="' + a.id + '" data-pending="' + (p.pending ? 1 : '') + '"' + (p.line != null ? ' data-line="' + p.line + '"' : '') + '>حذف المرفق</button>');
   };
   UI.extra.attDel = function (t) {
     if (!confirm('حذف هذا المرفق نهائياً من الجوال؟')) return;
-    var id = t.dataset.id;
+    var id = t.dataset.id, fidDel = (function () { var o0 = opOf(t.dataset.oid); if (!o0) return ''; var all = (o0.att || []).concat([].concat.apply([], (o0.details || []).map(function (d) { return d.att || []; }))); var m = all.filter(function (x) { return x.id === id; })[0]; return m && m.fid || ''; })();
+    if (fidDel && UI.drive) UI.drive.trash(fidDel);
     if (t.dataset.line && t.dataset.oid) { var oo = opOf(t.dataset.oid), dd = oo && (oo.details || [])[Number(t.dataset.line)]; if (!dd) return; dd.att = (dd.att || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.save({ ops: [oo] }).then(function () { msg('حُذف المرفق'); UI.back(); }); }
     if (t.dataset.line) { var ln = 'la_' + t.dataset.line; UI.D[ln] = (UI.D[ln] || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.back(); }
     if (t.dataset.pending) { UI.D.attPending = (UI.D.attPending || []).filter(function (x) { return x.id !== id; }); UI.store.delBlob(id); delete cache[id]; return UI.back(); }
@@ -189,7 +211,8 @@
   /* ---------- ملخص في شاشة النسخة ---------- */
   UI.attBackupNote = function () {
     var n = 0, sz = 0; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { n++; sz += a.size || 0; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { n++; sz += a.size || 0; }); }); });
-    return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.6">صور العمليات وملفات PDF محفوظة على هذا الجوال فقط، ولا تدخل في ملف النسخة اليدوي ولا في نسخة درايف الحالية. يُضاف رفعها إلى درايف في مرحلة لاحقة (D3). حتى ذلك الحين لا تحذف التطبيق ولا تمسح بيانات المتصفح إن كانت المرفقات تهمك.</div></div>';
+    var dc = UI.drive ? UI.drive.counts() : { up: 0, dropped: 0, pending: 0 };
+    return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.7">لا تدخل صور العمليات وملفات PDF في ملف النسخة اليدوي، بل تُرفع تلقائياً إلى درايف (مجلد attachments) مع نسخة درايف التلقائية: مرفوع ' + ar(dc.up) + ' · بانتظار الرفع ' + ar(dc.pending) + '. بعد 30 يوماً من رفع المرفق والتأكد من حجمه يُحذف الأصل من الجوال ويبقى المصغّر، ويُفتح الأصل من درايف بالضغط عليه.</div></div>';
   };
 
   /* ---------- تنظيف الملفات اليتيمة (عملية محذوفة أو إدخال لم يُحفظ) ---------- */
