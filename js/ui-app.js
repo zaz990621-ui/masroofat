@@ -75,6 +75,7 @@
   document.addEventListener('input', function (e) {
     var el = e.target; if (!el.id) return;
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
+    if (el.id === 'entq') { UI.entQ = el.value; return rerenderKeep(); }
     var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
     var lm = /^(ld|ltx)_(\d+)$/.exec(el.id);
@@ -242,7 +243,7 @@ var A = {
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
-    done: function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), dv = UI.D['tto_' + t.dataset.id]; if (tr && dv) tr.toAccountId = dv; E.markDone(UI.st, t.dataset.id, UI.D['trd_' + t.dataset.id] || UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
+    done: function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), dv = UI.D['tto_' + t.dataset.id], fv = UI.D['tfr_' + t.dataset.id]; if (tr && dv) tr.toAccountId = dv; if (tr && fv && tr.fromAccountId) tr.fromAccountId = fv; E.markDone(UI.st, t.dataset.id, UI.D['trd_' + t.dataset.id] || UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
     saveDebt: function () {
       var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: UI.pf(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
       if (!r.ok) return fail(r.errors);

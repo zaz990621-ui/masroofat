@@ -20,8 +20,14 @@
     h += '<div class="chips"><button class="chip' + (T.tab === 'pending' ? ' on' : '') + '" data-act="trTab" data-v="pending">معلّقة</button><button class="chip' + (T.tab === 'log' ? ' on' : '') + '" data-act="trTab" data-v="log">السجل</button></div>';
     if (T.tab === 'pending') {
       var tr = E.pendingTransfers(s);
-      h += '<div style="font-size:13px;color:#5b6475;margin:4px 0">اختر الحساب الذي نُفّذ إليه التحويل فعلاً ثم اضغط «تم».</div>';
-      h += tr.map(function (t) { return '<div class="item"><span data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'>' + esc(title(t)) + '<div class="s">' + (t.fromAccountId ? 'من ' + esc(UI.accName(t.fromAccountId)) : 'من البنك') + '</div></span><span style="display:flex;align-items:center;gap:8px"><span class="amt">' + f2(t.amount) + '</span>' + UI.trDest(t) + '<button class="mini" data-act="done" data-id="' + t.id + '">تم</button></span></div>'; }).join('') || '<div class="empty">لا تحويلات معلّقة</div>';
+      h += '<div style="font-size:13px;color:#5b6475;margin:4px 0 8px">التحويل بين وعاءين. اختر الحسابين اللذين نُفّذ بينهما فعلاً ثم اضغط «تم». أرصدة الأوعية لا تتغير، وتتغير أرصدة الحسابات فقط.</div>';
+      h += tr.map(function (t) {
+        var pf = t.fromAccountId ? E.potOfAccount(s, t.fromAccountId) : null, pt = E.potOfAccount(s, t.toAccountId), PN = UI.potNames || {};
+        var rt = (pf ? PN[pf] || pf : 'البنك') + ' ← ' + (PN[pt] || pt);
+        return '<div class="trc"><div class="trh" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'><span>' + esc(title(t)) + '<div class="s">من ' + esc(rt.split(' ← ')[0]) + ' إلى ' + esc(rt.split(' ← ')[1]) + (WHY[t.reason] ? ' · ' + esc(WHY[t.reason]) : '') + '</div></span><b>' + f2(t.amount) + '</b></div>' +
+          '<div class="trs">' + UI.trSrc(t) + '<span class="arr">←</span>' + (UI.trDest(t) || '<span class="one">' + esc(UI.accName(t.toAccountId)) + '</span>') + '</div>' +
+          '<button class="cta" data-act="done" data-id="' + t.id + '">تم</button></div>';
+      }).join('') || '<div class="empty">لا تحويلات معلّقة</div>';
       return UI.page('التحويلات', h);
     }
     var items = s.transfers.filter(function (t) { return t.status !== 'pending'; }).map(function (t) { return { d: t.doneDate || t.date || '', html: row(t) }; })

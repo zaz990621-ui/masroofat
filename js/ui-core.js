@@ -98,7 +98,14 @@
   UI.trDest = function (t) {
     var pot = E.potOfAccount ? E.potOfAccount(UI.st, t.toAccountId) : null;
     var l = UI.st.accounts.filter(function (a) { return !a.archived && a.pot === pot; }); if (l.length < 2) return '';
-    return '<select class="inl" id="tto_' + t.id + '" style="max-width:110px">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tto_' + t.id] || t.toAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
+    return '<select class="inl" id="tto_' + t.id + '">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tto_' + t.id] || t.toAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
+  };
+  /* حسابات المصدر لتحويل معلّق: نفس وعاء المصدر. من البنك: نص فقط */
+  UI.trSrc = function (t) {
+    if (!t.fromAccountId) return '<span class="one">البنك</span>';
+    var pot = E.potOfAccount(UI.st, t.fromAccountId), l = UI.st.accounts.filter(function (a) { return !a.archived && a.pot === pot; });
+    if (l.length < 2) return '<span class="one">' + UI.esc(UI.accName(t.fromAccountId)) + '</span>';
+    return '<select class="inl" id="tfr_' + t.id + '">' + l.map(function (a) { return '<option value="' + a.id + '"' + (a.id === (UI.D['tfr_' + t.id] || t.fromAccountId) ? ' selected' : '') + '>' + UI.esc(a.name) + '</option>'; }).join('') + '</select>';
   };
   UI.potCls = function (it) { return it ? (it.pot === 'annual' ? ' pot-annual' : it.pot === 'offBudget' ? ' pot-off' : ' pot-monthly') : ''; };
   UI.potPill = function (it) { return it ? '<span class="potpill">' + (it.pot === 'annual' ? 'سنوي' : it.pot === 'offBudget' ? 'خارج الميزانية' : 'شهري') + '</span>' : ''; };

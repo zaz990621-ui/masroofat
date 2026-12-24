@@ -151,37 +151,56 @@
     return '<button class="item" data-go="entity" data-p=\'{"id":"' + e.id + '"}\'><span>' + esc(e.name) + (w && w.st !== 'g' ? ' <span class="pill" style="background:' + (w.st === 'r' ? '#fde7e7;color:#a12626' : '#fdf0dc;color:#8a4b00') + '">ضمان</span>' : '') + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</span><span class="amt">' + (v ? f0(v) : '') + '</span></button>';
   }
   function grp(title, rows) { return rows ? '<div class="sect">' + title + '</div>' + rows : ''; }
+  function match(e, q) {
+    var hay = [e.name, e.model, e.serial, e.number, e.provider, ownerName(e), CATG[catOf(e)], STYG[styOf(e)]].join(' ').toLowerCase();
+    return q.split(/\s+/).every(function (w) { return !w || hay.indexOf(w) >= 0; });
+  }
   S.entities = function (p) {
-    if (p && p.open) { UI.entOpen = p.open; delete p.open; }
+    if (p && p.open) { UI.entOpen = p.open; UI.entGrp = ''; UI.entQ = ''; delete p.open; }
     gc();
-    var s = UI.st, h = '', open = UI.entOpen || '', vis = visible();
+    var s = UI.st, h = '', open = UI.entOpen || '', vis = visible(), q = (UI.entQ || '').trim().toLowerCase(), og = UI.entGrp || '';
     var sec = function (k, title, n, body) {
       var on = open === k;
       return '<button class="msec' + (on ? ' open' : '') + '" data-act="entSec" data-k="' + k + '"><span>' + title + (n ? '<span class="pill" style="background:#eef1f6;color:#5b6475">' + ar(n) + '</span>' : '') + '</span>' + UI.ic('chev', 18) + '</button><div class="mbody' + (on ? ' open' : '') + '">' + (on ? body : '') + '</div>';
     };
-    var plus = function (k, label, m) { return '<button class="item" data-act="entNew" data-t="' + k + '"' + (m ? ' data-m="' + m + '"' : '') + '><span style="color:#1557b0">＋ ' + label + '</span></button>'; };
+    var plus = function (k, label) { return '<button class="item" data-act="entNew" data-t="' + k + '"><span style="color:#1557b0">＋ ' + label + '</span></button>'; };
+    var search = function (n) { return n > 6 || q ? '<input class="field" id="entq" placeholder="ابحث بالاسم أو الموديل أو الرقم أو المالك" value="' + esc(UI.entQ || '') + '" style="margin:6px 0">' : ''; };
+    /* مجموعة مطوية بعددها: تُفتح واحدة، والبحث يعرض النتائج مسطحة */
+    var group = function (key, title, list, extra) {
+      if (!list.length && !(extra && extra.n)) return '';
+      var on = og === key;
+      return '<button class="msec sub' + (on ? ' open' : '') + '" data-act="entGrp" data-k="' + key + '"><span>' + title + '<span class="pill" style="background:#eef1f6;color:#5b6475">' + ar(list.length + (extra ? extra.n : 0)) + '</span></span>' + UI.ic('chev', 16) + '</button>' + (on ? '<div class="sbody">' + (extra ? extra.html : '') + list.map(row).join('') + '</div>' : '');
+    };
     var cars = UI.cars ? UI.cars() : [];
     var things = vis.filter(function (e) { return kindOf(e) !== 'service'; }), svc = vis.filter(function (e) { return kindOf(e) === 'service'; });
-    var tb = plus('thing', 'غرض جديد');
-    tb += grp('السيارات', cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join(''));
-    ['device', 'furniture', 'tool', 'other', 'trip'].forEach(function (c) {
-      tb += grp(CATG[c], things.filter(function (e) { return catOf(e) === c && e.status !== 'gone'; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(row).join(''));
+    var byName = function (a, b) { return a.name < b.name ? -1 : 1; };
+    var flat = function (l) { return l.sort(byName).map(row).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>'; };
+    var tb = plus('thing', 'غرض جديد') + search(things.length);
+    if (q) tb += flat(things.filter(function (e) { return match(e, q); }));
+    else {
+      tb += group('t:cars', 'السيارات', [], { n: cars.length, html: cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') });
+      ['device', 'furniture', 'tool', 'other', 'trip'].forEach(function (c) { tb += group('t:' + c, CATG[c], things.filter(function (e) { return catOf(e) === c && e.status !== 'gone'; }).sort(byName)); });
+      tb += group('t:gone', 'لم تعد عندي', things.filter(function (e) { return e.status === 'gone'; }).sort(byName));
+    }
+    var sb = plus('service', 'خدمة جديدة') + search(svc.length);
+    if (q) sb += flat(svc.filter(function (e) { return match(e, q); }));
+    else ['line', 'net', 'sub', 'other'].forEach(function (c) { sb += group('s:' + c, STYG[c], svc.filter(function (e) { return styOf(e) === c; }).sort(byName)); });
+    var cnt = function (pp, k) { return vis.filter(function (e) { return e.ownerId === pp.id && (kindOf(e) === 'service') === (k === 'service'); }).length; };
+    var ppl = s.people.filter(function (pp) { return !q || pp.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) {
+      var A = cnt(a, 'thing') + cnt(a, 'service'), B = cnt(b, 'thing') + cnt(b, 'service');
+      return (B > 0) - (A > 0) || (b.isFamily ? 1 : 0) - (a.isFamily ? 1 : 0) || (a.name < b.name ? -1 : 1);
     });
-    var gone = things.filter(function (e) { return e.status === 'gone'; });
-    if (gone.length) tb += grp('لم تعد عندي', gone.map(row).join(''));
-    var sb = plus('service', 'خدمة جديدة');
-    ['line', 'net', 'sub', 'other'].forEach(function (c) { sb += grp(STYG[c], svc.filter(function (e) { return styOf(e) === c; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(row).join('')); });
-    var own = s.people.filter(function (pp) { return vis.some(function (e) { return e.ownerId === pp.id; }); });
-    var pb = own.map(function (pp) {
-      var a = vis.filter(function (e) { return e.ownerId === pp.id && kindOf(e) !== 'service'; }).length, b = vis.filter(function (e) { return e.ownerId === pp.id && kindOf(e) === 'service'; }).length;
-      return '<button class="item" data-go="personCard" data-p=\'{"id":"' + pp.id + '"}\'><span>' + esc(pp.name) + '<div class="s">' + (a ? ar(a) + ' أغراض' : '') + (a && b ? ' · ' : '') + (b ? ar(b) + ' خدمات' : '') + '</div></span>' + UI.ic('chev', 18) + '</button>';
-    }).join('') || '<div class="empty" style="font-size:13px">اربط غرضاً أو خدمة بشخص من شاشة تعديلها لتظهر هنا بطاقته</div>';
-    pb += '<button class="item" data-go="people"><span>كل الأشخاص والموردين</span>' + UI.ic('chev', 18) + '</button>';
-    h += sec('things', 'أغراضي', things.length + cars.length, tb) + sec('services', 'خدماتي', svc.length, sb) + sec('people', 'الأشخاص', own.length, pb);
+    var pb = search(s.people.length) + (ppl.map(function (pp) {
+      var a = cnt(pp, 'thing'), b2 = cnt(pp, 'service');
+      return '<button class="item" data-go="personCard" data-p=\'{"id":"' + pp.id + '"}\'><span>' + esc(pp.name) + '<div class="s">' + (a || b2 ? (a ? ar(a) + ' أغراض' : '') + (a && b2 ? ' · ' : '') + (b2 ? ar(b2) + ' خدمات' : '') : 'لا أغراض ولا خدمات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+    }).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>');
+    pb += '<button class="item" data-go="people"><span>إدارة الأشخاص والموردين</span>' + UI.ic('chev', 18) + '</button>';
+    h += sec('things', 'أغراضي', things.length + cars.length, tb) + sec('services', 'خدماتي', svc.length, sb) + sec('people', 'الأشخاص', s.people.length, pb);
     h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports"><span>حسب الغرض أو الخدمة أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
     return UI.page('أغراضي وخدماتي', h);
   };
-  UI.extra.entSec = function (t) { UI.entOpen = UI.entOpen === t.dataset.k ? '' : t.dataset.k; UI.render(); };
+  UI.extra.entGrp = function (t) { UI.entGrp = UI.entGrp === t.dataset.k ? '' : t.dataset.k; UI.render(); };
+  UI.extra.entSec = function (t) { UI.entOpen = UI.entOpen === t.dataset.k ? '' : t.dataset.k; UI.entGrp = ''; UI.entQ = ''; UI.render(); };
   UI.thingsCount = function () { return visible().length; };
 
   /* ---------- بطاقة الغرض أو الخدمة ---------- */
