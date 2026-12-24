@@ -181,7 +181,8 @@
     R('النوع', KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
     R('التاريخ', UI.dateLong(o.date) + ' ' + UI.ar(o.date.slice(0, 4)));
     if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
-    if (o.fx > 0) R('المبلغ بالعملة', esc(String(o.fx)) + ' ' + esc(o.cur || (E.account(UI.st, o.accountId || o.toAccountId || o.fromAccountId) || {}).cur || ''));
+    if (o.fx > 0) { var fc = o.cur || (E.account(UI.st, o.accountId || o.toAccountId || o.fromAccountId) || {}).cur || ''; R('المبلغ بالعملة', (UI.curSym ? UI.curSym(fc) : fc) + ' ' + esc(String(o.fx))); }
+    if (o.orig && o.orig.amt > 0) R('المبلغ الأصلي', (UI.curSym ? UI.curSym(o.orig.cur) : o.orig.cur) + ' ' + esc(String(o.orig.amt)) + ' · السعر الفعلي ' + (o.amount / o.orig.amt).toPrecision(4) + ' ر.س');
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
