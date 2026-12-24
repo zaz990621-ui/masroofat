@@ -284,6 +284,8 @@
   }
   /* واجهة لعارض المرفقات: جلب الأصل من درايف عند الضغط */
   UI.drive = {
+    status: function () { return statusLine(); },
+    lastOk: function () { return st.lastOk || 0; },
     has: hasToken,
     ask: function (cb) {
       if (hasToken()) return cb();
