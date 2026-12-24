@@ -116,13 +116,13 @@
     };
     if (o.kind === 'expense' && !o.onCredit) {
       var B = burdenPot(state, o), P = potOfAccount(state, o.accountId);
-      if (B && P && B !== P && mainAccount(state, B)) mk(mainAccount(state, B), o.accountId, 'reimburse');
+      if (B && P && B !== P && mainAccount(state, B)) mk(mainAccount(state, B), o.fx > 0 ? mainAccount(state, P) : o.accountId, 'reimburse');
     }
     if (o.kind === 'refund') {
       var orig = op(state, o.originalOpId);
       var L = o.accountId || (orig && orig.accountId);
       var B2 = burdenPot(state, o), P2 = potOfAccount(state, L);
-      if (B2 && P2 && B2 !== P2 && mainAccount(state, B2)) mk(L, mainAccount(state, B2), 'refundLanding');
+      if (B2 && P2 && B2 !== P2 && mainAccount(state, B2)) mk(o.fx > 0 ? mainAccount(state, P2) : L, mainAccount(state, B2), 'refundLanding');
     }
     if (o.kind === 'debtPayment') {
       var d = op(state, o.originalOpId);

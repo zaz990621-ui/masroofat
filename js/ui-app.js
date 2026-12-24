@@ -59,7 +59,7 @@
       if (k === '⌫') dg = dg.slice(0, -1); else if (dg.length + k.length <= 9) dg += k;
       dg = dg.replace(/^0+/, '');
       D.amountStr = dg ? (Number(dg) / 100).toFixed(2) : '';
-      var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = D.amountStr || '0.00'; return;
+      var disp = document.getElementById('amtdisp'); if (disp) disp.textContent = D.amountStr || '0.00'; if (UI.fxLine) UI.fxLine(); return;
     }
     if (d.tog) { UI.D[d.tog] = !UI.D[d.tog]; if (d.tog === 'onCredit' && UI.D.onCredit) UI.D.documentOnly = false; if (d.tog === 'documentOnly' && UI.D.documentOnly) UI.D.onCredit = false; if (d.tog === 'isExceptional' && UI.D.isExceptional) UI.D.paidMonthly = false; if (d.tog === 'paidMonthly' && UI.D.paidMonthly) UI.D.isExceptional = false; if (d.tog === 'eexc' && UI.D.eexc) UI.D.epm = false; if (d.tog === 'epm' && UI.D.epm) UI.D.eexc = false; return UI.render(); }
     if (d.hist) { UI.H.tab = d.hist; return UI.render(); }

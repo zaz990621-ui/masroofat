@@ -250,7 +250,7 @@
     mk(E.mainAccount(state, 'annual'), R(annual), 'السنوي');
     mk(card, R(monthly), 'الشهري');
     if (instTotal > 0) mk(E.mainAccount(state, 'jars'), R(instTotal), 'أقساط الحصالات', { jarShares: shares });
-    var cap = C(state.settings.reserveCap || 0), resBal = E.potBalance(state, 'reserve');
+    var cap = C(state.settings.reserveCap || 0), resBal = targetBal(state);
     var toRes = rest, toFut = 0;
     if (cap > 0 && rest > 0) { var room = Math.max(0, cap - resBal); if (rest > room) { toRes = room; toFut = rest - room; } }
     if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
@@ -259,6 +259,75 @@
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
 
-  Object.assign(E, { potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
+
+  /* ---------- I: حسابات بعملة (بطاقة العملات، الميثاق 4) ----------
+     حساب بعملة: a.cur (USD, EUR, GBP…) وa.openFx (الوحدات الافتتاحية) وa.opening (تكلفتها بالريال).
+     الشحن تحويل من الاحتياط (ريال) إلى الحساب ومعه fx (الوحدات الواصلة). والشراء مصروف معه fx وamount بالريال بمتوسط التكلفة.
+     المتوسط المتحرك = تكلفة المتبقي ÷ وحداته؛ وتكلفة كل شراء هي مبلغه المخزَّن، فلا يتغير شيء بتعديل لاحق. */
+  function fxCur(state, accId) { var a = E.account(state, accId); return a && a.cur && a.cur !== 'SAR' ? a.cur : ''; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function fxState(state, accId) {
+    var a = E.account(state, accId); if (!a) return { units: 0, cost: 0, avg: 0 };
+    var units = Number(a.openFx) || 0, cost = Number(a.opening) || 0;
+    (state.ops || []).forEach(function (o) {
+      if (o.voided || !(o.fx > 0)) return;
+      if (o.kind === 'transfer') { if (o.toAccountId === accId) { units += o.fx; cost += o.amount; } else if (o.fromAccountId === accId) { units -= o.fx; cost -= o.amount; } }
+      else if (o.kind === 'expense' && o.accountId === accId && !o.documentOnly) { units -= o.fx; cost -= o.amount; }
+      else if (o.kind === 'refund' && o.accountId === accId) { units += o.fx; cost += o.amount; }
+    });
+    units = Math.round(units * 10000) / 10000;
+    return { units: units, cost: r2(cost), avg: units > 0.00005 ? cost / units : 0 };
+  }
+  /* الريال المقابل لعدد من وحدات الحساب بمتوسطه (إن أُخذت كل الوحدات فبكل التكلفة المتبقية) */
+  function fxToSar(state, accId, fx) {
+    var st = fxState(state, accId);
+    return Math.abs(fx - st.units) < 0.00005 ? r2(st.cost) : r2(fx * st.avg);
+  }
+  function fxCheck(state, input) {
+    var errs = [], k = input.kind, acc = input.accountId, f = input.fromAccountId, t = input.toAccountId;
+    var cA = acc && fxCur(state, acc), cF = f && fxCur(state, f), cT = t && fxCur(state, t);
+    if (k === 'transfer') {
+      if (!cF && !cT) { if (input.fx > 0) errs.push('الوحدات بعملة لا تُدخل إلا لتحويل يمس حساباً بعملة'); return errs; }
+      if (cF && cT) return ['التحويل بين حسابين بعملة غير مدعوم هنا'];
+      if (!(input.fx > 0)) return ['التحويل من حساب بعملة وإليه يتم من شاشة «شحن عملة» بإدخال المبلغ بعملته'];
+      if (cF && input.fx > fxState(state, f).units + 0.00005) errs.push('رصيد الحساب بعملته غير كافٍ: المتاح ' + fxState(state, f).units);
+      return errs;
+    }
+    if (k === 'expense' || k === 'refund') {
+      if (cA && !input.documentOnly) {
+        if (!(input.fx > 0)) errs.push('هذا حساب بعملة: أدخل المبلغ بعملته');
+        else if (k === 'expense' && input.fx > fxState(state, acc).units + 0.00005) errs.push('رصيد الحساب غير كافٍ: المتاح ' + fxState(state, acc).units + ' ' + cA);
+      } else if (input.fx > 0 && !cA) errs.push('الوحدات بعملة لا تُدخل إلا لحساب بعملة');
+      return errs;
+    }
+    if (cA || cF || cT) errs.push('هذا الحساب بعملة: لا يستقبل إلا الشحن ويُصرف منه بالشراء');
+    return errs;
+  }
+  var baseCreate = E.create;
+  E.create = function (state, input) {
+    if (input && state && state.accounts && state.accounts.some(function (a) { return a.cur && a.cur !== 'SAR'; })) {
+      if (input.kind === 'refund') {
+        var orig = E.op(state, input.originalOpId), accR = input.accountId || (orig && orig.accountId);
+        if (orig && orig.fx > 0 && accR === orig.accountId && fxCur(state, accR)) { input = Object.assign({}, input, { accountId: accR, fx: r2(orig.fx * Number(input.amount) / orig.amount), cur: orig.cur }); if (Math.abs(Number(input.amount) - orig.amount) < 0.005) input.fx = orig.fx; }
+      }
+      var errs = fxCheck(state, input); if (errs.length) return { ok: false, errors: errs };
+      if (input.fx > 0 && !input.cur) { var ac = fxCur(state, input.accountId || input.toAccountId || input.fromAccountId); if (ac) input = Object.assign({}, input, { cur: ac }); }
+    }
+    return baseCreate.call(E, state, input);
+  };
+  var baseEdit = E.editOp;
+  E.editOp = function (state, id, patch, now) {
+    var o = E.op(state, id);
+    if (o && o.fx > 0 && patch && ('amount' in patch || 'accountId' in patch) && (Number(patch.amount) !== o.amount || (patch.accountId && patch.accountId !== o.accountId))) return { ok: false, errors: ['عملية بعملة: لتغيير المبلغ أو الحساب ألغِها وأعد إدخالها'] };
+    return baseEdit.apply(E, arguments);
+  };
+  /* رصيد الاحتياط المحسوب في هدفه: دون حسابات المتاجر (noTarget) لأنها لا تعود نقداً */
+  function targetBal(state) {
+    var b = E.balances(state), t = E.potBalance(state, 'reserve');
+    (state.accounts || []).forEach(function (a) { if (a.noTarget && a.pot === 'reserve' && !a.archived) t -= (b[a.id] || 0); });
+    return t;
+  }
+
+  Object.assign(E, { fxCur: fxCur, fxState: fxState, fxToSar: fxToSar, targetBal: targetBal, potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });
