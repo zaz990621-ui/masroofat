@@ -319,3 +319,9 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .odmore{grid-column:2/4;display:flex;gap:8px;justify-content:flex-end;margin-top:6px}.odmore .odb{color:#a12626;border-color:#f0c8c8}
 .odall{display:block;width:100%;height:44px;margin-top:10px;border-radius:14px;border:0;background:var(--c);color:#fff;font:inherit;font-size:16px;font-weight:600}
 .odlink{display:flex;align-items:center;gap:4px;margin:12px auto 0;background:none;border:0;font:inherit;font-size:14px;color:#1557b0}
+/* أغراضي وخدماتي (E) */
+.eh{background:#f4f7fc;border-radius:20px;padding:16px 14px;margin:6px 0 12px;text-align:center}
+.eh .nm{font-size:21px;font-weight:600}.eh .big{font-size:34px;font-weight:300;direction:ltr;margin-top:6px}.eh .sm{font-size:13px;color:#5b6475}
+.echips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.ec{font-size:12px;padding:3px 10px;border-radius:12px;background:#e8f0fb;color:#1557b0}.ec.w{background:#fdf0dc;color:#8a4b00}.ec.r{background:#fde7e7;color:#a12626}.ec.g{background:#e6f4ea;color:#1e7a43}
+.ebar{height:6px;background:#dfe4ee;border-radius:3px;margin-top:8px}.ebar i{display:block;height:6px;border-radius:3px;background:#1557b0}
