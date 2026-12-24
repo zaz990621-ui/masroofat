@@ -31,6 +31,7 @@
     if (id) { var n = document.getElementById(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
   }
   function fail(errs) { UI.cur.err = errs; UI.render(); window.scrollTo(0, document.body.scrollHeight); }
+  UI.fail = fail;
   function lastAcc(pot) { var l = UI.st.settings.lastAcc || {}; return l[pot] || UI.st.settings.mainAccount[pot === 'offBudget' ? 'reserve' : 'monthly']; }
   function nv(id) { var e = document.getElementById(id); return e ? e.value : ''; }
   var num = function (id) { var v = UI.pf(nv(id)); return isNaN(v) ? 0 : v; };
@@ -157,6 +158,7 @@ var A = {
     logCharity: function () { var it = UI.st.items.filter(function (i) { return i.key === 'charity'; })[0]; UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: lastAcc('monthly'), note: '' }; UI.go('amount'); },
     dismiss: function (t) { var s = UI.st.settings; s.dismissed = s.dismissed || {}; s.dismissed[t.dataset.rkey] = 1; UI.save({ settings: true }); UI.render(); },
     saveExpense: function () {
+      if (UI.D && UI.D.editId && UI.saveEditEntry) return UI.saveEditEntry();
       var s = UI.st, madeTag = UI.ensureLineTags ? UI.ensureLineTags() : false, input = UI.buildExpense(), created = false;
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
@@ -182,7 +184,7 @@ var A = {
         UI.toast('أُلغيت العملية', function () { A.unvoidOp({ dataset: { id: id } }, true); });
       });
     },
-    editOpOpen: function (t) { UI.loadEdit(E.op(UI.st, t.dataset.id)); UI.go('editOp', { id: t.dataset.id }); },
+    editOpOpen: function (t) { if (UI.openEditEntry) return UI.openEditEntry(E.op(UI.st, t.dataset.id)); UI.loadEdit(E.op(UI.st, t.dataset.id)); UI.go('editOp', { id: t.dataset.id }); },
     saveEditOp: function (t) {
       var D = UI.D, amt = UI.pf(D.eamt), det = [], n = D.nlines || 1;
       for (var i = 0; i < n; i++) { var d = (D['ld_' + i] || '').trim(), q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); var la = D['la_' + i] || []; if (d || pr > 0 || la.length) det.push({ desc: d, qty: q > 0 ? q : 1, price: pr > 0 ? pr : 0, tagId: D['lt_' + i] || undefined, att: la.length ? la : undefined }); }
