@@ -10,8 +10,7 @@
     { id: 'drive', re: /^ds-/, name: 'الرفع إلى درايف' },
     { id: 'order', re: /^order/, name: 'الطلبيات المتأخرة' },
     { id: 'warranty', re: /^war/, name: 'انتهاء الضمان' },
-    { id: 'renewal', re: /^ren/, name: 'تجديد الاشتراكات' },
-    { id: 'est', re: /^est\d/, name: 'عمليات بتقدير للمراجعة' }
+    { id: 'renewal', re: /^ren/, name: 'تجديد الاشتراكات' }
   ];
   var SNOOZE_DAYS = 3;
   var kindOf = function (key) { for (var i = 0; i < KINDS.length; i++) if (KINDS[i].re.test(key || '')) return KINDS[i].id; return ''; };
