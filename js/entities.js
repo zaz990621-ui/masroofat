@@ -45,22 +45,27 @@
 
   /* ---------- معرّفاتي ---------- */
   S.entities = function () {
-    var s = UI.st, h = '';
+    var s = UI.st, h = '', open = UI.entOpen || '';
+    var sec = function (k, title, n, body) {
+      var on = open === k;
+      return '<button class="msec' + (on ? ' open' : '') + '" data-act="entSec" data-k="' + k + '"><span>' + title + '<span class="pill" style="background:#eef1f6;color:#5b6475">' + UI.ar(n) + '</span></span>' + UI.ic('chev', 18) + '</button><div class="mbody' + (on ? ' open' : '') + '">' + (on ? body : '') + '</div>';
+    };
     var cars = UI.cars ? UI.cars() : [];
-    h += '<div class="sect">السيارات</div>' + (cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') || '<div class="empty" style="font-size:13px">لا سيارات</div>');
+    h += sec('cars', 'السيارات', cars.length, cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') || '<div class="empty" style="font-size:13px">لا سيارات</div>');
     Object.keys(ETS).forEach(function (k) {
       var l = UI.entities().filter(function (e) { return e.etype === k && !e.archived; });
       if (!l.length && k === 'other') return;
-      h += '<div class="sect">' + ETS[k] + '</div>' + l.map(function (e) {
+      h += sec(k, ETS[k], l.length, l.map(function (e) {
         var ops = entOps(e.id), yr = E.yearOf(UI.today());
         var ty = total(ops.filter(function (o) { return E.yearOf(o.date) === yr; }));
         return '<button class="item" data-go="entity" data-p=\'{"id":"' + e.id + '"}\'><span>' + esc(e.name) + '<div class="s">' + (ops.length ? UI.ar(ops.length) + ' عملية · هذه السنة ' + f0(ty) : 'بلا عمليات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
-      }).join('') + '<button class="item" data-act="entNew" data-t="' + k + '"><span style="color:#1557b0">＋ ' + ET[k] + ' جديد</span></button>';
+      }).join('') + '<button class="item" data-act="entNew" data-t="' + k + '"><span style="color:#1557b0">＋ ' + ET[k] + ' جديد</span></button>');
     });
-    h += '<div class="sect">الأشخاص</div><button class="item" data-go="people"><span>العائلة والموردون والأشخاص<div class="s">' + UI.ar(s.people.length) + '</div></span>' + UI.ic('chev', 18) + '</button>';
-    h += '<button class="item" data-go="reports"><span>تقارير حسب المعرّف أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>';
+    h += sec('people', 'الأشخاص', s.people.length, '<button class="item" data-go="people"><span>العائلة والموردون والأشخاص</span>' + UI.ic('chev', 18) + '</button>');
+    h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports"><span>تقارير حسب المعرّف أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
     return UI.page('معرّفاتي', h);
   };
+  UI.extra.entSec = function (t) { UI.entOpen = UI.entOpen === t.dataset.k ? '' : t.dataset.k; UI.render(); };
   UI.extra.entNew = function (t) { UI.D = { entype: t.dataset.t || 'device', entname: '' }; UI.go('entityNew', {}); };
   UI.extra.entNewFrom = function () { var D = UI.D; D._ret = 1; D.entype = (UI.entTypesOf(E.item(UI.st, D.itemId))[0]) || 'device'; D.entname = ''; UI.go('entityNew', {}); };
   S.entityNew = function () {

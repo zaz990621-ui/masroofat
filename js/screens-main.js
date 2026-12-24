@@ -50,7 +50,7 @@
       ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
     ];
-    var open = UI.menuOpen === undefined ? 'اليوم' : UI.menuOpen;
+    var open = UI.menuOpen || '';
     return UI.page('القائمة', groups.map(function (g, gi) {
       var nn = g[1].reduce(function (t, r) { return t + (r[2] || 0); }, 0), isOpen = open === g[0];
       if (!g[0]) return '<div class="sect"></div>' + g[1].map(function (r) { return '<button class="item" data-go="' + r[0] + '"><span>' + r[1] + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('');
