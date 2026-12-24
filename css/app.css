@@ -334,3 +334,4 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 
 .fxl{text-align:center;font-size:14px;color:#5b6475;min-height:20px;margin:-4px 0 8px}.fxw small{display:block;font-size:12px;color:#5b6475}.fxw .amt{text-align:left}
 .qa .fxl{color:#fff;font-weight:600}
+.dbp .bigamt.cs::before{content:attr(data-s);font-size:.55em;margin-inline-end:8px;opacity:.9}
