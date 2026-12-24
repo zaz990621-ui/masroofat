@@ -325,3 +325,9 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .echips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
 .ec{font-size:12px;padding:3px 10px;border-radius:12px;background:#e8f0fb;color:#1557b0}.ec.w{background:#fdf0dc;color:#8a4b00}.ec.r{background:#fde7e7;color:#a12626}.ec.g{background:#e6f4ea;color:#1e7a43}
 .ebar{height:6px;background:#dfe4ee;border-radius:3px;margin-top:8px}.ebar i{display:block;height:6px;border-radius:3px;background:#1557b0}
+/* تحويل معلّق بين وعاءين + مجموعات أغراضي (0.2.88) */
+.trc{background:#f4f7fc;border-radius:16px;padding:12px;margin:10px 0}
+.trh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:16px}.trh .s{font-size:12.5px;color:#5b6475;margin-top:2px}.trh b{direction:ltr;font-weight:600}
+.trs{display:flex;align-items:center;gap:6px;margin:10px 0}.trs select.inl,.trs .one{flex:1;min-width:0;height:42px;border-radius:12px;border:1px solid #dfe4ee;background:#fff;font-family:inherit;font-size:15px;padding:0 8px;display:flex;align-items:center;justify-content:center;text-align:center;color:inherit}.trs .arr{color:#8b94a5}
+.trc .cta{margin:0;height:44px;font-size:16px}
+.msec.sub{font-size:15px;padding:10px 14px;margin:4px 0 0;background:#f4f7fc;border-radius:12px;border:0}.sbody{margin:2px 0 8px;padding-inline-start:8px;border-inline-start:3px solid #dfe4ee}
