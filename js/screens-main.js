@@ -133,6 +133,7 @@
       var cit = E.item(UI.st, E.chargeItemId(UI.st, o)) || it, ar = E.annualRemaining(UI.st, cit.id, E.yearOf(o.date));
       h += '<div>' + (o.tripCharge ? 'يُحمَّل على ميزانية السفر' : 'بند سنوي') + (ar && ar.budget ? ' · المتبقي من «' + esc(cit.name) + '» ' + f0(ar.remaining - o.amount) + ' بعد هذا المبلغ' : '') + '</div>';
     } else h += '<div>' + (D.isExceptional ? 'استثنائي: يُحسب على الاحتياط ولا يُحسب من ميزانية البند' : 'شراء كبير: من الاحتياط، خارج ميزانيات الشهر والسنة') + '</div>';
+    pv.r.transfers.forEach(function (t) { if (t.cover) h += '<div style="font-weight:700">⚠️ تجاوز ميزانية السفر: ' + f2(t.amount) + ' تُؤخذ من الاحتياط</div>'; });
     pv.r.transfers.forEach(function (t) { h += '<div>تحويل معلّق ' + f2(t.amount) + ' من ' + esc(UI.accName(t.fromAccountId)) + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div>'; });
     if (pv.r.transfers.length && burden !== 'monthly' && E.potOfAccount(UI.st, o.accountId) === 'monthly' && pv.after.ok && pv.after.number !== pv.before.number) h += '<div>رقم اليوم ينخفض مؤقتاً حتى تضغط «تم»</div>';
     return '<div class="impact"><b>الأثر</b>' + h + '</div>';

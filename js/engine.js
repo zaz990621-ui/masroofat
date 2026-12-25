@@ -139,12 +139,24 @@
   function pendingFor(state, o) {
     var out = [];
     if (o.voided || o.documentOnly) return out;
-    var mk = function (from, to, reason) {
-      out.push({ id: newId('tr'), amount: o.amount, fromAccountId: from, toAccountId: to, reason: reason, sourceOpId: o.id, status: 'pending', doneDate: null, date: o.date });
+    var mk = function (from, to, reason, amt, extra) {
+      out.push(Object.assign({ id: newId('tr'), amount: amt == null ? o.amount : amt, fromAccountId: from, toAccountId: to, reason: reason, sourceOpId: o.id, status: 'pending', doneDate: null, date: o.date }, extra || {}));
     };
     if (o.kind === 'expense' && !o.onCredit) {
-      var B = burdenPot(state, o), P = potOfAccount(state, o.accountId);
-      if (B && P && B !== P && mainAccount(state, B)) mk(mainAccount(state, B), o.fx > 0 ? mainAccount(state, P) : o.accountId, 'reimburse');
+      var B = burdenPot(state, o), P = potOfAccount(state, o.accountId), dest = o.fx > 0 ? mainAccount(state, P) : o.accountId;
+      if (B && P && B !== P && mainAccount(state, B)) {
+        /* مصروف محمَّل على ميزانية السفر: ما يتجاوز المتبقي فيها يؤخذ من الاحتياط */
+        var cover = 0;
+        if (o.tripCharge && B === 'annual' && mainAccount(state, 'reserve') && P !== 'reserve') {
+          var ti = travelItem(state), rest = Object.assign({}, state, { ops: state.ops.filter(function (x) { return x.id !== o.id; }) });
+          var ar = ti && annualRemaining(rest, ti.id, yearOf(o.date));
+          if (ar && ar.budget) cover = Math.min(cents(o.amount), Math.max(0, cents(o.amount) - Math.max(0, cents(ar.remaining))));
+        }
+        if (cover > 0) {
+          if (cover < cents(o.amount)) mk(mainAccount(state, B), dest, 'reimburse', riyal(cents(o.amount) - cover));
+          mk(mainAccount(state, 'reserve'), dest, 'reimburse', riyal(cover), { cover: true, label: 'تجاوز ميزانية السفر' });
+        } else mk(mainAccount(state, B), dest, 'reimburse');
+      }
     }
     if (o.kind === 'refund') {
       var orig = op(state, o.originalOpId);
@@ -485,6 +497,16 @@
     return cents(orig.amount) - got;
   }
 
+  /* ما أُخذ من الاحتياط لتجاوز ميزانية السفر في سنة */
+  function tripCover(state, year) {
+    var t = 0;
+    state.transfers.forEach(function (x) {
+      if (!x.cover || x.status === 'cancelled' || x.status === 'void') return;
+      var so = x.sourceOpId ? op(state, x.sourceOpId) : null;
+      if (so && !so.voided && yearOf(so.date) === year) t += cents(x.amount);
+    });
+    return riyal(t);
+  }
   function pendingTransfers(state) { return state.transfers.filter(function (t) { return t.status === 'pending'; }); }
   function markDone(state, transferId, date) {
     var t = byId(state.transfers, transferId);
@@ -496,7 +518,7 @@
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
-    dailyNumber: dailyNumber, travelItem: travelItem, chargeItemId: chargeItemId, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
+    dailyNumber: dailyNumber, tripCover: tripCover, travelItem: travelItem, chargeItemId: chargeItemId, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
     pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op
   };

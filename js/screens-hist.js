@@ -122,6 +122,7 @@
       });
       var den = btotal || UI.annualTotal();
       h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' مما موّله السنوي في الأرشيف (يناير–نوفمبر). ' : '') + 'ما موّله الادخار لا يدخل ميزانية السنوي.' + (amissing ? ' <b style="color:#b3261e">الأرشيف لا يحمل بيانات الدعم لـ ' + UI.ar(amissing) + ' عملية: الإعدادات ← أدوات الاستيراد ← تحديث الدعم في الأرشيف.</b>' : '') + '</div></div>';
+      var tcv = E.tripCover(s, yr); if (tcv > 0) h += '<div class="item"><span>مأخوذ من الاحتياط لتجاوز السفر<div class="s">يُحسب من تحويلات التعويض</div></span><span class="amt">' + f2(tcv) + '</span></div>';
       h += '<button class="item" data-go="exceptional"><span>تقرير الاستثنائي<div class="s">ما سُحب من الاحتياط هذه السنة</div></span>' + UI.ic('chev', 18) + '</button>';
       var ents = [];
       yops.forEach(function (o) { var ci = E.chargeItemId(s, o); if (!aids[ci]) return; ents.push({ d: o.date, a: o.voided ? 0 : o.kind === 'refund' ? -o.amount : o.amount, n: UI.itemName(ci), row: opRow(o) }); });
