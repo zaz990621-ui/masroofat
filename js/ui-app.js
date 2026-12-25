@@ -77,6 +77,8 @@
     var el = e.target; if (!el.id) return;
     if (el.id === 'hq') { UI.H.q = el.value; return rerenderKeep(); }
     if (el.id === 'entq') { UI.entQ = el.value; return rerenderKeep(); }
+    if (el.id === 'vq') { UI.vQ = el.value; return rerenderKeep(); }
+    if (el.id === 'pq') { UI.pQ = el.value; return rerenderKeep(); }
     var im = el.getAttribute && el.getAttribute('inputmode'); if ((im === 'decimal' || im === 'numeric') && /[^0-9.\-]/.test(el.value)) { var nn = UI.nd(el.value); if (nn !== el.value) el.value = nn; }
     UI.D[el.id] = el.value;
     var lm = /^(ld|ltx)_(\d+)$/.exec(el.id);

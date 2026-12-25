@@ -47,9 +47,9 @@
     var due = (UI.carDue ? UI.carDue() : 0);
     var groups = [
       ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['orders', 'طلبياتي', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['closeMonth', 'إقفال الشهر', 0]]],
-      ['أموالي', [['accountsView', 'حساباتي', 0]].concat(UI.st.settings.fx ? [['fxHome', 'محافظ العملات', 0]] : []).concat([['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['trips', 'رحلاتي', 0], ['debts', 'الديون والسلف', nd]])],
+      ['أموالي', [['accountsView', 'حساباتي', 0]].concat(UI.st.settings.fx ? [['fxHome', 'محافظ العملات', 0]] : []).concat([['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['trips', 'رحلاتي', 0], ['debts', 'الديون والسلف', nd], ['people', 'الأشخاص والجهات', 0]])],
       ['أغراضي وخدماتي', [['entities', 'أغراضي', due, { open: 'things' }], ['entities', 'خدماتي', 0, { open: 'services' }], ['sites', 'المواقع والأرقام السرية', 0]]],
-      ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
+      ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['vendors', 'الموردون', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
     ];
     var open = UI.menuOpen || '';

@@ -192,9 +192,9 @@
     });
     var pb = search(s.people.length) + (ppl.map(function (pp) {
       var a = cnt(pp, 'thing'), b2 = cnt(pp, 'service');
-      return '<button class="item" data-go="personCard" data-p=\'{"id":"' + pp.id + '"}\'><span>' + esc(pp.name) + '<div class="s">' + (a || b2 ? (a ? ar(a) + ' أغراض' : '') + (a && b2 ? ' · ' : '') + (b2 ? ar(b2) + ' خدمات' : '') : 'لا أغراض ولا خدمات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+      return '<button class="item" data-go="person" data-p=\'{"id":"' + pp.id + '"}\'><span>' + esc(pp.name) + '<div class="s">' + (a || b2 ? (a ? ar(a) + ' أغراض' : '') + (a && b2 ? ' · ' : '') + (b2 ? ar(b2) + ' خدمات' : '') : 'لا أغراض ولا خدمات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     }).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>');
-    pb += '<button class="item" data-go="people"><span>إدارة الأشخاص والموردين</span>' + UI.ic('chev', 18) + '</button>';
+    pb += '<button class="item" data-go="people"><span>كل الأشخاص والجهات (في أموالي)</span>' + UI.ic('chev', 18) + '</button>';
     h += sec('things', 'أغراضي', things.length + cars.length, tb) + sec('services', 'خدماتي', svc.length, sb) + sec('people', 'الأشخاص', s.people.length, pb);
     h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports"><span>حسب الغرض أو الخدمة أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
     return UI.page('أغراضي وخدماتي', h);
