@@ -24,6 +24,7 @@
     if (o.documentOnly) tags += '<span class="pill">توثيق</span>';
     if (o.onCredit) tags += '<span class="pill">لم يُدفع</span>';
     if (o.isExceptional) tags += '<span class="pill">استثنائي</span>';
+    if (o.fileId) tags += '<span class="pill" style="background:#e8f0fe;color:#1557b0">' + (o.tripCharge ? 'ميزانية السفر' : 'رحلة') + '</span>';
     if (o.att && o.att.length) tags += '<span class="pill">📎</span>';
     if (o.voided) tags += '<span class="pill v">ملغاة</span>';
     var amt = o.kind === 'settlement' ? o.sign * o.amount : o.amount, plus = INFLOW[o.kind] || (o.kind === 'settlement' && o.sign > 0);
@@ -112,7 +113,7 @@
       var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
       var total = 0, btotal = 0, atotal = 0, amissing = 0, chips = [], aids = {};
       s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
-        var l = yops.filter(function (o) { return o.itemId === it.id; });
+        var l = yops.filter(function (o) { return E.chargeItemId(s, o) === it.id; });
         var ar = E.annualRemaining(s, it.id, yr), used = ar ? ar.used : l.reduce(function (a, o) { return a + (o.voided ? 0 : (o.kind === 'refund' ? -o.amount : o.amount)); }, 0);
         var bud = ar ? ar.budget : 0;
         if (ar) { total += used; btotal += bud; atotal += ar.archive || 0; amissing += ar.archiveMissing || 0; }
@@ -123,7 +124,7 @@
       h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف من ميزانية السنة</span><span><b>' + f0(total) + '</b> <span style="color:#5b6475">/ ' + f0(den) + '</span></span></div><div class="bar"><i style="width:' + Math.min(100, total / (den || 1) * 100) + '%"></i></div><div style="font-size:13px;color:#5b6475">' + (atotal ? 'يشمل ' + f0(atotal) + ' مما موّله السنوي في الأرشيف (يناير–نوفمبر). ' : '') + 'ما موّله الادخار لا يدخل ميزانية السنوي.' + (amissing ? ' <b style="color:#b3261e">الأرشيف لا يحمل بيانات الدعم لـ ' + UI.ar(amissing) + ' عملية: الإعدادات ← أدوات الاستيراد ← تحديث الدعم في الأرشيف.</b>' : '') + '</div></div>';
       h += '<button class="item" data-go="exceptional"><span>تقرير الاستثنائي<div class="s">ما سُحب من الاحتياط هذه السنة</div></span>' + UI.ic('chev', 18) + '</button>';
       var ents = [];
-      yops.forEach(function (o) { if (!aids[o.itemId]) return; ents.push({ d: o.date, a: o.voided ? 0 : o.kind === 'refund' ? -o.amount : o.amount, n: UI.itemName(o.itemId), row: opRow(o) }); });
+      yops.forEach(function (o) { var ci = E.chargeItemId(s, o); if (!aids[ci]) return; ents.push({ d: o.date, a: o.voided ? 0 : o.kind === 'refund' ? -o.amount : o.amount, n: UI.itemName(ci), row: opRow(o) }); });
       if (UI.arcAnnual) UI.arcAnnual(yr, q).forEach(function (o) { ents.push({ d: o.date, a: UI.arcSign[o.kind] * o.amount, n: o.item || '—', row: UI.arcRow(o) }); });
       var inames = {}; ents.forEach(function (x) { inames[x.n] = (inames[x.n] || 0) + x.a; });
       var inl = Object.keys(inames).sort(function (a, b) { return inames[b] - inames[a]; });
@@ -197,7 +198,7 @@
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
-    if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') R('الرحلة', esc(tf.name)); }
+    if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') { R('الرحلة', esc(tf.name)); R('يُحمَّل على', o.tripCharge ? 'ميزانية السفر' : o.isExceptional ? 'الاحتياط' : 'بندها'); } }
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d, di) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price) + (d.ktype && UI.KT ? ' · ' + UI.KT[d.ktype] : '') + ((d.att || []).length ? ' ' + (d.att || []).map(function (a) { return '<button class="pill" data-act="attViewLine" data-oid="' + o.id + '" data-line="' + di + '" data-id="' + a.id + '">📎</button>'; }).join('') : ''); }).join('<br>'));
     if (o.entityId && UI.entName && UI.entName(o.entityId)) R('الغرض أو الخدمة', esc(UI.entName(o.entityId)));

@@ -87,7 +87,7 @@
   };
   S.categories = function (p) {
     var s = UI.st, annual = p.annual;
-    var items = s.items.filter(function (i) { return !i.archived && (annual ? i.pot === 'annual' : i.pot === 'monthly'); }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    var items = s.items.filter(function (i) { return !i.archived && i.name !== 'السفر' && (annual ? i.pot === 'annual' : i.pot === 'monthly'); }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var h = '<div class="grid">' + items.map(function (i) { return '<button class="cat' + (annual ? ' an' : '') + '" data-pick="' + i.id + '">' + UI.itemIcon(i.name) + '<span>' + esc(i.name) + '</span></button>'; }).join('') + '</div>';
     if (!annual) h += '<button class="item" data-go="categories" data-p=\'{"annual":1}\' style="margin-top:8px"><span>بنود سنوية</span>' + UI.ic('chev', 18) + '</button>';
     else {
@@ -130,8 +130,8 @@
     var burden = E.burdenPot(UI.st, o);
     if (burden === 'monthly') h += '<div>يُخصم ' + f2(o.amount) + ' من المتاح اليوم</div><div dir="ltr" style="text-align:right">' + f0(pv.before.number) + ' ← ' + f0(pv.after.number) + '</div>';
     else if (burden === 'annual') {
-      var ar = E.annualRemaining(UI.st, it.id, E.yearOf(o.date));
-      h += '<div>بند سنوي' + (ar && ar.budget ? ' · المتبقي من «' + esc(it.name) + '» ' + f0(ar.remaining - o.amount) + ' بعد هذا المبلغ' : '') + '</div>';
+      var cit = E.item(UI.st, E.chargeItemId(UI.st, o)) || it, ar = E.annualRemaining(UI.st, cit.id, E.yearOf(o.date));
+      h += '<div>' + (o.tripCharge ? 'يُحمَّل على ميزانية السفر' : 'بند سنوي') + (ar && ar.budget ? ' · المتبقي من «' + esc(cit.name) + '» ' + f0(ar.remaining - o.amount) + ' بعد هذا المبلغ' : '') + '</div>';
     } else h += '<div>' + (D.isExceptional ? 'استثنائي: يُحسب على الاحتياط ولا يُحسب من ميزانية البند' : 'شراء كبير: من الاحتياط، خارج ميزانيات الشهر والسنة') + '</div>';
     pv.r.transfers.forEach(function (t) { h += '<div>تحويل معلّق ' + f2(t.amount) + ' من ' + esc(UI.accName(t.fromAccountId)) + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div>'; });
     if (pv.r.transfers.length && burden !== 'monthly' && E.potOfAccount(UI.st, o.accountId) === 'monthly' && pv.after.ok && pv.after.number !== pv.before.number) h += '<div>رقم اليوم ينخفض مؤقتاً حتى تضغط «تم»</div>';

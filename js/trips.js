@@ -1,40 +1,28 @@
-/* الرحلات (المرحلة F1a): «صندوق» يُرمى فيه كل ما يخص الرحلة.
-   - الرحلة ملف kind:'trip' فيه name وstart وend (اختياري) في مجموعة files، فتدخل في النسخ والاستعادة دون تغيير في التخزين.
-   - أيام الرحلة هي التي بين المغادرة والوصول دون الطرفين، ويتوقف فيها رقم اليوم (المحرك يحسبها من التواريخ وحدها).
-   - ربط العملية بالرحلة يحوّل بندها إلى «السفر» (سنوي) فتُحمَّل على السنوي وتُنشأ تعويضاتها كأي بند سنوي.
-   - الربط بتاريخ العملية لا بلحظة إدخالها: إدخال متأخر لعملية داخل نافذة الرحلة يُربط تلقائياً.
-   - لا يتحرك مال بسبب الرحلة نفسها. وفر الأيام يبقى في الشهري ويدخل في تمويل الشهر التالي عند الإقفال (تحويله إلى «السفر» في F1b). */
+/* الرحلات (المرحلة F1، تصميم الميثاق 3.10): ملف الرحلة «صندوق» يربط العمليات دون أن يغيّر بندها.
+   - الرحلة ملف kind:'trip' (اسم، مغادرة، وصول اختياري). أيام الرحلة شاملة المغادرة والوصول.
+   - ربط العملية: صف «ضمن الرحلة» في ص1 (تلقائي لمصروف تاريخه داخل الأيام، ويدوي لأي تاريخ). القرار وقت الإدخال لا وقت تغيير التواريخ.
+   - «يُحمَّل على»: ميزانية السفر (op.tripCharge) · الاحتياط (استثنائي) · بندها العادي.
+   - بند «السفر» وعاء ميزانية فقط ولا يظهر في اختيار البند. */
 (function () {
   'use strict';
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc, f0 = UI.f0, f2 = UI.f2, ar = UI.ar;
   UI.extra = UI.extra || {};
-  var TAGS = ['طيران', 'إقامة', 'مواصلات', 'أكل', 'ترفيه', 'هدايا', 'أخرى'];
   var KINDS = { personal: 'شخصية', family: 'عائلية' };
 
   /* ---------- البيانات ---------- */
   function trips() { return (UI.st.files || []).filter(function (f) { return f.kind === 'trip'; }).sort(function (a, b) { return a.start < b.start ? 1 : a.start > b.start ? -1 : 0; }); }
   function trip(id) { return id ? trips().filter(function (f) { return f.id === id; })[0] : null; }
   function travelItem() { return (UI.st.items || []).filter(function (i) { return i.name === 'السفر' && !i.archived; })[0]; }
-  function windowTrip(d) { return d ? trips().filter(function (f) { return f.start && d > f.start && (!f.end || d < f.end); })[0] : null; }
+  function windowTrip(d) { return d ? trips().filter(function (f) { return f.start && d >= f.start && (!f.end || d <= f.end); })[0] : null; }
   function linked(f) { return UI.st.ops.filter(function (o) { return !o.voided && o.fileId === f.id; }); }
   function cost(f) { var t = 0; linked(f).forEach(function (o) { if (o.kind === 'expense') t += o.amount; else if (o.kind === 'refund') t -= o.amount; }); return Math.round(t * 100) / 100; }
   function dd(a, b) { var p = a.split('-').map(Number), q = b.split('-').map(Number); return Math.round((Date.UTC(q[0], q[1] - 1, q[2]) - Date.UTC(p[0], p[1] - 1, p[2])) / 86400000); }
-  function travelDays(f, today) { var last = f.end ? UI.addDays(f.end, -1) : today; return last > f.start ? dd(f.start, last) : 0; }
-  function status(f, today) { return today <= f.start ? 'upcoming' : (!f.end || today < f.end ? 'ongoing' : 'done'); }
+  function travelDays(f, today) { var last = f.end && f.end < today ? f.end : today; return last >= f.start ? dd(f.start, last) + 1 : 0; }
+  function status(f, today) { return today < f.start ? 'upcoming' : (!f.end || today <= f.end ? 'ongoing' : 'done'); }
   var ST = { upcoming: 'قادمة', ongoing: 'جارية', done: 'منتهية' };
   UI.trips = trips; UI.trip = trip; UI.travelItem = travelItem; UI.tripWindow = windowTrip;
   function fail(e) { UI.cur.err = e; UI.render(); window.scrollTo(0, document.body.scrollHeight); }
 
-  /* وسوم الرحلة المقترحة على بند «السفر» (تُضاف إن لم تكن موجودة) */
-  function seedTags() {
-    var it = travelItem(); if (!it) return false;
-    it.tags = it.tags || []; var made = false;
-    TAGS.forEach(function (n) {
-      var ex = it.tags.filter(function (x) { return x.name === n; })[0];
-      if (!ex) { it.tags.push({ id: E.newId('tg'), name: n }); made = true; } else if (ex.archived) { ex.archived = false; made = true; }
-    });
-    return made;
-  }
   /* بعد أي تغيير في تواريخ الرحلات: لا رقم محفوظ لأيامها */
   UI.tripsChanged = function () {
     var dc = UI.st.settings.dayClose; if (!dc) return;
@@ -43,43 +31,53 @@
   };
 
   /* ---------- صف الرحلة في ص1 ---------- */
-  function setTrip(D, id) {
-    var ti = travelItem();
-    if (id) {
-      if (ti && D.itemId !== ti.id) { D.tripPrevItem = D.itemId; D.itemId = ti.id; D.tagIds = []; }
-      D.tripId = id;
-    } else {
-      D.tripId = '';
-      if (D.tripPrevItem) { D.itemId = D.tripPrevItem; D.tripPrevItem = ''; D.tagIds = []; }
-    }
+  function burdenOf(D, it) {
+    var b = D.tripBurden || 'trip';
+    if (b === 'reserve' && !(it && it.pot === 'annual')) b = 'trip';
+    if (b === 'trip' && !E.travelItem(UI.st)) b = 'item';
+    return b;
   }
+  function sync(D) { var it = E.item(UI.st, D.itemId); if (D.tripId) D.isExceptional = burdenOf(D, it) === 'reserve'; }
   var baseEnt = UI.entRow;
   UI.entRow = function (D, it) {
-    var base = baseEnt ? baseEnt.apply(this, arguments) : '', ts = trips(), ti = travelItem();
-    if (!ts.length || !ti) return base;
+    var base = baseEnt ? baseEnt.apply(this, arguments) : '', ts = trips();
+    if (!ts.length) return base;
     var w = windowTrip(D.date);
-    if (D.tripAuto !== false) {
-      var want = w && it && it.id === ti.id ? w.id : '';
-      if (D.tripId !== want) D.tripId = want;
-    }
-    var cur = D.tripId ? trip(D.tripId) : null;
-    var h;
+    if (D.tripAuto !== false) { var want = w ? w.id : ''; if (D.tripId !== want) { D.tripId = want; if (want) { D.tripBurden = D.tripBurden || 'trip'; sync(D); } } }
+    var cur = D.tripId ? trip(D.tripId) : null, h;
     if (cur) {
+      var b = burdenOf(D, it), ti = E.travelItem(UI.st);
       h = '<div class="row" data-act="tripOff" role="switch" aria-checked="true"><span class="l">ضمن الرحلة<small>' + esc(cur.name) + '</small></span><span class="tog on" style="background:#fff"><i style="background:#1557b0"></i></span></div>';
+      var ch = [];
+      if (ti) ch.push(['trip', 'ميزانية السفر']);
+      if (it && it.pot === 'annual') ch.push(['reserve', 'الاحتياط']);
+      ch.push(['item', it ? 'بندها: ' + it.name : 'بندها']);
+      h += '<div class="chips"><span class="l">يُحمَّل على</span>' + ch.map(function (c) { return '<button class="chip' + (b === c[0] ? ' on' : '') + '" data-act="tripBurden" data-v="' + c[0] + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>';
     } else if (w) {
-      h = '<div class="row" data-act="tripOn" data-id="' + w.id + '" role="switch" aria-checked="false"><span class="l">ضمن الرحلة<small>' + esc(w.name) + ' · يتحول البند إلى «السفر»</small></span><span class="tog"><i></i></span></div>';
+      h = '<div class="row" data-act="tripOn" data-id="' + w.id + '" role="switch" aria-checked="false"><span class="l">ضمن الرحلة<small>' + esc(w.name) + '</small></span><span class="tog"><i></i></span></div>';
     } else {
       h = '<div class="chips"><span class="l">ربط برحلة</span>' + ts.slice(0, 5).map(function (f) { return '<button class="chip" data-act="tripOn" data-id="' + f.id + '">' + esc(f.name) + '</button>'; }).join('') + '</div>';
     }
     return base + h;
   };
-  UI.extra.tripOn = function (t) { var D = UI.D; D.tripAuto = false; setTrip(D, t.dataset.id); UI.render(); };
-  UI.extra.tripOff = function () { var D = UI.D; D.tripAuto = false; setTrip(D, ''); UI.render(); };
+  UI.extra.tripOn = function (t) { var D = UI.D; D.tripAuto = false; D.tripId = t.dataset.id; D.tripBurden = D.tripBurden || 'trip'; sync(D); UI.render(); };
+  UI.extra.tripOff = function () { var D = UI.D; D.tripAuto = false; D.tripId = ''; D.isExceptional = false; UI.render(); };
+  UI.extra.tripBurden = function (t) { var D = UI.D; D.tripBurden = t.dataset.v; sync(D); UI.render(); };
+  /* يُطبَّق على إدخال جديد أو على تعديل */
+  UI.tripApply = function (D, o) {
+    var f = D.tripId ? trip(D.tripId) : null;
+    if (!f) { o.fileId = undefined; o.tripCharge = undefined; return o; }
+    var it = E.item(UI.st, D.itemId), b = burdenOf(D, it);
+    o.fileId = f.id;
+    if (b === 'trip') { o.tripCharge = true; o.isExceptional = false; delete o.paidMonthly; }
+    else { o.tripCharge = undefined; if (b === 'reserve') { o.isExceptional = true; delete o.paidMonthly; } }
+    return o;
+  };
 
   var buildBase = UI.buildExpense;
   UI.buildExpense = function () {
     var i = buildBase.apply(this, arguments);
-    if (i && UI.D && UI.D.tripId && trip(UI.D.tripId)) i.fileId = UI.D.tripId;
+    if (i && UI.D && UI.D.tripId && trip(UI.D.tripId)) { UI.tripApply(UI.D, i); if (!i.tripCharge) delete i.tripCharge; }
     return i;
   };
 
@@ -106,7 +104,7 @@
   /* ---------- بطاقة الرئيسية أثناء الرحلة ---------- */
   UI.tripCardHtml = function () {
     var today = UI.today(), f = windowTrip(today); if (!f) return '';
-    var k = dd(f.start, today);
+    var k = dd(f.start, today) + 1;
     return '<div class="num"><div style="font-size:18px">في رحلة</div><h1 style="font-size:40px;margin:6px 0">' + esc(f.name) + '</h1>' +
       '<div style="font-size:16px">اليوم ' + ar(k) + '، صرفت ' + f0(cost(f)) + '</div>' +
       '<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
@@ -115,13 +113,13 @@
       '<button class="mini" style="background:#fff;color:#1557b0" data-act="tripArrive" data-id="' + f.id + '">وصلت</button></div></div>';
   };
   UI.extra.tripAdd = function (t) {
-    var f = trip(t.dataset.id), ti = travelItem(), s = UI.st; if (!f || !ti) return;
-    UI.D = { itemId: ti.id, amountStr: '', date: UI.today(), accountId: (s.settings.lastAcc || {}).annual || (s.settings.mainAccount || {}).annual, note: '', tripId: f.id, tripAuto: false };
-    UI.go('amount');
+    var f = trip(t.dataset.id); if (!f) return;
+    UI.D = { amountStr: '', date: UI.today(), note: '', tripId: f.id, tripAuto: false, tripBurden: 'trip' };
+    UI.go('categories');
   };
   UI.extra.tripArrive = function (t) {
     var f = trip(t.dataset.id), today = UI.today(); if (!f) return;
-    if (today <= f.start) return UI.toast('تاريخ المغادرة اليوم أو بعده');
+    if (today < f.start) return UI.toast('الرحلة لم تبدأ بعد');
     if (!confirm('تسجيل الوصول اليوم؟ يعود رقم اليوم من اليوم.')) return;
     f.end = today; UI.tripsChanged();
     UI.save({ files: 1, settings: 1 }).then(function () { UI.toast('أهلاً بعودتك'); UI.render(); });
@@ -146,7 +144,7 @@
     return UI.rowText('اسم الرحلة', 'tname', D.tname, 'مثال: رحلة الأسرة') + UI.rowSel('النوع', 'tkind', Object.keys(KINDS).map(function (k) { return { v: k, t: KINDS[k] }; }), D.tkind) +
       UI.rowDate('تاريخ المغادرة', 'tstart', D.tstart) + UI.rowDate('تاريخ الوصول (اختياري)', 'tend', D.tend) +
       (D.tend ? '<button class="cta sec" data-act="tripNoEnd" style="margin-top:8px">بلا تاريخ وصول</button>' : '<div style="font-size:13px;color:#5b6475;margin:8px 0">بلا تاريخ وصول: كل يوم بعد المغادرة يُعدّ سفراً حتى تضغط «وصلت».</div>') +
-      '<div class="impact" style="margin:14px 0 0">أيام الرحلة هي التي بين المغادرة والوصول دون يوميهما. يتوقف فيها رقم اليوم، وما تصرفه فيها يُسجَّل على بند «السفر».</div>';
+      '<div class="impact" style="margin:14px 0 0">أيام الرحلة تشمل يومي المغادرة والوصول. يتوقف فيها رقم اليوم، ويكون لها دعم يُحوَّل إلى «السفر» عند إقفال الشهر. ما تربطه بالرحلة يبقى في بنده، وتختار من صفحة الإدخال على ماذا يُحمَّل.</div>';
   }
   S.tripNew = function () { return UI.page('رحلة جديدة', tripForm(null), UI.err() + '<button class="cta" data-act="saveTrip">إنشاء</button>'); };
   S.tripEdit = function (p) {
@@ -161,57 +159,64 @@
     else if (D.tend && !/^\d{4}-\d{2}-\d{2}$/.test(D.tend)) e.push('تاريخ الوصول غير صحيح.');
     else if (D.tend && D.tend <= D.tstart) e.push('تاريخ الوصول بعد تاريخ المغادرة.');
     if (e.length) return fail(e);
-    var made = seedTags();
     if (f) { f.name = n; f.tkind = D.tkind; f.start = D.tstart; f.end = D.tend || ''; }
     else { f = { id: E.newId('tr'), kind: 'trip', name: n, tkind: D.tkind, start: D.tstart, end: D.tend || '', createdAt: new Date().toISOString() }; UI.st.files.push(f); }
     UI.tripsChanged();
-    UI.save({ files: 1, settings: 1, items: made }).then(function () { UI.toast('تم الحفظ'); UI.stack = [{ name: 'main', p: {} }, { name: 'trips', p: {} }]; UI.cur = { name: 'trip', p: { id: f.id } }; UI.D = {}; UI.render(); window.scrollTo(0, 0); });
+    UI.save({ files: 1, settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.stack = [{ name: 'main', p: {} }, { name: 'trips', p: {} }]; UI.cur = { name: 'trip', p: { id: f.id } }; UI.D = {}; UI.render(); window.scrollTo(0, 0); });
   };
   UI.extra.delTrip = function (t) {
     var f = trip(t.dataset.id); if (!f) return;
-    if (!confirm('حذف الرحلة «' + f.name + '»؟ تبقى عملياتها في السجل ببند «السفر» وتنفك عنها. وتعود أيام الرحلة أياماً عادية في رقم اليوم.')) return;
+    if (!confirm('حذف الرحلة «' + f.name + '»؟ تبقى عملياتها في السجل ببند «السفر» وتنفك عنها (ويعود تحميلها على بندها). وتعود أيام الرحلة أياماً عادية في رقم اليوم.')) return;
     var ch = [];
-    UI.st.ops.forEach(function (o) { if (o.fileId === f.id) { delete o.fileId; o.updatedAt = new Date().toISOString(); o.uploadedAt = ''; ch.push(o); } });
+    UI.st.ops.forEach(function (o) { if (o.fileId === f.id) { delete o.fileId; delete o.tripCharge; o.updatedAt = new Date().toISOString(); o.uploadedAt = ''; ch.push(o); } });
     UI.st.files = UI.st.files.filter(function (x) { return x.id !== f.id; });
     UI.tripsChanged();
     UI.store.deleteIds('files', [f.id]).then(function () { return UI.save({ ops: ch, files: 1, settings: 1 }); }).then(function () { UI.toast('حُذفت الرحلة'); UI.toList('trips'); });
   };
 
   /* ---------- تقرير الرحلة ---------- */
-  function byTag(f) {
-    var m = {}, add = function (k, v) { m[k] = (m[k] || 0) + v; };
+  function byItem(f) {
+    var m = {};
     linked(f).forEach(function (o) {
-      if (o.kind === 'refund') { add('مرتجعات', -o.amount); return; }
-      if (o.kind !== 'expense') return;
-      var det = o.details || [], priced = 0, unp = [];
-      det.forEach(function (d) { var v = d.price > 0 ? (d.qty > 0 ? d.qty : 1) * d.price : 0; if (v > 0) priced += v; else unp.push(d); });
-      if (!det.length) { add('بلا وسم', o.amount); return; }
-      var rest = Math.max(0, o.amount - priced), share = unp.length ? rest / unp.length : 0, left = o.amount;
-      det.forEach(function (d) {
-        var v = d.price > 0 ? (d.qty > 0 ? d.qty : 1) * d.price : share, nm = d.tagId ? (UI.tagName(o.itemId, d.tagId) || 'بلا وسم') : 'بلا وسم';
-        add(nm, v); left -= v;
-      });
-      if (Math.abs(left) > 0.004) add('بلا وسم', left);
+      var v = o.kind === 'refund' ? -o.amount : o.kind === 'expense' ? o.amount : 0; if (!v) return;
+      var k = (E.item(UI.st, o.itemId) || {}).name || '—'; m[k] = (m[k] || 0) + v;
     });
     return Object.keys(m).map(function (k) { return { k: k, v: Math.round(m[k] * 100) / 100 }; }).filter(function (x) { return Math.abs(x.v) > 0.004; }).sort(function (a, b) { return b.v - a.v; });
   }
+  function pendingOf(f) {
+    var ids = {}; linked(f).forEach(function (o) { ids[o.id] = 1; });
+    return UI.st.transfers.filter(function (x) { return x.status === 'pending' && x.reason === 'reimburse' && ids[x.sourceOpId]; });
+  }
+  UI.extra.tripAllDone = function (t) {
+    var f = trip(t.dataset.id); if (!f) return; var l = pendingOf(f); if (!l.length) return;
+    if (!confirm('تأكيد أنك نفّذت ' + ar(l.length) + ' تعويض فعلاً في البنك؟')) return;
+    var d = UI.today(); l.forEach(function (x) { x.status = 'done'; x.doneDate = d; });
+    UI.save({ transfers: 1 }).then(function () { UI.toast('تم'); UI.render(); });
+  };
+  UI.extra.tripUnlink = function (t) {
+    var o = E.op(UI.st, t.dataset.id); if (!o) return;
+    var r = E.editOp(UI.st, o.id, { fileId: undefined, tripCharge: undefined }); if (!r.ok) return UI.toast(r.errors[0]);
+    UI.save({ ops: [o], settings: 1 }).then(function () { UI.toast('فُكّ الربط'); UI.render(); });
+  };
   function opName(o) {
     var d = (o.details || []).map(function (x) { return (x.desc || '').trim(); }).filter(Boolean).join('، ');
     return d || o.supplier || UI.opTitle(o);
   }
   S.trip = function (p) {
     var f = trip(p.id); if (!f) return UI.page('رحلة', '<div class="empty">غير موجودة</div>');
-    var today = UI.today(), st = status(f, today), n = travelDays(f, today), ops = linked(f).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), tg = byTag(f), tot = cost(f);
+    var today = UI.today(), st = status(f, today), n = travelDays(f, today), ops = linked(f).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), tg = byItem(f), tot = cost(f), pend = pendingOf(f);
     var h = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">' + esc(f.name) + '</b><span class="pill" style="background:#e8f0fe;color:#1557b0">' + ST[st] + '</span></div>' +
       '<div style="font-size:14px;color:#5b6475;margin-top:4px">' + KINDS[f.tkind || 'personal'] + ' · ' + UI.dateLong(f.start) + (f.end ? ' ← ' + UI.dateLong(f.end) : ' ← بلا تاريخ وصول') + '</div>' +
       '<div class="amount" style="padding:8px 0 0;font-size:36px">' + f0(tot) + '</div><div style="font-size:13px;color:#5b6475">التكلفة الكاملة، ' + ar(n) + ' يوم رحلة بلا رقم يومي</div></div>';
+    if (pend.length) { var pt = pend.reduce(function (s, x) { return s + x.amount; }, 0); h += '<div class="impact"><b>تعويضات بانتظار إجراء</b><div>' + ar(pend.length) + ' تحويل بمجموع ' + f2(pt) + '</div></div><button class="cta sec" data-act="tripAllDone" data-id="' + f.id + '">تم كلها</button>'; }
     h += '<button class="cta" data-act="tripAdd" data-id="' + f.id + '">إضافة مصروف للرحلة</button>';
-    if (tg.length) h += '<div class="sect">التوزيع على الوسوم</div>' + tg.map(function (x) { return '<div class="item"><span>' + esc(x.k) + '<div class="s">' + (tot > 0 ? ar(Math.round(x.v / tot * 100)) + '%' : '') + '</div></span><span class="amt">' + f2(x.v) + '</span></div>'; }).join('');
+    if (tg.length) h += '<div class="sect">التوزيع على البنود</div>' + tg.map(function (x) { return '<div class="item"><span>' + esc(x.k) + '<div class="s">' + (tot > 0 ? ar(Math.round(x.v / tot * 100)) + '%' : '') + '</div></span><span class="amt">' + f2(x.v) + '</span></div>'; }).join('');
     h += '<div class="sect">عمليات الرحلة ' + ar(ops.length) + '</div>' + (ops.map(function (o) {
-      return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + esc(opName(o)) + '<div class="s">' + UI.dateLong(o.date) + (o.kind === 'refund' ? ' · مرتجع' : '') + '</div></span><span class="amt">' + (o.kind === 'refund' ? '−' : '') + f2(o.amount) + '</span></button>';
-    }).join('') || '<div class="empty">لا عمليات بعد. أي مصروف تاريخه داخل أيام الرحلة وبنده «السفر» يُربط تلقائياً، وغيره تربطه من صف «ربط برحلة» في صفحة الإدخال.</div>');
+      var out = o.date < f.start || (f.end && o.date > f.end), bd = o.tripCharge ? 'على ميزانية السفر' : o.isExceptional ? 'على الاحتياط' : 'على بندها';
+      return '<div class="item"><button style="all:unset;flex:1;cursor:pointer" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + esc(opName(o)) + '<div class="s">' + esc((E.item(UI.st, o.itemId) || {}).name || '') + ' · ' + UI.dateLong(o.date) + (o.kind === 'refund' ? ' · مرتجع' : '') + ' · ' + bd + (out ? ' · خارج التواريخ' : '') + '</div></span></button><span class="amt">' + (o.kind === 'refund' ? '−' : '') + f2(o.amount) + '</span>' + (o.kind === 'expense' ? '<button class="mini sec" data-act="tripUnlink" data-id="' + o.id + '" style="margin-inline-start:6px">فك</button>' : '') + '</div>';
+    }).join('') || '<div class="empty">لا عمليات بعد. أي مصروف تاريخه داخل أيام الرحلة يُربط تلقائياً، وغيره تربطه من صف «ربط برحلة» في صفحة الإدخال.</div>');
     var foot = '';
-    if (st === 'ongoing' && today > f.start) foot += '<button class="cta" data-act="tripArrive" data-id="' + f.id + '">وصلت اليوم</button>';
+    if (st === 'ongoing') foot += '<button class="cta" data-act="tripArrive" data-id="' + f.id + '">وصلت اليوم</button>';
     foot += '<button class="cta sec" data-go="tripEdit" data-p=\'{"id":"' + f.id + '"}\'>تعديل الرحلة</button>';
     return UI.page(esc(f.name), h, foot);
   };

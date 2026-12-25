@@ -4,7 +4,7 @@
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc, f2 = UI.f2;
   UI.extra = UI.extra || {};
   UI.T = { tab: 'pending' };
-  var WHY = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
+  var WHY = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', tripSupport: 'دعم رحلة', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
   var ST = { pending: 'معلّق', done: 'تم', cancelled: 'أُلغي', void: 'أُلغي مع عمليته' };
   function title(t) { var src = t.sourceOpId && E.op(UI.st, t.sourceOpId); return src ? UI.opTitle(src) : (t.label || WHY[t.reason] || t.reason || 'تحويل'); }
   function route(t) { return (t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + ' ← ' + esc(UI.accName(t.toAccountId)); }

@@ -42,6 +42,7 @@
     if (!it) return null;
     if (o.isExceptional) return 'reserve';
     if (it.pot === 'offBudget') return 'reserve';
+    if (o.fileId && o.tripCharge) { var tv = travelItem(state); if (tv && tv.pot === 'annual') return 'annual'; }
     /* 2026 وما قبله (الميثاق 2.6): ما دُفع من الشهري بلا تعويض يبقى على الشهري ولو كان بنده سنوياً */
     if (o.paidMonthly && it.pot === 'annual' && o.date && o.date < '2027-01-01') return 'monthly';
     return it.pot;
@@ -51,7 +52,16 @@
      أيام الرحلة هي الأيام بين المغادرة والوصول دون الطرفين؛ إن لم يُحدَّد الوصول فكل يوم بعد المغادرة. ---------- */
   function trips(state) { return (state.files || []).filter(function (f) { return f.kind === 'trip' && f.start; }); }
   function isTravelDay(state, d) {
-    return trips(state).some(function (f) { return d > f.start && (!f.end || d < f.end); });
+    return trips(state).some(function (f) { return d >= f.start && (!f.end || d <= f.end); });
+  }
+  /* بند «السفر» السنوي: وعاء ميزانية الرحلات */
+  function travelItem(state) {
+    return (state.items || []).filter(function (i) { return !i.archived && (i.key === 'travel' || i.name === 'السفر'); })[0] || null;
+  }
+  /* البند الذي تُحسب عليه ميزانية العملية: «السفر» إن حُمّلت على ميزانية الرحلة، وإلا بندها */
+  function chargeItemId(state, o) {
+    if (o.fileId && o.tripCharge && !o.isExceptional && (o.kind === 'expense' || o.kind === 'refund')) { var ti = travelItem(state); if (ti) return ti.id; }
+    return o.itemId;
   }
   function travelDaysTo(state, ym, upTo) {
     var ts = trips(state); if (!ts.length) return 0;
@@ -74,6 +84,8 @@
     var KINDS = ['expense', 'refund', 'income', 'transfer', 'loan', 'loanRepayment', 'debt', 'debtPayment', 'debtForgive'];
     if (KINDS.indexOf(k) < 0) { e.push('نوع عملية غير معروف'); return e; }
     if (input.fileId && !fileOf(state, input.fileId)) e.push('الرحلة غير موجودة');
+    if (input.tripCharge && !input.fileId) e.push('التحميل على السفر يحتاج رحلة');
+    if (input.tripCharge && !travelItem(state)) e.push('بند «السفر» غير موجود');
     if (!(cents(input.amount) > 0)) e.push('المبلغ يجب أن يكون أكبر من صفر');
     if (!isDate(input.date)) e.push('التاريخ غير صحيح');
     if (state.settings.systemStart && isDate(input.date) && input.date < state.settings.systemStart && !input.allowBeforeStart)
@@ -162,6 +174,7 @@
       var orig = op(state, o.originalOpId);
       o.itemId = orig.itemId; o.isExceptional = orig.isExceptional; o.documentOnly = !!orig.documentOnly;
       if (orig.fileId) o.fileId = orig.fileId;
+      if (orig.tripCharge) o.tripCharge = true;
       o.accountId = o.accountId || orig.accountId;
     }
     var ops = [o], extra = [];
@@ -226,7 +239,7 @@
   }
 
   /* ---------- تعديل مصروف مُدخَل (كل الحقول) ---------- */
-  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId', 'fileId'];
+  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId', 'fileId', 'tripCharge'];
   function editOp(state, id, patch, now) {
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
@@ -236,7 +249,7 @@
     if (o.documentOnly) next.accountId = o.accountId;
     var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
     if (errs.length) return { ok: false, errors: errs };
-    var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional || !!next.paidMonthly !== !!o.paidMonthly;
+    var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional || !!next.paidMonthly !== !!o.paidMonthly || !!next.tripCharge !== !!o.tripCharge || (!!next.tripCharge && next.fileId !== o.fileId);
     /* تغيير البند وحده داخل نفس الوعاء المتحمِّل لا يمس التحويل (المبلغ والحسابان لم يتغيّرا) */
     var itemOnly = (itemChanged || !!next.paidMonthly !== !!o.paidMonthly) && next.accountId === o.accountId && cents(next.amount) === cents(o.amount) && !!next.isExceptional === !!o.isExceptional && burdenPot(state, o) === burdenPot(state, Object.assign({}, o, { itemId: next.itemId, paidMonthly: next.paidMonthly }));
     var refunds = active(state).filter(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; });
@@ -254,6 +267,7 @@
     o.edits = (o.edits || []).concat([{ at: stamp, before: before }]);
     changedKeys.forEach(function (k) { if (next[k] === undefined || next[k] === '') delete o[k]; else o[k] = next[k]; });
     if (item(state, o.itemId).pot !== 'annual') { o.isExceptional = false; delete o.paidMonthly; }
+    if (!o.fileId) delete o.tripCharge;
     o.updatedAt = stamp; o.uploadedAt = '';
     var removed = [], added = [];
     if (struct && !itemOnly) {
@@ -400,28 +414,38 @@
   function dailyNumber(state, date) {
     var ym = monthOf(date), rate = (state.settings.dailyRates || {})[ym];
     if (rate == null || !(cents(rate) > 0)) return { ok: false, reason: 'noRate' };
-    var N = daysInMonth(ym), d = dayOf(date);
-    var spent = 0;
+    var N = daysInMonth(ym), d = dayOf(date), last = ym + '-' + (N < 10 ? '0' : '') + N;
+    var spentAll = 0, spentN = 0, travelM = 0;
     active(state).forEach(function (o) {
       if (o.documentOnly || monthOf(o.date) !== ym || o.date > date) return;
-      if (burdenPot(state, o) !== 'monthly' || insideTrip(state, o)) return;
-      if (o.kind === 'expense') spent += cents(o.amount);
-      else if (o.kind === 'refund') spent -= cents(o.amount);
+      if (burdenPot(state, o) !== 'monthly') return;
+      var c = o.kind === 'expense' ? cents(o.amount) : o.kind === 'refund' ? -cents(o.amount) : 0;
+      if (!c) return;
+      spentAll += c;
+      if (isTravelDay(state, o.date)) travelM += c; else spentN += c;
     });
     active(state).forEach(function (o) {
-      if (o.kind === 'settlement' && !o.inv && monthOf(o.date) === ym && o.date <= date) spent -= o.sign * cents(o.amount);
+      if (o.kind === 'settlement' && !o.inv && monthOf(o.date) === ym && o.date <= date) { var c2 = o.sign * cents(o.amount); spentAll -= c2; spentN -= c2; }
     });
-    var pend = 0;
+    var pendAll = 0, pendN = 0;
     state.transfers.forEach(function (t) {
       if (t.status !== 'pending' || t.reason !== 'reimburse' || (t.date && t.date > date)) return;
       if (t.date && monthOf(t.date) !== ym) return;
-      if (potOfAccount(state, t.toAccountId) === 'monthly' && potOfAccount(state, t.fromAccountId) !== 'monthly') pend += cents(t.amount);
+      if (potOfAccount(state, t.toAccountId) === 'monthly' && potOfAccount(state, t.fromAccountId) !== 'monthly') {
+        var c3 = cents(t.amount), so = t.sourceOpId ? op(state, t.sourceOpId) : null;
+        pendAll += c3;
+        if (!(so && so.fileId && so.tripCharge)) pendN += c3;   /* تعويض عمليات الرحلة لا يخصم من الرقم */
+      }
     });
-    var tb = travelDaysTo(state, ym, date), base = cents(rate) * (d - tb), ceiling = cents(rate) * N;
+    var tb = travelDaysTo(state, ym, date), allow = cents(rate) * tb, excess = Math.max(0, travelM - allow);
+    var base = cents(rate) * (d - tb), ceiling = cents(rate) * N;
+    /* دعم أيام الرحلة: مخصصها − مصروف الشهري فيها (الأدنى صفر)، يُحوَّل عند الإقفال إلى «السفر» */
+    var tbMonth = travelDaysTo(state, ym, last), support = Math.max(0, cents(rate) * tbMonth - travelM);
     return {
       ok: true, month: ym, day: d, days: N, rate: Number(rate), tripDay: isTravelDay(state, date), tripDays: tb,
-      number: riyal(base - spent - pend), spent: riyal(spent), pending: riyal(pend),
-      ceiling: riyal(ceiling), remaining: riyal(ceiling - spent - pend)
+      number: riyal(base - spentN - excess - pendN), spent: riyal(spentAll), pending: riyal(pendAll),
+      ceiling: riyal(ceiling), remaining: riyal(ceiling - spentAll - pendAll),
+      tripSupport: riyal(support), tripMonthly: riyal(travelM)
     };
   }
 
@@ -440,7 +464,7 @@
     if (!it || it.pot !== 'annual') return null;
     var used = 0, arch = 0;
     active(state).forEach(function (o) {
-      if (o.documentOnly || o.itemId !== itemId || yearOf(o.date) !== year || burdenPot(state, o) !== 'annual') return;
+      if (o.documentOnly || chargeItemId(state, o) !== itemId || yearOf(o.date) !== year || burdenPot(state, o) !== 'annual') return;
       if (o.kind === 'expense') used += cents(o.amount);
       else if (o.kind === 'refund') used -= cents(o.amount);
     });
@@ -472,7 +496,7 @@
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
-    dailyNumber: dailyNumber, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
+    dailyNumber: dailyNumber, travelItem: travelItem, chargeItemId: chargeItemId, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
     pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op
   };

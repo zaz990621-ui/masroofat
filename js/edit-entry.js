@@ -8,7 +8,7 @@
     var n = (o.details || []).length, D = {
       editId: o.id, itemId: o.itemId, amountStr: String(o.amount), date: o.date, accountId: o.accountId, note: o.note || '',
       isExceptional: !!o.isExceptional, paidMonthly: !!o.paidMonthly, supplier: o.supplier || '', entityId: o.entityId || '',
-      carId: o.carId || '', odo: o.odo ? String(o.odo) : '', tagIds: (o.tagIds || []).slice(), nlines: Math.max(1, n), tripId: o.fileId || '', tripAuto: false
+      carId: o.carId || '', odo: o.odo ? String(o.odo) : '', tagIds: (o.tagIds || []).slice(), nlines: Math.max(1, n), tripId: o.fileId || '', tripAuto: false, tripBurden: o.tripCharge ? 'trip' : (o.isExceptional ? 'reserve' : 'item')
     };
     (o.details || []).forEach(function (d, i) {
       D['ld_' + i] = d.desc || ''; D['lq_' + i] = d.qty ? String(d.qty) : ''; D['lp_' + i] = d.price ? String(d.price) : '';
@@ -48,7 +48,8 @@
     var madeTag = UI.ensureLineTags ? UI.ensureLineTags() : false, it = E.item(s, D.itemId);
     var det = UI.linesFromD(it).map(function (r) { var c = Object.assign({}, r); delete c.newTag; return c; });
     var tg = (D.tagIds || []).slice(); det.forEach(function (r) { if (r.tagId && tg.indexOf(r.tagId) < 0) tg.push(r.tagId); });
-    var patch = { amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: (D.note || '').trim() || undefined, isExceptional: !!D.isExceptional, paidMonthly: !!D.paidMonthly, details: det.length ? det : undefined, tagIds: tg.length ? tg : undefined, supplier: (D.supplier || '').trim() || undefined, entityId: D.entityId || undefined, fileId: D.tripId || undefined };
+    var patch = { amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: (D.note || '').trim() || undefined, isExceptional: !!D.isExceptional, paidMonthly: !!D.paidMonthly, details: det.length ? det : undefined, tagIds: tg.length ? tg : undefined, supplier: (D.supplier || '').trim() || undefined, entityId: D.entityId || undefined, fileId: D.tripId || undefined, tripCharge: undefined };
+    if (UI.tripApply) UI.tripApply(D, patch);
     if (UI.cars && UI.cars().length) { patch.carId = D.carId || undefined; var od = UI.pf(D.odo); patch.odo = od > 0 ? od : undefined; }
     var r = E.editOp(s, o.id, patch); if (!r.ok) return UI.fail(r.errors);
     if (!r.changed.length) return leave();

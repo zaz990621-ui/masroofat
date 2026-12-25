@@ -224,8 +224,9 @@
     var p = ym.split('-').map(Number), ny = p[1] === 12 ? p[0] + 1 : p[0], nm = p[1] === 12 ? 1 : p[1] + 1;
     var nym = ny + '-' + (nm < 10 ? '0' : '') + nm, ndays = E.daysInMonth(nym);
     var expected = C(dn.remaining), actual = C(actualHoldings), diff = actual - expected;
-    var need = C(nextRate) * ndays, monthlyTransfer = need - actual;
-    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(expected), actual: R(actual), settlement: R(diff), nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0 };
+    var sup = C(dn.tripSupport || 0);   /* دعم أيام الرحلة يخرج من الشهري إلى «السفر»، فلا يحتسب من الموجود للشهر القادم */
+    var need = C(nextRate) * ndays, monthlyTransfer = need - (actual - sup);
+    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(expected), actual: R(actual), settlement: R(diff), nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0, tripSupport: R(sup) };
   }
   function closeMonth(state, ym, actualHoldings, nextRate, salary) {
     if (closeOf(state, ym)) return { ok: false, errors: ['الشهر مُقفل سابقاً'] };
@@ -242,6 +243,10 @@
     state.settings.dailyRates[pv.nextMonth] = Number(nextRate);
     // تحويلات الراتب
     var tr = [], mk = function (to, v, label, extra) { if (v > 0) { var t = Object.assign({ id: E.newId('tr'), amount: R(C(v)), fromAccountId: null, toAccountId: to, reason: 'salary', label: label, sourceOpId: null, status: 'pending', doneDate: null, date: last, forMonth: pv.nextMonth }, extra || {}); tr.push(t); state.transfers.push(t); } };
+    if (C(pv.tripSupport) > 0 && card && E.mainAccount(state, 'annual')) {
+      var st2 = { id: E.newId('tr'), amount: R(C(pv.tripSupport)), fromAccountId: card, toAccountId: E.mainAccount(state, 'annual'), reason: 'tripSupport', label: 'دعم أيام الرحلة إلى السفر', sourceOpId: null, status: 'pending', doneDate: null, date: last, forMonth: ym };
+      tr.push(st2); state.transfers.push(st2);
+    }
     var sal = C(salary || state.settings.salary || 0);
     var annual = C(state.settings.annualTransfer || 0), monthly = C(pv.monthlyTransfer);
     var shares = [], instTotal = 0;

@@ -52,7 +52,7 @@
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
     var due = E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); });
-    var why = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
+    var why = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', tripSupport: 'دعم رحلة', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
     h += '<div class="sect">تحويلات</div>' + (tr.map(function (t) {
       var src = t.sourceOpId && E.op(s, t.sourceOpId);
       return '<div class="item"><span>' + esc(src ? UI.opTitle(src) : (t.label || why[t.reason] || t.reason)) + '<div class="s">' + (t.fromAccountId ? 'من ' + esc(UI.accName(t.fromAccountId)) : 'من البنك') + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div></span><span style="display:flex;align-items:center;gap:10px"><span class="amt">' + f2(t.amount) + '</span>' + UI.trDest(t) + '<button class="mini" data-act="done" data-id="' + t.id + '">تم</button></span></div>';
@@ -168,7 +168,11 @@
     h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
     h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);
-    if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + '</div></div>';
+    if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + (pv.tripSupport > 0 ? ' + ' + f0(pv.tripSupport) + ' دعم أيام الرحلة' : '') + '</div></div>';
+    if (pv.tripSupport > 0) {
+      var tpend = 0; (UI.st.transfers || []).forEach(function (x) { if (x.status === 'pending' && x.reason === 'reimburse') { var so = E.op(UI.st, x.sourceOpId); if (so && so.fileId && so.tripCharge) tpend += x.amount; } });
+      h += '<div class="impact"><b>دعم أيام الرحلة ' + f0(pv.tripSupport) + '</b><div>يُحوَّل من الشهري إلى «السفر»' + (tpend > 0 ? '، وتعويضات رحلات معلّقة ' + f0(tpend) + ' (الصافي ' + f0(tpend - pv.tripSupport) + ')' : '') + '</div></div>';
+    }
     return UI.page('إقفال ' + UI.monthName(ym2), h, UI.err() + '<button class="cta" data-act="doClose">التالي · التحويلات</button>');
   };
   S.closeTransfers = function (p) {
