@@ -403,7 +403,7 @@ var A = {
   UI.rebuildCloses = function () {
     var set = UI.st.settings, dc = set.dayClose = {}, start = set.systemStart, t = UI.today(), d = start, n = 0;
     if (!start) return 0;
-    while (d < t) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate, rb: 1 }; n++; } d = UI.addDays(d, 1); }
+    while (d < t) { var x = E.isTravelDay(UI.st, d) ? { ok: false } : E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate, rb: 1 }; n++; } d = UI.addDays(d, 1); }
     set.dayCloseV = 3; return n;
   };
   UI.freezeDays = function () {
@@ -411,12 +411,13 @@ var A = {
     if (set.dayCloseV !== 3) return UI.rebuildCloses();
     var dc = set.dayClose = set.dayClose || {}, t = UI.today(), d = start, n = 0;
     while (d < t) {
-      if (!dc[d]) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
+      if (!dc[d] && !E.isTravelDay(UI.st, d)) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } }
       d = UI.addDays(d, 1);
     }
     return n;
   };
   UI.closeOf = function (d) {
+    if (E.isTravelDay(UI.st, d)) return null;
     var f = (UI.st.settings.dayClose || {})[d], x = E.dailyNumber(UI.st, d);
     if (!f) return x.ok ? { n: x.number, rate: x.rate, frozen: false, moved: false } : null;
     return { n: f.n, rate: f.r, frozen: true, rebuilt: !!f.rb, moved: x.ok && Math.abs(x.number - f.n) > 0.004, now: x.ok ? x.number : null };

@@ -47,9 +47,24 @@
     return it.pot;
   }
   function fileOf(state, id) { return id ? byId(state.files || [], id) : null; }
+  /* ---------- الرحلات (F1a): ملف kind:'trip' فيه name وstart وend (اختياري).
+     أيام الرحلة هي الأيام بين المغادرة والوصول دون الطرفين؛ إن لم يُحدَّد الوصول فكل يوم بعد المغادرة. ---------- */
+  function trips(state) { return (state.files || []).filter(function (f) { return f.kind === 'trip' && f.start; }); }
+  function isTravelDay(state, d) {
+    return trips(state).some(function (f) { return d > f.start && (!f.end || d < f.end); });
+  }
+  function travelDaysTo(state, ym, upTo) {
+    var ts = trips(state); if (!ts.length) return 0;
+    var N = daysInMonth(ym), n = 0;
+    for (var i = 1; i <= N; i++) {
+      var d = ym + '-' + (i < 10 ? '0' : '') + i; if (d > upTo) break;
+      if (isTravelDay(state, d)) n++;
+    }
+    return n;
+  }
   function insideTrip(state, o) {
     var f = fileOf(state, o.fileId);
-    return !!(f && f.type === 'trip' && f.stopsDailyNumber);
+    return !!(f && f.kind === 'trip');
   }
 
   /* ---------- التحقق ---------- */
@@ -58,6 +73,7 @@
     var k = input.kind;
     var KINDS = ['expense', 'refund', 'income', 'transfer', 'loan', 'loanRepayment', 'debt', 'debtPayment', 'debtForgive'];
     if (KINDS.indexOf(k) < 0) { e.push('نوع عملية غير معروف'); return e; }
+    if (input.fileId && !fileOf(state, input.fileId)) e.push('الرحلة غير موجودة');
     if (!(cents(input.amount) > 0)) e.push('المبلغ يجب أن يكون أكبر من صفر');
     if (!isDate(input.date)) e.push('التاريخ غير صحيح');
     if (state.settings.systemStart && isDate(input.date) && input.date < state.settings.systemStart && !input.allowBeforeStart)
@@ -145,6 +161,7 @@
     if (o.kind === 'refund') {
       var orig = op(state, o.originalOpId);
       o.itemId = orig.itemId; o.isExceptional = orig.isExceptional; o.documentOnly = !!orig.documentOnly;
+      if (orig.fileId) o.fileId = orig.fileId;
       o.accountId = o.accountId || orig.accountId;
     }
     var ops = [o], extra = [];
@@ -209,7 +226,7 @@
   }
 
   /* ---------- تعديل مصروف مُدخَل (كل الحقول) ---------- */
-  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId'];
+  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId', 'fileId'];
   function editOp(state, id, patch, now) {
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
@@ -400,9 +417,9 @@
       if (t.date && monthOf(t.date) !== ym) return;
       if (potOfAccount(state, t.toAccountId) === 'monthly' && potOfAccount(state, t.fromAccountId) !== 'monthly') pend += cents(t.amount);
     });
-    var base = cents(rate) * d, ceiling = cents(rate) * N;
+    var tb = travelDaysTo(state, ym, date), base = cents(rate) * (d - tb), ceiling = cents(rate) * N;
     return {
-      ok: true, month: ym, day: d, days: N, rate: Number(rate),
+      ok: true, month: ym, day: d, days: N, rate: Number(rate), tripDay: isTravelDay(state, date), tripDays: tb,
       number: riyal(base - spent - pend), spent: riyal(spent), pending: riyal(pend),
       ceiling: riyal(ceiling), remaining: riyal(ceiling - spent - pend)
     };
@@ -455,7 +472,7 @@
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
-    dailyNumber: dailyNumber, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
+    dailyNumber: dailyNumber, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,
     pendingTransfers: pendingTransfers, markDone: markDone, active: active, byId: byId, potOfAccount: potOfAccount, mainAccount: mainAccount, pendingFor: pendingFor, burdenPot: burdenPot, item: item, account: account, op: op
   };

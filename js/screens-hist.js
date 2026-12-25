@@ -186,6 +186,7 @@
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
+    if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') R('الرحلة', esc(tf.name)); }
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d, di) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price) + (d.ktype && UI.KT ? ' · ' + UI.KT[d.ktype] : '') + ((d.att || []).length ? ' ' + (d.att || []).map(function (a) { return '<button class="pill" data-act="attViewLine" data-oid="' + o.id + '" data-line="' + di + '" data-id="' + a.id + '">📎</button>'; }).join('') : ''); }).join('<br>'));
     if (o.entityId && UI.entName && UI.entName(o.entityId)) R('الغرض أو الخدمة', esc(UI.entName(o.entityId)));

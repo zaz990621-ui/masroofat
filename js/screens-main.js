@@ -18,6 +18,8 @@
     var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>جرد ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
     if (!dn.ok) {
       h += '<div class="num"><div style="font-size:18px">الرقم اليومي غير محدد</div><button class="mini" style="margin-top:14px;background:#fff;color:#1557b0" data-go="settingsMoney">حدّده الآن</button></div><div style="height:100px"></div>';
+    } else if (dn.tripDay && UI.tripCardHtml) {
+      h += UI.tripCardHtml();
     } else {
       var pn = UI.lastNum, anim = pn != null && Math.abs(pn - dn.number) >= 0.005; UI.lastNum = dn.number;
       h += '<div class="num"><div style="font-size:18px">متاح اليوم</div><h1 class="sr" id="dnum" style="font-size:' + (f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 8 ? 66 : f0(Math.max(Math.abs(dn.number), Math.abs(pn == null ? 0 : pn))).length <= 10 ? 54 : 46) + 'px;white-space:nowrap"' + (anim ? ' data-from="' + pn + '" data-to="' + dn.number + '"' : '') + '>' + f0(anim ? pn : dn.number) + '</h1>' + lastLine() + '</div>';
@@ -45,7 +47,7 @@
     var due = (UI.carDue ? UI.carDue() : 0);
     var groups = [
       ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['orders', 'طلبياتي', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['closeMonth', 'إقفال الشهر', 0]]],
-      ['أموالي', [['accountsView', 'حساباتي', 0]].concat(UI.st.settings.fx ? [['fxHome', 'محافظ العملات', 0]] : []).concat([['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['debts', 'الديون والسلف', nd]])],
+      ['أموالي', [['accountsView', 'حساباتي', 0]].concat(UI.st.settings.fx ? [['fxHome', 'محافظ العملات', 0]] : []).concat([['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['trips', 'رحلاتي', 0], ['debts', 'الديون والسلف', nd]])],
       ['أغراضي وخدماتي', [['entities', 'أغراضي', due, { open: 'things' }], ['entities', 'خدماتي', 0, { open: 'services' }], ['sites', 'المواقع والأرقام السرية', 0]]],
       ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
