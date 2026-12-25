@@ -91,10 +91,21 @@
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d, idx) {
         var c = UI.closeOf(d), pc = E.dayOf(d) > 1 ? UI.closeOf(UI.addDays(d, -1)) : null;
-        var net = c ? (pc ? c.n - pc.n : c.n) : null, start = c ? (pc ? pc.n + c.rate : c.rate) : null;
+        /* الترويسة من عمليات اليوم نفسها (لا من فرق رقمين محفوظين): الحد − ما صُرف، فتصح حسابياً دائماً */
+        var rate = c ? c.rate : null, sp = 0;
+        days[d].forEach(function (o) {
+          if (o.documentOnly || o.voided) return;
+          if (o.kind === 'settlement') { if (!o.inv) sp -= o.sign * Math.round(o.amount * 100) / 100; return; }
+          if (E.burdenPot(s, o) !== 'monthly') return;
+          if (o.kind === 'expense') sp += o.amount; else if (o.kind === 'refund') sp -= o.amount;
+        });
+        sp = Math.round(sp * 100) / 100;
+        var net = c ? Math.round((rate - sp) * 100) / 100 : null;
         var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '">' + (net < -0.004 ? 'عجز ' + f2(Math.abs(net)) : 'فائض ' + f2(net)) + '</span>';
-        var sub = c ? '<div class="dsub">بدأ ' + f2(start) + ' · صُرف ' + f2(start - c.n) + '</div>' : '';
-        var ft = c ? '<div class="dayft"><span>' + (c.frozen ? '🔒 أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b></div>' + (c.moved ? '<div class="dwarn">تغيّر بعد الإغلاق: الآن ' + f2(c.now) + ' (تعديل أو تعويض)</div>' : '') + '<button class="mini sec" data-go="dayDetail" data-p=\'{"date":"' + d + '"}\' style="margin:6px 0 2px">تفصيل الرقم</button>' : '';
+        var sub = c ? '<div class="dsub">الحد ' + f2(rate) + ' · صُرف ' + f2(sp) + '</div>' : '';
+        var gap = (c && pc) ? Math.round((c.n - (pc.n + rate - sp)) * 100) / 100 : 0;
+        var gapHtml = Math.abs(gap) > 0.004 ? '<div class="dwarn">أثر تعويضات أو إدخالات متأخرة على أيام سابقة: ' + (gap > 0 ? '+' : '−') + f2(Math.abs(gap)) + '</div>' : '';
+        var ft = c ? '<div class="dayft"><span>' + (c.frozen ? '🔒 أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b></div>' + gapHtml + (c.moved ? '<div class="dwarn">تغيّر بعد الإغلاق: الآن ' + f2(c.now) + ' (تعديل أو تعويض)</div>' : '') + '<button class="mini sec" data-go="dayDetail" data-p=\'{"date":"' + d + '"}\' style="margin:6px 0 2px">تفصيل الرقم</button>' : '';
         return '<details class="dcard ' + (net != null && net < -0.004 ? 'def' : 'sur') + '"' + (idx < 3 ? ' open' : '') + '><summary><div><b>' + UI.dateLong(d) + '</b>' + sub + '</div>' + nt + '</summary>' + days[d].slice().reverse().map(opRow).join('') + ft + '</details>';
       }).join('') || '<div class="empty">' + (q ? 'لا نتائج في هذا الشهر لـ «' + esc(q) + '». البحث هنا في شهر واحد، وللأرشيف «الأرشيف» من القائمة.' : 'لا مصروفات في هذا الشهر') + '</div>';
     } else if (H.tab === 'annual') {

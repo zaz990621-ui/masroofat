@@ -39,6 +39,7 @@
   UI.tripsChanged = function () {
     var dc = UI.st.settings.dayClose; if (!dc) return;
     Object.keys(dc).forEach(function (d) { if (E.isTravelDay(UI.st, d)) delete dc[d]; });
+    try { UI.freezeDays(); } catch (e) { }   /* أيام لم تعد أيام رحلة يُعاد حفظ أرقامها فوراً */
   };
 
   /* ---------- صف الرحلة في ص1 ---------- */
@@ -172,7 +173,8 @@
     var ch = [];
     UI.st.ops.forEach(function (o) { if (o.fileId === f.id) { delete o.fileId; o.updatedAt = new Date().toISOString(); o.uploadedAt = ''; ch.push(o); } });
     UI.st.files = UI.st.files.filter(function (x) { return x.id !== f.id; });
-    UI.store.deleteIds('files', [f.id]).then(function () { return UI.save({ ops: ch, files: 1 }); }).then(function () { UI.toast('حُذفت الرحلة'); UI.toList('trips'); });
+    UI.tripsChanged();
+    UI.store.deleteIds('files', [f.id]).then(function () { return UI.save({ ops: ch, files: 1, settings: 1 }); }).then(function () { UI.toast('حُذفت الرحلة'); UI.toList('trips'); });
   };
 
   /* ---------- تقرير الرحلة ---------- */
