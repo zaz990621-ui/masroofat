@@ -56,11 +56,15 @@
     } else if (w) {
       h = '<div class="row" data-act="tripOn" data-id="' + w.id + '" role="switch" aria-checked="false"><span class="l">ضمن الرحلة<small>' + esc(w.name) + '</small></span><span class="tog"><i></i></span></div>';
     } else {
-      h = '<div class="chips"><span class="l">ربط برحلة</span>' + ts.slice(0, 5).map(function (f) { return '<button class="chip" data-act="tripOn" data-id="' + f.id + '">' + esc(f.name) + '</button>'; }).join('') + '</div>';
+      var td = UI.today(), lo = UI.addDays(td, -30), hi = UI.addDays(td, 30);
+      var near = ts.filter(function (f) { return f.start <= hi && (!f.end || f.end >= lo); });
+      var show = D.tripAll ? ts : near;
+      h = '<div class="chips"><span class="l">ربط برحلة</span>' + show.map(function (f) { return '<button class="chip" data-act="tripOn" data-id="' + f.id + '">' + esc(f.name) + '</button>'; }).join('') + (!D.tripAll && ts.length > near.length ? '<button class="chip" data-act="tripMore">رحلة أخرى…</button>' : '') + '</div>';
     }
     return base + h;
   };
   UI.extra.tripOn = function (t) { var D = UI.D; D.tripAuto = false; D.tripId = t.dataset.id; D.tripBurden = D.tripBurden || 'trip'; sync(D); UI.render(); };
+  UI.extra.tripMore = function () { UI.D.tripAll = true; UI.render(); };
   UI.extra.tripOff = function () { var D = UI.D; D.tripAuto = false; D.tripId = ''; D.isExceptional = false; UI.render(); };
   UI.extra.tripBurden = function (t) { var D = UI.D; D.tripBurden = t.dataset.v; sync(D); UI.render(); };
   /* يُطبَّق على إدخال جديد أو على تعديل */
