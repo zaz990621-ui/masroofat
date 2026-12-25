@@ -102,7 +102,7 @@
         sp = Math.round(sp * 100) / 100;
         var net = c ? Math.round((rate - sp) * 100) / 100 : null;
         var nt = net == null ? '' : '<span class="dnet ' + (net < -0.004 ? 'neg' : 'pos') + '">' + (net < -0.004 ? 'عجز ' + f2(Math.abs(net)) : 'فائض ' + f2(net)) + '</span>';
-        var sub = c ? '<div class="dsub">الحد ' + f2(rate) + ' · صُرف ' + f2(sp) + '</div>' : '';
+        var sub = c ? '<div class="dsub">متاح ' + f2(c.n + sp) + ' · صُرف ' + f2(sp) + '</div>' : '';
         var gap = (c && pc) ? Math.round((c.n - (pc.n + rate - sp)) * 100) / 100 : 0;
         var gapHtml = Math.abs(gap) > 0.004 ? '<div class="dwarn">أثر تعويضات أو إدخالات متأخرة على أيام سابقة: ' + (gap > 0 ? '+' : '−') + f2(Math.abs(gap)) + '</div>' : '';
         var ft = c ? '<div class="dayft"><span>' + (c.frozen ? '🔒 أُغلق اليوم على' : 'حتى الآن') + '</span><b class="' + (c.n < 0 ? 'neg' : '') + '">' + f2(c.n) + '</b></div>' + gapHtml + (c.moved ? '<div class="dwarn">تغيّر بعد الإغلاق: الآن ' + f2(c.now) + ' (تعديل أو تعويض)</div>' : '') + '<button class="mini sec" data-go="dayDetail" data-p=\'{"date":"' + d + '"}\' style="margin:6px 0 2px">تفصيل الرقم</button>' : '';

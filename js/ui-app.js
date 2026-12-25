@@ -416,6 +416,29 @@ var A = {
     }
     return n;
   };
+  /* رقم نهاية اليوم يتبع بياناته: أي عملية جديدة أو معدّلة أو ملغاة بتاريخ يوم مضى (أو كان تاريخها كذلك قبل التعديل)
+     تُعيد حفظ أرقام ذلك اليوم وما بعده في شهره تلقائياً. الشهر الجديد يبدأ من الصفر فلا يتأثر بشهر سابق. */
+  UI.refreshCloses = function (ops) {
+    var set = UI.st.settings, t = UI.today(), dc = set.dayClose = set.dayClose || {}, from = {}, n = 0;
+    (ops || []).forEach(function (o) {
+      var ds = [o.date]; (o.edits || []).forEach(function (e) { if (e.before && e.before.date) ds.push(e.before.date); });
+      ds.forEach(function (d) { if (d && d < t) { var m = d.slice(0, 7); if (!from[m] || d < from[m]) from[m] = d; } });
+    });
+    Object.keys(from).forEach(function (m) {
+      var d = from[m];
+      while (d < t && d.slice(0, 7) === m) {
+        if (!E.isTravelDay(UI.st, d)) { var x = E.dailyNumber(UI.asOf(d), d); if (x.ok) { dc[d] = { n: x.number, r: x.rate }; n++; } else delete dc[d]; }
+        d = UI.addDays(d, 1);
+      }
+    });
+    return n;
+  };
+  var baseSave = UI.save;
+  UI.save = function (opts) {
+    opts = opts || {};
+    if (opts.ops && opts.ops.length) { try { if (UI.refreshCloses(opts.ops) > 0) opts.settings = 1; } catch (e) { } }
+    return baseSave.call(this, opts);
+  };
   UI.closeOf = function (d) {
     if (E.isTravelDay(UI.st, d)) return null;
     var f = (UI.st.settings.dayClose || {})[d], x = E.dailyNumber(UI.st, d);
