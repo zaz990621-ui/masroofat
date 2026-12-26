@@ -68,7 +68,7 @@
     });
     return Object.keys(g).map(function (k) { var x = g[k], seen = {}; x.total = R2(x.total); x.ops.forEach(function (p) { seen[p.o.id] = 1; }); x.n = Object.keys(seen).length; x.lines = x.ops.filter(function (p) { return p.ln; }).length; return x; }).sort(function (a, b) { return b.total - a.total; });
   }
-  UI.reportCompute = compute;
+  UI.reportCompute = compute; UI.lineShares = lineShares;
   S.reports = function () {
     var RP = UI.RP, gs = compute(RP.dim, RP.per), tot = R2(gs.reduce(function (t, x) { return t + x.total; }, 0)), mx = gs.length ? Math.max.apply(null, gs.map(function (x) { return Math.abs(x.total); })) || 1 : 1;
     var h = '<div class="chips" style="flex-wrap:nowrap;overflow-x:auto">' + DIMS.map(function (d) { return '<button class="chip' + (RP.dim === d[0] ? ' on' : '') + '" data-act="rpDim" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>';

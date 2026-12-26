@@ -298,7 +298,6 @@
   S.about = function () {
     var h = '<div class="row"><span class="l">رقم الإصدار</span><span class="v">' + APP_VERSION + '</span></div><div class="row"><span class="l">صيغة البيانات</span><span class="v">' + Storage.SCHEMA + '</span></div>';
     h += '<div style="height:12px"></div><button class="cta sec" data-act="update">تحديث متاح؟</button><div style="font-size:13px;color:#5b6475;margin:8px 0">آخر التغييرات في ملف CHANGELOG.md على GitHub.</div>';
-    h += '<div class="sect">منطقة الخطر</div><button class="cta danger" data-act="reset">مسح كل البيانات (للتجربة)</button>';
     return UI.page('عن التطبيق', h);
   };
 

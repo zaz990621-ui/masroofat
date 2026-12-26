@@ -196,7 +196,7 @@
     }).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>');
     pb += '<button class="item" data-go="people"><span>كل الأشخاص والجهات (في أموالي)</span>' + UI.ic('chev', 18) + '</button>';
     h += sec('things', 'أغراضي', things.length + cars.length, tb) + sec('services', 'خدماتي', svc.length, sb) + sec('people', 'الأشخاص', s.people.length, pb);
-    h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports"><span>حسب الغرض أو الخدمة أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
+    h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports" data-p=\'{"g":1}\'><span>حسب الغرض أو الخدمة أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
     return UI.page('أغراضي وخدماتي', h);
   };
   UI.extra.entGrp = function (t) { UI.entGrp = UI.entGrp === t.dataset.k ? '' : t.dataset.k; UI.render(); };
