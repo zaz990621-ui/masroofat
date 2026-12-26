@@ -175,10 +175,16 @@
     var things = vis.filter(function (e) { return kindOf(e) !== 'service'; }), svc = vis.filter(function (e) { return kindOf(e) === 'service'; });
     var byName = function (a, b) { return a.name < b.name ? -1 : 1; };
     var flat = function (l) { return l.sort(byName).map(row).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>'; };
+    /* السيارات ظاهرة مباشرة، وضغطة واحدة تفتح بطاقة السيارة */
+    var carRow = function (c) {
+      var due = UI.carDue ? UI.carDue(c) : 0;
+      return '<button class="caritem" data-go="car" data-p=\'{"id":"' + c.id + '"}\'><span><b>' + esc(c.name) + '</b><small>' + UI.f0(c.odo) + ' كلم</small></span>' + (due ? '<span class="pill" style="background:#fdf0dc;color:#8a4b00">صيانة ' + ar(due) + '</span>' : '') + UI.ic('chev', 18) + '</button>';
+    };
     var tb = plus('thing', 'غرض جديد') + search(things.length);
-    if (q) tb += flat(things.filter(function (e) { return match(e, q); }));
+    if (q) tb += cars.filter(function (c) { return c.name.toLowerCase().indexOf(q) >= 0; }).map(carRow).join('') + flat(things.filter(function (e) { return match(e, q); }));
     else {
-      tb += group('t:cars', 'السيارات', [], { n: cars.length, html: cars.map(function (c) { return '<button class="item" data-go="cars"><span>' + esc(c.name) + '</span>' + UI.ic('chev', 18) + '</button>'; }).join('') });
+      tb += '<div class="sect">السيارات</div>' + cars.map(carRow).join('') + '<button class="item" data-go="cars"><span style="color:#1557b0">إدارة السيارات وإضافة سيارة</span></button>';
+      if (things.length) tb += '<div class="sect">باقي الأغراض</div>';
       ['device', 'furniture', 'tool', 'other', 'trip'].forEach(function (c) { tb += group('t:' + c, CATG[c], things.filter(function (e) { return catOf(e) === c && e.status !== 'gone'; }).sort(byName)); });
       tb += group('t:gone', 'لم تعد عندي', things.filter(function (e) { return e.status === 'gone'; }).sort(byName));
     }

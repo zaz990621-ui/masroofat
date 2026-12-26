@@ -53,6 +53,8 @@
     var c = car(input.carId); if (c && input.odo > c.odo) { c.odo = input.odo; c.odoAt = input.date; }
   };
 
+  UI.carDue = function (c) { return (c.maint || []).filter(function (m) { return mstat(c, m).cls !== 'ok'; }).length; };
+
   /* ---------- القائمة ---------- */
   S.cars = function () {
     var cs = UI.cars(), yr = E.yearOf(UI.today()), h = '';

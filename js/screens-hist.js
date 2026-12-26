@@ -87,7 +87,7 @@
       var cl = E.closeOf(s, ym);
       if (dn.ok) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف</span><span><b>' + f0(dn.spent) + '</b> <span style="color:#5b6475">/ ' + f0(dn.ceiling) + '</span></span></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, dn.spent / dn.ceiling * 100)) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:#5b6475"><span>اليومية ' + f0(dn.rate) + ' × ' + UI.ar(dn.days) + ' يوماً</span><span>' + (cl ? 'مُقفل' : ym === E.monthOf(UI.today()) ? 'الشهر الحالي · مفتوح' : 'مفتوح') + '</span></div></div>';
       else h += '<div class="card" style="font-size:14px">لم يُحدَّد الرقم اليومي لهذا الشهر.</div>';
-      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
+      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || ((o.kind === 'expense' || o.kind === 'refund') && E.burdenPot(s, o) === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d, idx) {
@@ -125,7 +125,7 @@
       var tcv = E.tripCover(s, yr); if (tcv > 0) h += '<div class="item"><span>مأخوذ من الاحتياط لتجاوز السفر<div class="s">يُحسب من تحويلات التعويض</div></span><span class="amt">' + f2(tcv) + '</span></div>';
       h += '<button class="item" data-go="exceptional"><span>تقرير الاستثنائي<div class="s">ما سُحب من الاحتياط هذه السنة</div></span>' + UI.ic('chev', 18) + '</button>';
       var ents = [];
-      yops.forEach(function (o) { var ci = E.chargeItemId(s, o); if (!aids[ci]) return; ents.push({ d: o.date, a: o.voided ? 0 : o.kind === 'refund' ? -o.amount : o.amount, n: UI.itemName(ci), row: opRow(o) }); });
+      yops.forEach(function (o) { var ci = E.chargeItemId(s, o); if (!aids[ci] || E.burdenPot(s, o) === 'monthly') return; ents.push({ d: o.date, a: o.voided ? 0 : o.kind === 'refund' ? -o.amount : o.amount, n: UI.itemName(ci), row: opRow(o) }); });
       if (UI.arcAnnual) UI.arcAnnual(yr, q).forEach(function (o) { ents.push({ d: o.date, a: UI.arcSign[o.kind] * o.amount, n: o.item || '—', row: UI.arcRow(o) }); });
       var inames = {}; ents.forEach(function (x) { inames[x.n] = (inames[x.n] || 0) + x.a; });
       var inl = Object.keys(inames).sort(function (a, b) { return inames[b] - inames[a]; });
