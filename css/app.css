@@ -370,3 +370,4 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .ock{width:30px;height:30px;border-radius:8px;border:2px solid #1557b0;background:#fff;color:#1557b0;font-size:18px;flex:none}
 .ocrtext{white-space:pre-wrap;direction:rtl;font:13px/1.6 inherit;background:#f4f7fc;border-radius:12px;padding:10px}
 .ocrsum{padding:10px 14px;margin:6px 0;font-weight:600;color:#0f6e56;text-align:center}
+.ocrnote{padding:10px 14px;margin:6px 0;border-radius:12px;background:#fff4e0;color:#8a5200;font-weight:600}
