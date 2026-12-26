@@ -181,10 +181,8 @@
       return '<button class="caritem" data-go="car" data-p=\'{"id":"' + c.id + '"}\'><span><b>' + esc(c.name) + '</b><small>' + UI.f0(c.odo) + ' كلم</small></span>' + (due ? '<span class="pill" style="background:#fdf0dc;color:#8a4b00">صيانة ' + ar(due) + '</span>' : '') + UI.ic('chev', 18) + '</button>';
     };
     var tb = plus('thing', 'غرض جديد') + search(things.length);
-    if (q) tb += cars.filter(function (c) { return c.name.toLowerCase().indexOf(q) >= 0; }).map(carRow).join('') + flat(things.filter(function (e) { return match(e, q); }));
+    if (q) tb += flat(things.filter(function (e) { return match(e, q); }));
     else {
-      tb += '<div class="sect">السيارات</div>' + cars.map(carRow).join('') + '<button class="item" data-go="cars"><span style="color:#1557b0">إدارة السيارات وإضافة سيارة</span></button>';
-      if (things.length) tb += '<div class="sect">باقي الأغراض</div>';
       ['device', 'furniture', 'tool', 'other', 'trip'].forEach(function (c) { tb += group('t:' + c, CATG[c], things.filter(function (e) { return catOf(e) === c && e.status !== 'gone'; }).sort(byName)); });
       tb += group('t:gone', 'لم تعد عندي', things.filter(function (e) { return e.status === 'gone'; }).sort(byName));
     }
@@ -201,9 +199,9 @@
       return '<button class="item" data-go="person" data-p=\'{"id":"' + pp.id + '"}\'><span>' + esc(pp.name) + '<div class="s">' + (a || b2 ? (a ? ar(a) + ' أغراض' : '') + (a && b2 ? ' · ' : '') + (b2 ? ar(b2) + ' خدمات' : '') : 'لا أغراض ولا خدمات') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     }).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>');
     pb += '<button class="item" data-go="people"><span>كل الأشخاص والجهات (في أموالي)</span>' + UI.ic('chev', 18) + '</button>';
-    h += sec('things', 'أغراضي', things.length + cars.length, tb) + sec('services', 'خدماتي', svc.length, sb) + sec('people', 'الأشخاص', s.people.length, pb);
-    h += sec('reports', 'التقارير', 0, '<button class="item" data-go="reports" data-p=\'{"g":1}\'><span>حسب الغرض أو الخدمة أو المورّد أو المنتج<div class="s">المجموع والعدد والمتوسط</div></span>' + UI.ic('chev', 18) + '</button>');
-    return UI.page('أغراضي وخدماتي', h);
+    if (open === 'services') return UI.page('الخدمات', sb);
+    if (open === 'people') return UI.page('الأشخاص', pb);
+    return UI.page('الأغراض', tb);
   };
   UI.extra.entGrp = function (t) { UI.entGrp = UI.entGrp === t.dataset.k ? '' : t.dataset.k; UI.render(); };
   UI.extra.entSec = function (t) { UI.entOpen = UI.entOpen === t.dataset.k ? '' : t.dataset.k; UI.entGrp = ''; UI.entQ = ''; UI.render(); };
