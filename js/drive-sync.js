@@ -292,15 +292,6 @@
       if (!ready()) { loadGis().then(function () { client(); UI.toast('المكتبة جاهزة، اضغط مرة ثانية'); }).catch(function (e) { UI.toast(e.message); }); return; }
       ask(cb);
     },
-    /* قراءة نص صورة: ملف مؤقت في درايف يُحذف فوراً */
-    ocr: function (buf, type) {
-      var b = 'ocr' + Date.now();
-      var body = new Blob(['--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: 'ocr-temp', mimeType: 'application/vnd.google-apps.document' }) + '\r\n--' + b + '\r\nContent-Type: ' + (type || 'image/jpeg') + '\r\n\r\n', buf, '\r\n--' + b + '--']);
-      return api(U + '?uploadType=multipart&ocrLanguage=ar&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body }).then(function (f) {
-        var del = function () { return fetch(D + '/' + f.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tok().t } }).catch(function () {}); };
-        return api(D + '/' + f.id + '/export?mimeType=text/plain', { raw: true }).then(function (t) { return del().then(function () { return t; }); }, function (e) { return del().then(function () { throw e; }); });
-      });
-    },
     fetchFile: function (fid) {
       return fetch(D + '/' + fid + '?alt=media', { headers: { Authorization: 'Bearer ' + tok().t } }).then(function (r) {
         if (r.status === 401) { ls(K.tok, null); throw new Error('انتهت الموافقة، اضغط مرة ثانية'); }

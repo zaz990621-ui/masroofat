@@ -265,7 +265,7 @@
     UI.linesFromD(it).forEach(function (r) { var nm = r.tagId ? UI.tagName(it.id, r.tagId) : r.newTag; if (nm && tgs.indexOf(nm) < 0) tgs.push(nm); });
     var h = refBar(D, it, tgs);
     for (var i = 0; i < n; i++) {
-      var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += (q > 0 ? q : 1) * pr;
+      var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += Math.round((q > 0 ? q : 1) * pr * 100) / 100;
       var at = D['la_' + i] || [];
       h += '<div class="ln"><div class="ln1"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف: مثل موز" autocomplete="off"><button class="lx" data-act="lnDel" data-i="' + i + '" aria-label="حذف السطر">×</button></div>' +
         '<div id="lsug_' + i + '">' + UI.lineSugHtml(it, i, D['ld_' + i]) + '</div>' +
