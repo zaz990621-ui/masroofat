@@ -17,6 +17,10 @@
 <body>
 <div id="app"></div>
 <div id="toast" hidden></div>
+<script>/* لا شاشة بيضاء صامتة: إن تعطل التحميل يظهر السبب على الشاشة */
+(function(){var L=[];function show(){var a=document.getElementById('app');if(a&&a.children.length)return;var d=document.getElementById('boot-err');if(!d){d=document.createElement('div');d.id='boot-err';d.style.cssText='padding:60px 20px;font:15px -apple-system,sans-serif;color:#14213d;direction:rtl;line-height:1.8;word-break:break-word';(document.body||document.documentElement).appendChild(d)}d.textContent='تعذّر فتح التطبيق. بياناتك محفوظة، لا تحذف التطبيق. صوّر هذه الشاشة. '+(self.APP_VERSION||'')+' | '+L.join(' | ')}
+window.addEventListener('error',function(e){var t=e.target;L.push(t&&t.src?'file: '+t.src.split('/').pop():String(e.message)+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno)},true);
+window.addEventListener('load',function(){setTimeout(show,4000)})})();</script>
 <script src="js/version.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/engine-ext.js"></script>
