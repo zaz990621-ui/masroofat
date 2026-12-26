@@ -177,7 +177,7 @@
     var flat = function (l) { return l.sort(byName).map(row).join('') || '<div class="empty" style="font-size:13px">لا نتائج</div>'; };
     /* السيارات ظاهرة مباشرة، وضغطة واحدة تفتح بطاقة السيارة */
     var carRow = function (c) {
-      var due = UI.carDue ? UI.carDue(c) : 0;
+      var due = UI.carDueOf ? UI.carDueOf(c) : 0;
       return '<button class="caritem" data-go="car" data-p=\'{"id":"' + c.id + '"}\'><span><b>' + esc(c.name) + '</b><small>' + UI.f0(c.odo) + ' كلم</small></span>' + (due ? '<span class="pill" style="background:#fdf0dc;color:#8a4b00">صيانة ' + ar(due) + '</span>' : '') + UI.ic('chev', 18) + '</button>';
     };
     var tb = plus('thing', 'غرض جديد') + search(things.length);
