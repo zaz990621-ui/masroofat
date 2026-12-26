@@ -94,14 +94,24 @@
     }
     return items;
   }
+  /* فاتورة جدول: القراءة تفك الأعمدة، فلا سعر موثوق. تُقرأ الأسماء فقط */
+  var NUMROW = /^[\d\s.%٪Oo]+$/;
+  function parseTable(lines) {
+    var codes = lines.filter(function (t) { return /^\d{8,14}$/.test(t); }).length;
+    var names = lines.filter(function (t) { return (t.match(/[\u0621-\u064A]/g) || []).length >= 2 && /\s/.test(t) && !SKIP.test(t) && !/جمالي|صافي|total|vat|amount|discount|ريال/i.test(t); });
+    if (codes) names = names.slice(0, codes);
+    var out = names.map(function (t) { return { desc: t.slice(0, 60), qty: 1, price: 0, on: true }; });
+    out.table = true; return out;
+  }
   UI.ocrParse = function (text) {
     var lines = String(text || '').split(/\r?\n/).map(norm).filter(Boolean);
     if (lines.some(function (t) { return QL.test(t); })) { var q = parseQtyLines(lines); if (q.length) return q; }
+    if (lines.filter(function (t) { return NUMROW.test(t); }).length >= 10) { var tb = parseTable(lines); if (tb.length) return tb; }
     var out = [];
     lines.forEach(function (t) {
       if (!t || SKIP.test(t)) return;
       /* المقاس (2 لتر، 500 جم) جزء من الاسم لا سعر */
-      var SZ = /(\d+(?:\.\d+)?)\s*(لتر|مل|كيلو|كجم|كغ|جم|جرام|حبة|حبه|kg|gm|g|ml|l)(?=\s|$)/gi, sizes = [];
+      var SZ = /(\d+(?:\.\d+)?)\s*[A-Za-z\u0627]?\s*(لتر|مل|كيلو|كجم|كغ|جم|جرام|حبة|حبه|kg|gm|g|ml|l)(?=\s|$)/gi, sizes = [];
       var bare = t.replace(SZ, function (m) { sizes.push(m); return ' ~' + 'ج'.repeat(sizes.length) + '~ '; });
       var nums = (bare.replace(/\d+(\.\d+)?\s*%|%\s*\d+(\.\d+)?/g, ' ').match(/\d+(\.\d+)?/g) || []).map(Number);
       var name = bare.replace(/(?:^|\s)[x×*@]?\d+(\.\d+)?(?=\s|$)/g, ' ').replace(/(ر\.س|ريال|SAR|SR)(?=\s|$)/gi, ' ').replace(/[|_*=#:\-–—]+/g, ' ').replace(/~(ج+)~/g, function (m, k) { return sizes[k.length - 1]; }).replace(/\s+/g, ' ').trim();
@@ -142,7 +152,7 @@
       UI.store.getBlob(a.id).then(function (r) { return UI.drive.ocr(r.buf, r.type); }).then(function (text) {
         var rows = UI.ocrParse(text);
         if (!UI.cur || UI.cur.name !== 'entryLines') return;
-        UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrText = text;
+        UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrTable = !!rows.table; UI.D.ocrText = text;
         rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; UI.D['ot' + i] = UI.autoTag(E.item(UI.st, UI.D.itemId), x.desc); });
         UI.go('ocrReview', {});
       }).catch(function (e) { UI.toast(e && e.message === 'NOTOKEN' ? 'انتهت الموافقة، اضغط مرة ثانية' : 'تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
@@ -168,6 +178,7 @@
     var it = E.item(UI.st, D.itemId);
     h += '<datalist id="ocrtags">' + ((it && it.tags) || []).filter(function (t) { return !t.archived; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist>';
     if (rows.length) h += '<div class="ocrsum" id="ocrsum">' + sumText() + '</div>';
+    if (D.ocrTable) h = '<div class="ocrnote">فاتورة على شكل جدول: قرأت الأسماء فقط، والأسعار ما تنقرأ بثقة. أضفها ثم عبّ الأسعار من الصورة المثبتة.</div>' + h;
     h += '<button class="item" data-act="ocrRaw"><span style="color:#1557b0">' + (D.ocrShow ? 'إخفاء' : 'عرض') + ' النص المقروء</span></button>' + (D.ocrShow ? '<pre class="ocrtext">' + esc(D.ocrText) + '</pre>' : '');
     return UI.page('أصناف الفاتورة', h, rows.length ? '<button class="cta" data-act="ocrUse">أضف المحدد للأصناف</button>' : '');
   };
