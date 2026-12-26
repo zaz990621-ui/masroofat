@@ -220,6 +220,14 @@
     if (o.voided) return { ok: true, changed: [] };
     if (state.transfers.some(function (t) { return t.sourceOpId === o.id && t.status === 'done'; }))
       return { ok: false, errors: ['لها تحويل منفَّذ؛ افتح التحويل واضغط «تراجع» ثم ألغِ العملية'] };
+    /* قطع غيار رُكّبت من هذه الطلبية، أو عليها شحن وجمارك */
+    var blocked = (state.settings.cars || []).some(function (c) {
+      var ids = (c.parts || []).filter(function (p) { return p.opId === o.id; }).map(function (p) { return p.id; });
+      if (!ids.length) return false;
+      return (c.visits || []).some(function (v) { var vo = v.opId && op(state, v.opId); return (!v.opId || (vo && !vo.voided)) && (v.used || []).some(function (u) { return ids.indexOf(u.partId) >= 0; }); }) ||
+        (c.extras || []).some(function (x) { var xo = op(state, x.opId); return x.buyOpId === o.id && xo && !xo.voided; });
+    });
+    if (blocked) return { ok: false, errors: ['قطعها مركّبة أو عليها شحن وجمارك؛ ألغِ الزيارة أو الشحن أولاً'] };
     var changed = [o];
     var related = active(state).filter(function (x) {
       return x.originalOpId === o.id || x.expenseOpId === o.id;

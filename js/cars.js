@@ -17,7 +17,7 @@
       if (o.voided || o.carId !== c.id || E.yearOf(o.date) !== yr || o.documentOnly) return;
       var v = o.kind === 'refund' ? -o.amount : (o.kind === 'expense' ? o.amount : 0); if (!v) return;
       var it = E.item(UI.st, o.itemId); r.total += v;
-      if (o.maintId) r.maint += v; else if (it && it.name === 'بنزين') r.fuel += v; else r.other += v;
+      if (o.maintId || (UI.isGarageOp && UI.isGarageOp(o.id))) r.maint += v; else if (it && it.name === 'بنزين') r.fuel += v; else r.other += v;
     });
     return r;
   };
