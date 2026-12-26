@@ -330,6 +330,7 @@
     var s = UI.st, a = E.byId(s.accounts, p.id); if (!a) return UI.page('الحساب', '<div class="empty">غير موجود</div>');
     var b = E.balances(s), used = accUsed(a), h = UI.err();
     h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>الرصيد الآن</span><b>' + f2(E.riyal(b[a.id] || 0)) + '</b></div></div>';
+    h += '<button class="cta sec" style="margin:8px 0" data-go="accountStatement" data-p=\'{"id":"' + a.id + '"}\'>كشف الحساب</button>';
     h += UI.rowText('الاسم', 'ae_name', a.name, 'اسم الحساب');
     if (used) h += '<div class="row"><span class="l">الوعاء<small>لا يتغير لحساب له حركات أو هو الحساب الرئيسي لوعاء. انقل الرصيد بتحويل إلى حساب في الوعاء الآخر.</small></span><span class="v">' + esc(UI.potNames[a.pot] || a.pot) + '</span></div>';
     else h += UI.rowSel('الوعاء', 'ae_pot', Object.keys(UI.potNames).map(function (k) { return { v: k, t: UI.potNames[k] }; }), a.pot);
@@ -340,6 +341,61 @@
     else h += '<div style="font-size:12.5px;color:#5b6475;margin-top:8px">الحذف متاح فقط لحساب بلا حركات ورصيده صفر. غير ذلك: أرشفة.</div>';
     return UI.page(esc(a.name), h, foot);
   };
+  /* كشف الحساب: كل حركة أثّرت في رصيد الحساب مع الرصيد بعدها. أثر كل حركة يُحسب بدالة الأرصدة نفسها فلا يختلف الكشف عن الرصيد. */
+  UI.ledger = function (s, id) {
+    var a = E.byId(s.accounts, id), fx = !!(a.cur && a.cur !== 'SAR');
+    var zero = s.accounts.map(function (x) { var c = Object.assign({}, x); c.opening = 0; c.openFx = 0; return c; });
+    var rows = [];
+    var one = function (ops, trs, ref) {
+      var st = { accounts: zero, ops: ops, transfers: trs, settings: s.settings };
+      var d = E.balances(st)[id] || 0, u = fx ? E.fxState(st, id).units : 0;
+      if (d || u) rows.push({ d: d, u: u, date: ref.date, at: ref.at || '', op: ref.op, tr: ref.tr });
+    };
+    var touches = function (o) { return o.accountId === id || o.fromAccountId === id || o.toAccountId === id || o.kind === 'jarDeposit'; };
+    s.ops.forEach(function (o) { if (!o.voided && touches(o)) one([o], [], { date: o.date, at: o.createdAt, op: o }); });
+    s.transfers.forEach(function (t) { if (t.status === 'done' && (t.fromAccountId === id || t.toAccountId === id)) one([], [t], { date: t.doneDate || t.date || '', at: t.createdAt, tr: t }); });
+    rows.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.at < y.at ? -1 : x.at > y.at ? 1 : 0; });
+    var bal = Math.round((Number(a.opening) || 0) * 100), units = Number(a.openFx) || 0;
+    rows.forEach(function (r) { bal += r.d; units = Math.round((units + r.u) * 10000) / 10000; r.bal = bal; r.units = units; });
+    return { a: a, fx: fx, rows: rows, open: Number(a.opening) || 0, openFx: Number(a.openFx) || 0, end: bal, endUnits: units };
+  };
+  S.accountStatement = function (p) {
+    var s = UI.st; if (!E.byId(s.accounts, p.id)) return UI.page('كشف الحساب', '<div class="empty">غير موجود</div>');
+    var L = UI.ledger(s, p.id), a = L.a, D = UI.D;
+    var money = function (c) { return f2(E.riyal(c)); };
+    var sign = function (v, t) { return '<span dir="ltr">' + (v > 0 ? '+' : v < 0 ? '−' : '') + t + '</span>'; };
+    var cur = function (u) { return '<bdi dir="ltr">' + f2(u) + ' ' + esc(a.cur) + '</bdi>'; };
+    var h = '<div class="card"><div style="display:flex;justify-content:space-between"><span>الرصيد الآن</span><b>' + (L.fx ? cur(L.endUnits) + ' <span style="font-weight:400;font-size:13px">≈ ' + money(L.end) + ' ر.س</span>' : money(L.end)) + '</b></div></div>';
+    var pend = s.transfers.filter(function (t) { return t.status === 'pending' && (t.fromAccountId === a.id || t.toAccountId === a.id); });
+    if (pend.length) h += '<div class="sect">بانتظار «تم» (غير محسوبة في الرصيد)</div>' + pend.map(function (t) {
+      var out = t.fromAccountId === a.id, o = out ? t.toAccountId : t.fromAccountId;
+      return '<div class="row"><span class="l">' + (out ? 'إلى ' : 'من ') + esc(o ? UI.accName(o) : '—') + (t.label ? '<small>' + esc(t.label) + '</small>' : '') + '</span><span class="v">' + sign(out ? -1 : 1, f2(t.amount)) + '</span></div>';
+    }).join('');
+    var max = D.stmtAll ? L.rows.length : 150, list = L.rows.slice().reverse(), last = '';
+    h += '<div class="sect">الحركات (الأحدث أولاً)</div>';
+    list.slice(0, max).forEach(function (r) {
+      if (r.date !== last) { last = r.date; h += '<div class="dsub" style="padding:8px 4px 0">' + (r.date ? UI.dateLong(r.date) : '—') + '</div>'; }
+      var title, sub = '', oid = '';
+      if (r.op) {
+        var o = r.op; oid = o.id; title = UI.opTitle(o);
+        if (o.kind === 'transfer') title = 'تحويل ' + (r.d < 0 || r.u < 0 ? 'إلى ' + esc(UI.accName(o.toAccountId)) : 'من ' + esc(UI.accName(o.fromAccountId)));
+        sub = [o.supplier ? esc(o.supplier) : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
+      } else {
+        var t = r.tr, ot = r.d < 0 ? t.toAccountId : t.fromAccountId;
+        title = (t.reason === 'reimburse' ? 'تعويض ' : 'تحويل ') + (ot ? (r.d < 0 ? 'إلى ' : 'من ') + esc(UI.accName(ot)) : '');
+        oid = t.sourceOpId && E.op(s, t.sourceOpId) ? t.sourceOpId : '';
+        sub = t.label ? esc(t.label) : (oid ? UI.opTitle(E.op(s, oid)) : '');
+      }
+      var amt = (L.fx && r.u ? sign(r.u, cur(Math.abs(r.u))) + '<div class="s">' : '') + sign(r.d, money(Math.abs(r.d))) + (L.fx && r.u ? ' ر.س</div>' : '');
+      h += (oid ? '<button class="item" data-go="opDetail" data-p=\'{"id":"' + oid + '"}\'>' : '<div class="item">') + '<span>' + title + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span>' +
+        '<span style="text-align:left"><span class="amt' + (r.d > 0 ? ' in' : '') + '">' + amt + '</span><div class="s">الرصيد ' + (L.fx ? cur(r.units) : money(r.bal)) + '</div></span>' + (oid ? '</button>' : '</div>');
+    });
+    if (list.length > max) h += '<button class="cta sec" data-act="stmtAll">اعرض كل الحركات (' + UI.ar(list.length) + ')</button>';
+    if (!list.length) h += '<div class="empty">لا حركات على هذا الحساب</div>';
+    h += '<div class="row"><span class="l">الرصيد الافتتاحي<small>قبل أي حركة</small></span><span class="v">' + (L.fx ? cur(L.openFx) + ' <small>≈ ' + f2(L.open) + ' ر.س</small>' : f2(L.open)) + '</span></div>';
+    return UI.page('كشف ' + esc(a.name), h);
+  };
+  UI.extra.stmtAll = function () { UI.D.stmtAll = true; UI.render(); };
   S.jarEdit = function (p) {
     var s = UI.st, j = E.byId(s.jars, p.id); if (!j) return UI.page('الحصالة', '<div class="empty">غير موجودة</div>');
     var i = E.jarInfo(s, j.id), h = UI.err();
