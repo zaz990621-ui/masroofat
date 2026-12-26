@@ -71,7 +71,8 @@
   var KEY = 'gm_key';
   var getKey = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   var r2 = function (v) { return Math.round(v * 100) / 100; };
-  var MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  var MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+  var TRY_MS = 30000;
   var PROMPT = 'أنت تقرأ فاتورة شراء. أعد JSON فقط بهذا الشكل: {"items":[{"name":"","qty":1,"unit_price":0,"line_total":0,"discount":0}],"total":0}. ' +
     'name اسم الصنف بالعربي كما في الفاتورة، وإن لم يوجد فبلغتها. qty الكمية أو الوزن (مثل 0.648). unit_price سعر الوحدة شامل الضريبة قبل الخصم. ' +
     'line_total إجمالي السطر شامل الضريبة قبل الخصم. discount خصم هذا الصنف برقم موجب؛ سطر الخصم ليس صنفاً بل يضاف إلى discount الصنف الذي يخصه. ' +
@@ -93,27 +94,57 @@
     return out;
   };
   var b64 = function (buf) { var a = new Uint8Array(buf), s = '', i; for (i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
-  UI.gmRead = function (buf, type) {
-    var body = JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: type || 'image/jpeg', data: b64(buf) } }, { text: PROMPT }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } });
-    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 60000);
+  UI.gmRead = function (buf, type, job) {
+    job = job || {};
+    var data = b64(buf);
+    var bodyFor = function (m) {
+      var cfg = { responseMimeType: 'application/json', temperature: 0 };
+      if (!/lite/.test(m)) cfg.thinkingConfig = { thinkingLevel: 'low' };
+      return JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: type || 'image/jpeg', data: data } }, { text: PROMPT }] }], generationConfig: cfg });
+    };
+    var stop = function () { return new Error('ألغيت القراءة'); };
     var tryModel = function (k) {
-      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODELS[k] + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': getKey() }, body: body, signal: ctl.signal }).then(function (res) {
-        return res.json().catch(function () { return {}; }).then(function (d) {
-          if (res.ok) {
-            var t = ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(function (p) { return p.thought ? '' : p.text || ''; }).join('').replace(/^\s*```(json)?|```\s*$/g, '');
-            var j; try { j = JSON.parse(t); } catch (e) { throw new Error('رد غير مفهوم، جرّب مرة ثانية'); }
-            return { rows: UI.gmRows(j), text: JSON.stringify(j, null, 1) };
-          }
-          if ((res.status === 404 || res.status === 429 || res.status >= 500) && k + 1 < MODELS.length) return tryModel(k + 1);
-          var m = (d.error && d.error.message) || ('خطأ ' + res.status);
-          if (/api key/i.test(m) || res.status === 401 || res.status === 403) throw new Error('المفتاح مرفوض، راجعه من الإعدادات');
-          if (res.status === 429) throw new Error('وصلت حد الاستخدام المجاني، جرّب بعدين');
-          throw new Error(m);
-        });
+      if (job.cancelled) return Promise.reject(stop());
+      var model = MODELS[k], next = k + 1 < MODELS.length, ctl = new AbortController();
+      job.ctl = ctl; job.attempt = k;
+      var timer = setTimeout(function () { ctl.abort(); }, TRY_MS);
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': getKey() }, body: bodyFor(model), signal: ctl.signal }).then(function (res) {
+        return res.json().catch(function (e) { if (e.name === 'AbortError') throw e; return {}; }).then(function (d) { return { res: res, d: d }; });
+      }).then(function (x) {
+        clearTimeout(timer);
+        var res = x.res, d = x.d;
+        if (res.ok) {
+          var t = ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(function (p) { return p.thought ? '' : p.text || ''; }).join('').replace(/^\s*```(json)?|```\s*$/g, '');
+          var j; try { j = JSON.parse(t); } catch (e) { if (next) return tryModel(k + 1); throw new Error('رد غير مفهوم، جرّب مرة ثانية'); }
+          return { rows: UI.gmRows(j), text: model + '\n' + JSON.stringify(j, null, 1) };
+        }
+        var m = (d.error && d.error.message) || '';
+        if (/api key/i.test(m) || res.status === 401 || res.status === 403) throw new Error('المفتاح مرفوض، راجعه من الإعدادات');
+        if ((res.status === 404 || res.status === 429 || res.status >= 500) && next) return tryModel(k + 1);
+        if (res.status === 429) throw new Error('وصلت حد الاستخدام المجاني، جرّب بعدين');
+        if (res.status >= 500) throw new Error('خدمة جوجل مزدحمة، جرّب بعد دقايق');
+        throw new Error('خطأ ' + res.status + (m ? ': ' + m : ''));
+      }, function (e) {
+        clearTimeout(timer);
+        if (job.cancelled) throw stop();
+        if (next) return tryModel(k + 1);
+        throw new Error(e.name === 'AbortError' ? 'خدمة جوجل ما ردت، جرّب بعد دقايق' : 'انقطع الاتصال بجوجل، تأكد من الإنترنت');
       });
     };
-    return tryModel(0).then(function (v) { clearTimeout(timer); return v; }, function (e) { clearTimeout(timer); throw e.name === 'AbortError' ? new Error('طوّلت القراءة، جرّب مرة ثانية') : e; });
+    return tryModel(0);
   };
+  /* لوحة انتظار القراءة: عدّاد ثوان وإلغاء */
+  function waitBox(job) {
+    var el = document.createElement('div'); el.className = 'ocrwait'; el.id = 'ocrwait'; el.setAttribute('role', 'status');
+    var txt = document.createElement('span'), btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = 'إلغاء';
+    el.appendChild(txt); el.appendChild(btn); document.body.appendChild(el);
+    var t0 = Date.now();
+    var tick = function () { txt.textContent = (job.attempt ? 'تأخر الرد، أجرّب نموذج ثاني… ' : 'جارٍ قراءة الفاتورة… ') + Math.round((Date.now() - t0) / 1000) + ' ث'; };
+    var iv = setInterval(tick, 500); tick();
+    job.close = function () { clearInterval(iv); el.remove(); };
+    btn.onclick = function () { job.cancelled = true; if (job.ctl) job.ctl.abort(); job.close(); UI.ocrBusy = false; };
+  }
   S.gmKey = function () {
     var has = !!getKey();
     var h = '<div class="ocrnote">صورة الفاتورة تنرسل إلى Gemini من جوجل لما تضغط «اقرأ الفاتورة» فقط. في المستوى المجاني ممكن تستخدمها جوجل لتحسين خدماتها ويطّلع عليها موظفون.</div>' +
@@ -154,16 +185,18 @@
     var a = inv(); if (!a || UI.ocrBusy) return;
     if (!getKey()) return UI.go('gmKey', {});
     if (!navigator.onLine) return UI.toast('القراءة تحتاج إنترنت');
-    UI.ocrBusy = true; UI.toast('جارٍ قراءة الفاتورة…');
+    UI.ocrBusy = true;
+    var job = {}; waitBox(job);
     var D0 = UI.D;
-    UI.store.getBlob(a.id).then(function (r) { return UI.gmRead(r.buf, r.type); }).then(function (res) {
-      UI.ocrBusy = false;
+    UI.store.getBlob(a.id).then(function (r) { return UI.gmRead(r.buf, r.type, job); }).then(function (res) {
+      if (job.cancelled) return;
+      job.close(); UI.ocrBusy = false;
       var rows = res.rows;
       if (UI.D !== D0 || !UI.cur || UI.cur.name !== 'entryLines') return;
       UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrText = res.text; UI.D.ocrShow = false;
       rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; UI.D['ot' + i] = UI.autoTag(E.item(UI.st, UI.D.itemId), x.desc); });
       UI.go('ocrReview', {});
-    }).catch(function (e) { UI.ocrBusy = false; UI.toast('تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
+    }).catch(function (e) { if (job.cancelled) return; job.close(); UI.ocrBusy = false; UI.toast('تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
   };
   function sumText() {
     var D = UI.D, s = 0;
