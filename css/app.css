@@ -353,3 +353,7 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .inrow .s{font-size:12.5px;color:#6b7690}.inrow .s.over,.qsum b.over{color:#c0362c}
 /* L3b الورشة */
 .gline{display:flex;flex-direction:column;gap:8px;padding:10px}.gline input,.gline select{width:100%;min-width:0;box-sizing:border-box;font-size:16px}.g3{display:flex;gap:6px}.g3>*{flex:1;min-width:0}.row .gqty{width:80px;flex:none;text-align:center}
+/* صف السيارة في «أغراضي» */
+.caritem{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:14px;border:0;border-radius:16px;background:#f4f7fc;color:inherit;font:inherit;text-align:right}
+.caritem>span:first-child{flex:1;display:flex;flex-direction:column}.caritem b{font-size:17px}.caritem small{font-size:13px;color:#5b6475}
+.page.pot-monthly .seg button.on,.page.pot-annual .seg button.on,.page.pot-off .seg button.on{color:#fff}
