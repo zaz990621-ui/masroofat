@@ -68,15 +68,42 @@
 
   /* ---------- قراءة الفاتورة ---------- */
   var SKIP = /(مجموع|اجمالي|إجمالي|الاجمالي|ضريب|القيمة المضافة|المبلغ|نقد|مدى|الباقي|المتبقي|المدفوع|خصم|فاتورة|التاريخ|هاتف|جوال|السجل|الرقم|شكر|كاشير|فرع|total|vat|tax|cash|mada|visa|change|invoice|date|tel\b|no\.|receipt|amount)/i;
+  var norm = function (raw) { return raw.replace(/[\u0660-\u0669]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/\u066B/g, '.').replace(/(\d),(\d{2})(?!\d)/g, '$1.$2').replace(/[\u200e\u200f\ufeff]/g, '').trim(); };
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
+  /* فاتورة فيها سطر «سعر × كمية» تحت اسم كل صنف (الريال قد يُقرأ 5R) */
+  var QL = /[x×]\s*(\d+(?:\.\d+)?)\s*(?:[S5]R|ر\.?س|ريال)\s*(\d+(?:\.\d+)?)/i;
+  var LONE = /^(?:SR|SAR|ر\.?س)\s*(\d+\.\d{2})$|^(\d+\.\d{2})\s*(?:SR|SAR|ر\.?س|ريال)$/i;
+  function parseQtyLines(lines) {
+    var items = [], buf = [], lone = [], money = [];
+    for (var i = 0; i < lines.length; i++) {
+      var t = lines[i], m = t.match(QL), l = t.match(LONE);
+      (t.match(/\d+\.\d{2}/g) || []).forEach(function (v) { money.push(+v); });
+      if (m) {
+        if (buf.length) items.push({ desc: buf.join(' ').replace(/\s+/g, ' ').slice(0, 60), qty: +m[2] || 1, price: +m[1], on: +m[1] > 0 });
+        buf = []; continue;
+      }
+      if (l) { if (!items.length && !buf.length) lone.push(+(l[1] || l[2])); buf = []; continue; }
+      if (/[S5]R(?![A-Za-z])|خصم|^[\d\s\-–—]+$/.test(t) || SKIP.test(t)) { buf = []; continue; }
+      if ((t.match(/[A-Za-z\u0621-\u064A]/g) || []).length >= 2) buf.push(t);
+    }
+    /* عمود إجماليات الأسطر أدق من سطر الكمية: يُعتمد إذا كان مجموعه رقماً وارداً في الفاتورة */
+    var n = items.length, tot = lone.slice(0, n), sum = r2(tot.reduce(function (a, v) { return a + v; }, 0));
+    if (n && tot.length === n && money.filter(function (v) { return Math.abs(v - sum) < 0.005; }).length > (n === 1 ? 1 : 0)) {
+      items.forEach(function (x, k) { x.price = r2(tot[k] / x.qty); x.on = x.price > 0; });
+      items.total = sum;
+    }
+    return items;
+  }
   UI.ocrParse = function (text) {
+    var lines = String(text || '').split(/\r?\n/).map(norm).filter(Boolean);
+    if (lines.some(function (t) { return QL.test(t); })) { var q = parseQtyLines(lines); if (q.length) return q; }
     var out = [];
-    String(text || '').split(/\r?\n/).forEach(function (raw) {
-      var t = raw.replace(/[\u0660-\u0669]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/\u066B/g, '.').replace(/(\d),(\d{2})(?!\d)/g, '$1.$2').replace(/[\u200e\u200f\ufeff]/g, '').trim();
+    lines.forEach(function (t) {
       if (!t || SKIP.test(t)) return;
       /* المقاس (2 لتر، 500 جم) جزء من الاسم لا سعر */
       var SZ = /(\d+(?:\.\d+)?)\s*(لتر|مل|كيلو|كجم|كغ|جم|جرام|حبة|حبه|kg|gm|g|ml|l)(?=\s|$)/gi, sizes = [];
       var bare = t.replace(SZ, function (m) { sizes.push(m); return ' ~' + 'ج'.repeat(sizes.length) + '~ '; });
-      var nums = (bare.match(/\d+(\.\d+)?/g) || []).map(Number);
+      var nums = (bare.replace(/\d+(\.\d+)?\s*%|%\s*\d+(\.\d+)?/g, ' ').match(/\d+(\.\d+)?/g) || []).map(Number);
       var name = bare.replace(/(?:^|\s)[x×*@]?\d+(\.\d+)?(?=\s|$)/g, ' ').replace(/(ر\.س|ريال|SAR|SR)(?=\s|$)/gi, ' ').replace(/[|_*=#:\-–—]+/g, ' ').replace(/~(ج+)~/g, function (m, k) { return sizes[k.length - 1]; }).replace(/\s+/g, ' ').trim();
       if ((name.match(/[A-Za-z\u0621-\u064A]/g) || []).length < 2) return;
       var price = 0, qty = 1, n = nums.filter(function (v) { return v > 0 && v < 100000; });
@@ -99,17 +126,30 @@
       UI.store.getBlob(a.id).then(function (r) { return UI.drive.ocr(r.buf, r.type); }).then(function (text) {
         var rows = UI.ocrParse(text);
         if (!UI.cur || UI.cur.name !== 'entryLines') return;
-        UI.D.ocrRows = rows; UI.D.ocrText = text;
+        UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrText = text;
         rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; });
         UI.go('ocrReview', {});
       }).catch(function (e) { UI.toast(e && e.message === 'NOTOKEN' ? 'انتهت الموافقة، اضغط مرة ثانية' : 'تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
     });
   };
+  function sumText() {
+    var D = UI.D, s = 0;
+    (D.ocrRows || []).forEach(function (x, i) { if (x.on) s += (parseFloat(D['oq' + i]) || 1) * (parseFloat(D['op' + i]) || 0); });
+    s = Math.round(s * 100) / 100;
+    var t = D.ocrTotal;
+    return 'مجموع المحدد: ' + s.toFixed(2) + (t ? (Math.abs(s - t) < 0.005 ? ' · يطابق إجمالي الفاتورة ✓' : ' · إجمالي الفاتورة ' + t.toFixed(2)) : '');
+  }
+  document.addEventListener('input', function (e) {
+    var el = document.getElementById('ocrsum');
+    if (!el || !/^o[qp]\d+$/.test(e.target.id)) return;
+    UI.D[e.target.id] = e.target.value; el.textContent = sumText();
+  });
   S.ocrReview = function () {
     var D = UI.D, rows = D.ocrRows || [];
     var h = rows.map(function (x, i) {
       return '<div class="card ocr' + (x.on ? '' : ' no') + '"><button class="ock" data-act="ocrTog" data-i="' + i + '" aria-pressed="' + x.on + '" aria-label="اختيار السطر">' + (x.on ? '✓' : '') + '</button><div><input class="inl" id="od' + i + '" value="' + esc(D['od' + i]) + '"><div class="g3"><input class="inl" id="oq' + i + '" inputmode="decimal" value="' + esc(D['oq' + i]) + '" aria-label="الكمية"><input class="inl" id="op' + i + '" inputmode="decimal" value="' + esc(D['op' + i]) + '" placeholder="سعر" aria-label="السعر"></div></div></div>';
     }).join('') || '<div class="empty">ما قدرت أطلع أصناف من الصورة.</div>';
+    if (rows.length) h += '<div class="ocrsum" id="ocrsum">' + sumText() + '</div>';
     h += '<button class="item" data-act="ocrRaw"><span style="color:#1557b0">' + (D.ocrShow ? 'إخفاء' : 'عرض') + ' النص المقروء</span></button>' + (D.ocrShow ? '<pre class="ocrtext">' + esc(D.ocrText) + '</pre>' : '');
     return UI.page('أصناف الفاتورة', h, rows.length ? '<button class="cta" data-act="ocrUse">أضف المحدد للأصناف</button>' : '');
   };
