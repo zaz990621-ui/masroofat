@@ -117,6 +117,22 @@
     });
     return out;
   };
+  /* وسم الصنف من بنده: وصف سابق مطابق أو قريب، ثم اسم الوسم داخل الوصف */
+  var words = function (v) { return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().split(/[^0-9a-z\u0621-\u064A]+/).filter(Boolean).map(function (w) { return w.length > 4 && w.indexOf('ال') === 0 ? w.slice(2) : w; }); };
+  UI.autoTag = function (it, desc) {
+    var d = words(desc); if (!it || !d.length) return '';
+    var live = (it.tags || []).filter(function (t) { return !t.archived; }), best = null, score = 0;
+    UI.lineDescs(it).forEach(function (r) {
+      var p = words(r.d), t = live.filter(function (x) { return x.id === r.tag; })[0]; if (!t || !p.length) return;
+      var same = p.filter(function (w) { return d.indexOf(w) >= 0; }).length / Math.max(p.length, d.length);
+      if (same >= 0.6 && same > score) { score = same; best = t; }
+    });
+    if (best) return best.name;
+    var line = ' ' + d.join(' ') + ' ';
+    var hit = live.filter(function (t) { var w = words(t.name); return w.length && line.indexOf(' ' + w.join(' ') + ' ') >= 0; });
+    hit.sort(function (a, b) { return line.indexOf(' ' + words(a.name).join(' ') + ' ') - line.indexOf(' ' + words(b.name).join(' ') + ' ') || b.name.length - a.name.length; });
+    return hit.length ? hit[0].name : '';
+  };
   X.ocrRead = function () {
     var a = inv(); if (!a) return;
     if (!UI.drive || !UI.drive.ocr) return UI.toast('ربط درايف غير متاح');
@@ -127,7 +143,7 @@
         var rows = UI.ocrParse(text);
         if (!UI.cur || UI.cur.name !== 'entryLines') return;
         UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrText = text;
-        rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; });
+        rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; UI.D['ot' + i] = UI.autoTag(E.item(UI.st, UI.D.itemId), x.desc); });
         UI.go('ocrReview', {});
       }).catch(function (e) { UI.toast(e && e.message === 'NOTOKEN' ? 'انتهت الموافقة، اضغط مرة ثانية' : 'تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
     });
@@ -147,8 +163,10 @@
   S.ocrReview = function () {
     var D = UI.D, rows = D.ocrRows || [];
     var h = rows.map(function (x, i) {
-      return '<div class="card ocr' + (x.on ? '' : ' no') + '"><button class="ock" data-act="ocrTog" data-i="' + i + '" aria-pressed="' + x.on + '" aria-label="اختيار السطر">' + (x.on ? '✓' : '') + '</button><div><input class="inl" id="od' + i + '" value="' + esc(D['od' + i]) + '"><div class="g3"><input class="inl" id="oq' + i + '" inputmode="decimal" value="' + esc(D['oq' + i]) + '" aria-label="الكمية"><input class="inl" id="op' + i + '" inputmode="decimal" value="' + esc(D['op' + i]) + '" placeholder="سعر" aria-label="السعر"></div></div></div>';
+      return '<div class="card ocr' + (x.on ? '' : ' no') + '"><button class="ock" data-act="ocrTog" data-i="' + i + '" aria-pressed="' + x.on + '" aria-label="اختيار السطر">' + (x.on ? '✓' : '') + '</button><div><input class="inl" id="od' + i + '" value="' + esc(D['od' + i]) + '"><div class="g3"><input class="inl" id="oq' + i + '" inputmode="decimal" value="' + esc(D['oq' + i]) + '" aria-label="الكمية"><input class="inl" id="op' + i + '" inputmode="decimal" value="' + esc(D['op' + i]) + '" placeholder="سعر" aria-label="السعر"><input class="inl" id="ot' + i + '" list="ocrtags" value="' + esc(D['ot' + i] || '') + '" placeholder="وسم" aria-label="الوسم" autocomplete="off"></div></div></div>';
     }).join('') || '<div class="empty">ما قدرت أطلع أصناف من الصورة.</div>';
+    var it = E.item(UI.st, D.itemId);
+    h += '<datalist id="ocrtags">' + ((it && it.tags) || []).filter(function (t) { return !t.archived; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist>';
     if (rows.length) h += '<div class="ocrsum" id="ocrsum">' + sumText() + '</div>';
     h += '<button class="item" data-act="ocrRaw"><span style="color:#1557b0">' + (D.ocrShow ? 'إخفاء' : 'عرض') + ' النص المقروء</span></button>' + (D.ocrShow ? '<pre class="ocrtext">' + esc(D.ocrText) + '</pre>' : '');
     return UI.page('أصناف الفاتورة', h, rows.length ? '<button class="cta" data-act="ocrUse">أضف المحدد للأصناف</button>' : '');
@@ -160,7 +178,7 @@
     while (n > 0 && !(D['ld_' + (n - 1)] || '').trim() && !(UI.pf(D['lp_' + (n - 1)]) > 0) && !(D['la_' + (n - 1)] || []).length) n--;
     (D.ocrRows || []).forEach(function (x, i) {
       if (!x.on || !(D['od' + i] || '').trim()) return;
-      D['ld_' + n] = D['od' + i].trim(); var q = UI.pf(D['oq' + i]); D['lq_' + n] = q > 1 ? String(q) : ''; D['lp_' + n] = D['op' + i] || ''; n++;
+      D['ld_' + n] = D['od' + i].trim(); var q = UI.pf(D['oq' + i]); D['lq_' + n] = q > 1 ? String(q) : ''; D['lp_' + n] = D['op' + i] || ''; D['ltx_' + n] = (D['ot' + i] || '').trim(); n++;
     });
     D.nlines = Math.max(1, n); UI.back();
   };
