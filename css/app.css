@@ -357,3 +357,15 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .caritem{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:14px;border:0;border-radius:16px;background:#f4f7fc;color:inherit;font:inherit;text-align:right}
 .caritem>span:first-child{flex:1;display:flex;flex-direction:column}.caritem b{font-size:17px}.caritem small{font-size:13px;color:#5b6475}
 .page.pot-monthly .seg button.on,.page.pot-annual .seg button.on,.page.pot-off .seg button.on{color:#fff}
+/* القائمة المسطحة */
+.mgrp{margin:0 0 12px}.mgrp h2{font-size:13px;margin:0 0 6px;padding-right:8px;border-right:4px solid var(--g);color:#5b6475}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mtile{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 10px;border:1px solid #e3e8f0;border-radius:12px;background:#fff;color:#14213d;font:inherit;font-size:15px;text-align:right}
+.mtile svg{color:var(--g);flex:none}.mtile span{flex:1}.mtile em{font-style:normal;font-size:12px;background:#fde7e7;color:#a12626;border-radius:9px;padding:0 7px}
+.page .top.grp{border-bottom:4px solid var(--g)}
+/* صورة الفاتورة */
+.invbox{position:sticky;top:0;z-index:5;background:#fff;border:1px solid #c5ccd8;border-radius:14px;overflow:hidden;margin:6px 0}
+.invbar{display:flex;gap:6px;padding:6px}.invbar button{flex:1;border:0;border-radius:9px;background:#e8f0fe;color:#1557b0;font:inherit;font-size:14px;padding:7px}
+.invscroll{height:30vh;overflow:auto;direction:ltr;-webkit-overflow-scrolling:touch}.invscroll img{display:block;max-width:none}
+.ocr{display:flex;gap:10px;align-items:flex-start;padding:10px;margin:0 0 8px}.ocr>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.ocr input{width:100%;box-sizing:border-box;font-size:16px}.ocr.no{opacity:.5}
+.ock{width:30px;height:30px;border-radius:8px;border:2px solid #1557b0;background:#fff;color:#1557b0;font-size:18px;flex:none}
+.ocrtext{white-space:pre-wrap;direction:rtl;font:13px/1.6 inherit;background:#f4f7fc;border-radius:12px;padding:10px}
