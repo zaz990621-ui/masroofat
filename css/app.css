@@ -378,3 +378,11 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 
 /* K20: خانة كمية القطعة */
 .page .row input.gqty{flex:0 0 80px;width:80px;text-align:center}
+
+/* K21: صفحة بند المشروع */
+.pjl-b{display:block;width:100%;text-align:right;font-family:inherit;color:inherit}.pjl-b .pjl-r{display:flex}.pjl-c{color:#9aa4b5;font-size:20px}
+.pjl-o{flex:1;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;text-align:right;font-family:inherit;color:inherit}
+.pjcond{padding:6px 0;font-size:15px;border-bottom:1px solid #eef1f6}.pjcond:last-child{border-bottom:0}
+.pjadd{width:100%;margin:8px 0;padding:12px;background:none;border:1.5px dashed #c9d2e0;border-radius:14px;font-family:inherit;font-size:15px;color:#1557b0}
+a.pjlink{text-decoration:none;display:inline-flex;align-items:center}
+label.pjta{display:flex;justify-content:space-between;margin:14px 0 6px}label.pjta small{color:#8a93a5}textarea.pjta{width:100%;box-sizing:border-box;line-height:1.7}
