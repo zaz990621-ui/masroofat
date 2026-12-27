@@ -270,7 +270,7 @@
     for (var i = 0; i < n; i++) {
       var q = UI.pf(D['lq_' + i]), pr = UI.pf(D['lp_' + i]); if (pr > 0) sum += Math.round((q > 0 ? q : 1) * pr * 100) / 100;
       var at = D['la_' + i] || [];
-      h += '<div class="ln"><div class="ln1"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="الوصف: مثل موز" autocomplete="off"><button class="lx" data-act="lnDel" data-i="' + i + '" aria-label="حذف السطر">×</button></div>' +
+      h += '<div class="ln"><div class="ln1"><input id="ld_' + i + '" value="' + esc(D['ld_' + i] || '') + '" placeholder="' + (UI.carMode && UI.carMode(D) ? (UI.carMode(D) === 'stock' ? 'اسم القطعة' : 'القطعة أو الشغل') : 'اسم الصنف') + '" autocomplete="off"><button class="lx" data-act="lnDel" data-i="' + i + '" aria-label="حذف السطر">×</button></div>' +
         '<div id="lsug_' + i + '">' + UI.lineSugHtml(it, i, D['ld_' + i]) + '</div>' +
         '<div class="ln2"><input id="ltx_' + i + '" class="tg" value="' + esc(D['ltx_' + i] || '') + '" placeholder="وسم" autocomplete="off"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="direction:ltr">' +
         '<button class="lb" data-act="lnAtt" data-i="' + i + '" aria-label="مرفق">📎</button><button class="lb" data-act="lnPaste" data-i="' + i + '" aria-label="لصق">📋</button></div>' +
