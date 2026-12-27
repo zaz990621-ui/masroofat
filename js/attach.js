@@ -149,8 +149,7 @@
   /* ---------- شاشة الإدخال (قبل الحفظ) ---------- */
   UI.attEntryRow = function () {
     var D = UI.D, list = D.attPending || [];
-    return (list.length ? thumbs(list, 'attViewPending') : '') +
-      '<div class="g2b"><button class="btn2" data-act="attAddEntry">＋ ' + (list.length ? 'مرفق آخر' : 'صورة أو ملف') + '</button><button class="btn2" data-act="attPasteEntry">لصق من الحافظة</button></div>';
+    return list.length ? thumbs(list, 'attViewPending') + '<button class="attmore" data-act="attAddEntry">＋ مرفق آخر</button>' : '';
   };
   UI.extra.attAddEntry = function () {
     add(function (m) { UI.D.attPending = (UI.D.attPending || []).concat([m]); UI.render(); });

@@ -279,7 +279,7 @@
     var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div class="sumln">مجموع الأسعار ' + f2(sum) + (amt - sum > 0.004 ? ' · الباقي بلا تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : ' · يطابق المبلغ') + '</div>';
     var pm26 = D.kindHint === 'annual' && D.date && D.date < '2027-01-01', annual = it.pot === 'annual';
     pm26 = annual && D.date && D.date < '2027-01-01';
-    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : '', D.orderOn ? 'طلبية' : ''].filter(Boolean);
+    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : '', D.orderOn ? 'طلبية' : '', UI.curPill ? UI.curPill(D) : ''].filter(Boolean);
     var jr = it.pot !== 'monthly' && it.pot !== 'annual' ? E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; }) : [];
     h += '<!--extras-->';
     if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
@@ -290,6 +290,7 @@
       h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد في الصفحة السابقة');
       if (UI.orderOpts && !D.onCredit && !D.documentOnly) h += UI.orderOpts(D);
       h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
+      if (UI.curOpts) h += UI.curOpts(D);
     }
     h += UI.rowText('ملاحظة', 'note', D.note, 'اختياري');
     if (UI.attEntryRow) h += UI.attEntryRow();

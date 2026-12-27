@@ -34,18 +34,21 @@
     var v = UI.pf(D.amountStr) || 0, st = E.fxState(UI.st, a.id), sar = v > 0 ? E.fxToSar(UI.st, a.id, v) : 0;
     el.innerHTML = '<b>' + esc(a.cur) + '</b> · ' + (v > st.units + 0.00005 ? '<span style="color:#c0392b">أكبر من رصيد المحفظة (' + u(st.units) + ')</span>' : (v > 0 ? 'يعادل ' + f2(sar) + ' ر.س · المتوسط ' + rate(st.avg) : 'المتاح ' + u(st.units) + ' · المتوسط ' + rate(st.avg)));
   };
-  var baseLines = S.entryLines;
-  var origRows = function () {
-    var D = UI.D, a = E.account(UI.st, D.accountId); if (!on() || isCur(a) || D.documentOnly) return '';
-    var o = [{ v: '', t: '—' }].concat(CURS.map(function (c) { return { v: c, t: sm(c) + ' ' + c }; }));
-    var r = UI.pf(D.amountStr) > 0 && UI.pf(D.origamt) > 0 ? (UI.pf(D.amountStr) / UI.pf(D.origamt)).toPrecision(4) : '';
-    return numRow('المبلغ الأصلي', 'origamt', D.origamt, 'مثال: 5000', 'إن دفعت بعملة أخرى من حساب بالريال؛ للتوثيق فقط ولا يمس أي رصيد') + UI.rowSel('عملته', 'origcur', o, D.origcur || '') + (r && D.origcur ? '<div class="s" style="font-size:12.5px;color:#5b6475;margin:-4px 0 8px">السعر الفعلي ' + r + ' ر.س للوحدة (يشمل العمولة)</div>' : '');
+  /* العملة الأجنبية لدفعة من حساب ريالي: سطر داخل «خيارات»، والمبلغ يظهر فقط إن اختيرت (توثيق فقط) */
+  var origOn = function (D) { return on() && !D.editId && !D.documentOnly && !isCur(E.account(UI.st, D.accountId)); };
+  var origRate = function (D) { var x = UI.pf(D.amountStr), y = UI.pf(D.origamt); return x > 0 && y > 0 ? 'السعر الفعلي ' + (x / y).toPrecision(4) + ' ر.س للوحدة (يشمل العمولة)' : ''; };
+  UI.curOpts = function (D) {
+    if (!origOn(D)) return '';
+    var o = [{ v: '', t: 'ريال' }].concat(CURS.map(function (c) { return { v: c, t: sm(c) + ' ' + c }; }));
+    var h = UI.rowSel('العملة', 'origcur', o, D.origcur || '');
+    if (D.origcur) h += numRow('المبلغ بالعملة (' + sm(D.origcur) + ')', 'origamt', D.origamt, '0') + '<div class="origrate" id="origrate">' + origRate(D) + '</div>';
+    return h;
   };
-  S.entryLines = function () {
-    var h = baseLines.apply(this, arguments); if (typeof h !== 'string') return h;
-    var mk = UI.rowText('ملاحظة', 'note', UI.D.note, 'اختياري'), i = h.indexOf(mk), x = origRows();
-    return i < 0 || !x ? h : h.slice(0, i) + x + h.slice(i);
-  };
+  UI.curPill = function (D) { return origOn(D) && D.origcur ? '<span dir="ltr">' + sm(D.origcur) + (UI.pf(D.origamt) > 0 ? ' ' + esc(String(D.origamt)) : '') + '</span>' : ''; };
+  document.addEventListener('input', function (e) {
+    var el = document.getElementById('origrate'); if (!el || e.target.id !== 'origamt') return;
+    UI.D.origamt = e.target.value; el.textContent = origRate(UI.D);
+  });
   S.entry = S.entryAnnual = S.entryBig = function () { return S.entryLines.apply(this, arguments); };
   var baseAmount = S.amount;
   S.amount = function () {
@@ -67,7 +70,7 @@
   /* ---- شاشة المحافظ: نظرة عامة فقط؛ الإنشاء من «حساب جديد» والتعديل والشحن من الحساب ---- */
   S.fxHome = function () {
     if (!on()) return UI.page('محافظ العملات',
-      '<div class="card"><b>محافظ بعملات أخرى</b><div style="font-size:14px;line-height:1.7;margin-top:6px">عند التفعيل يظهر في «حساب جديد» خيار العملة (ريال أو دولار أو يورو...) وخيار «خارج هدف الاحتياط»، ويظهر زر «شحن» على حساب المحفظة. الشحن بعملة أخرى يطلب رقمين: ما وصل بالعملة وما خُصم بالريال. الشراء منها بعملتها ويُحوَّل للريال بمتوسط الشحنات. كما يظهر حقل «المبلغ الأصلي» عند الدفع بعملة أخرى من حساب ريالي. لا يتغير أي شيء قبل التفعيل.</div></div>',
+      '<div class="card"><b>محافظ بعملات أخرى</b><div style="font-size:14px;line-height:1.7;margin-top:6px">عند التفعيل يظهر في «حساب جديد» خيار العملة (ريال أو دولار أو يورو...) وخيار «خارج هدف الاحتياط»، ويظهر زر «شحن» على حساب المحفظة. الشحن بعملة أخرى يطلب رقمين: ما وصل بالعملة وما خُصم بالريال. الشراء منها بعملتها ويُحوَّل للريال بمتوسط الشحنات. كما يظهر في «خيارات» سطر «العملة» عند الدفع بعملة أخرى من حساب ريالي. لا يتغير أي شيء قبل التفعيل.</div></div>',
       '<button class="cta" data-act="fxOn">تفعيل</button>');
     var s = UI.st, l = s.accounts.filter(function (a) { return !a.archived && (isCur(a) || a.noTarget); }), h = UI.err();
     if (!l.length) h += '<div class="empty">لا توجد محافظ بعد. أنشئ حساباً جديداً واختر عملته.</div>';

@@ -48,6 +48,7 @@
   var baseLines = S.entryLines;
   S.entryLines = function () {
     var h = baseLines.apply(this, arguments), a = inv(), D = UI.D, box;
+    if (D.editId) return h;
     if (!a) box = '<div class="g2b"><button class="btn2" data-act="attAddEntry">＋ صورة الفاتورة</button><button class="btn2" data-act="attPasteEntry">لصق الفاتورة</button></div>';
     else box = '<div class="invbox' + (D.invHide ? ' off' : '') + '"><div class="invbar"><button data-act="ocrRead">اقرأ الفاتورة</button><button data-act="invZoom">' + (D.invZoom ? 'تصغير' : 'تكبير') + '</button><button data-act="invToggle">' + (D.invHide ? 'إظهار الصورة' : 'إخفاء') + '</button></div>' +
       (D.invHide ? '' : '<div class="invscroll" id="invscroll"><img id="invimg" data-inv="' + a.id + '"' + (urls[a.id] ? ' src="' + urls[a.id] + '"' : '') + ' style="width:' + (D.invZoom ? '230%' : '100%') + '" alt="صورة الفاتورة"></div>') + '</div>';
