@@ -49,8 +49,9 @@
   };
   /* ---------- صفوف النماذج ---------- */
   UI.rowSel = function (label, id, opts, val, sub) {
-    var t = (opts.filter(function (o) { return String(o.v) === String(val); })[0] || { t: '—' }).t;
-    return '<div class="row"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v">' + UI.esc(t) + UI.ic('chev', 18) + '</span><select class="ov" id="' + id + '">' + opts.map(function (o) { return '<option value="' + UI.esc(o.v) + '"' + (String(o.v) === String(val) ? ' selected' : '') + '>' + UI.esc(o.t) + '</option>'; }).join('') + '</select></div>';
+    var sel = opts.filter(function (o) { return String(o.v) === String(val); })[0] || { t: '—' }, t = sel.t;
+    var bal = function (o) { return o.bal ? '<bdi class="rbal" dir="ltr">' + UI.esc(o.bal) + '</bdi>' : ''; };
+    return '<div class="row"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v">' + UI.esc(t) + bal(sel) + UI.ic('chev', 18) + '</span><select class="ov" id="' + id + '">' + opts.map(function (o) { return '<option value="' + UI.esc(o.v) + '"' + (String(o.v) === String(val) ? ' selected' : '') + '>' + UI.esc(o.t) + (o.bal ? ' · \u2066' + UI.esc(o.bal) + '\u2069' : '') + '</option>'; }).join('') + '</select></div>';
   };
   UI.rowDate = function (label, id, val) {
     return '<div class="row"><span class="l">' + label + '</span><span class="v">' + UI.dateShort(val) + UI.ic('chev', 18) + '</span><input class="ov" type="date" id="' + id + '" value="' + val + '"></div>';
@@ -67,6 +68,13 @@
     var order = { monthly: 1, annual: 2, reserve: 3, jars: 4, future: 5, loans: 6 };
     return UI.st.accounts.filter(function (a) { return !a.archived && (!pots || pots.indexOf(a.pot) >= 0) && (!payOnly || UI.isPay(a)); }).sort(function (a, b) { return (order[a.pot] || 9) - (order[b.pot] || 9); }).map(function (a) { return { v: a.id, t: a.name }; });
   };
+  /* رصيد الحساب الآن للعرض بجانب اسمه: محفظة العملة بعملتها، وغيرها بالريال */
+  UI.balText = function (id) {
+    var a = E.account(UI.st, id); if (!a) return '';
+    if (a.cur && a.cur !== 'SAR' && E.fxState) return UI.f2(E.fxState(UI.st, id).units) + ' ' + a.cur;
+    return UI.f2(E.riyal(E.balances(UI.st)[id] || 0));
+  };
+  UI.accOptsBal = function () { return UI.accOpts().map(function (o) { o.bal = UI.balText(o.v); return o; }); };
   UI.annualTotal = function () { return Math.round((UI.st.settings.annualTransfer || 0) * 12 * 100) / 100; };
   UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
   UI.toast = function (t, undo) {

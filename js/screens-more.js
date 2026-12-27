@@ -8,8 +8,8 @@
   S.transfer = function () {
     var D = UI.D; if (D.tmode == null) UI.D = D = { tmode: 'between', tdate: UI.today(), tfrom: UI.st.settings.mainAccount.annual, tto: UI.st.settings.mainAccount.monthly };
     var h = '<div class="seg"><button data-tmode="between" class="' + (D.tmode === 'between' ? 'on' : '') + '">بين الحسابات</button><button data-tmode="loan" class="' + (D.tmode === 'loan' ? 'on' : '') + '">سلفة</button></div>';
-    if (D.tmode === 'between') h += UI.rowSel('من', 'tfrom', UI.accOpts(), D.tfrom) + UI.rowSel('إلى', 'tto', UI.accOpts(), D.tto);
-    else h += UI.rowSel('الشخص', 'tperson', UI.personOpts(), D.tperson || '', 'يستلم السلفة') + '<div class="row"><span class="l">من</span><span class="v">' + esc(UI.accName(UI.st.settings.mainAccount.loans)) + '</span></div>';
+    if (D.tmode === 'between') h += UI.rowSel('من', 'tfrom', UI.accOptsBal(), D.tfrom) + UI.rowSel('إلى', 'tto', UI.accOptsBal(), D.tto);
+    else h += UI.rowSel('الشخص', 'tperson', UI.personOpts(), D.tperson || '', 'يستلم السلفة') + '<div class="row"><span class="l">من</span><span class="v">' + esc(UI.accName(UI.st.settings.mainAccount.loans)) + '<bdi class="rbal" dir="ltr">' + esc(UI.balText(UI.st.settings.mainAccount.loans)) + '</bdi></span></div>';
     h += numRow('المبلغ', 'tamount', D.tamount, '0.00') + UI.rowDate('التاريخ', 'tdate', D.tdate) + UI.rowText('ملاحظة', 'tnote', D.tnote, 'اختياري');
     h += '<div class="impact" style="margin:14px 0 0"><b>' + (D.tmode === 'between' ? 'لا يُعدّ مصروفاً' : 'السلفة ليست مصروفاً') + '</b><div>' + (D.tmode === 'between' ? 'يُسجَّل كنقل بين وعاءين دون أثر على الميزانيات.' : 'تخرج من وعاء السلف ولا تدخل رقم اليوم، وتُحسب «لي عند الناس».') + '</div></div>';
     return UI.page('تحويل', h, UI.err() + '<button class="cta" data-act="saveTransfer">حفظ</button>');
