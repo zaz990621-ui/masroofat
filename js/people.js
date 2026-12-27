@@ -48,17 +48,45 @@
     p = UI.personFromName(n); UI.save({ people: 1 }).then(function () { UI.go('person', { id: p.id }); });
   };
 
+  /* ---------- كلفة الشخص حسب البند ---------- */
+  var CP = [['month', 'هذا الشهر'], ['year', 'هذه السنة'], ['all', 'الكل']];
+  function cost(pid, per) {
+    var t = UI.today(), pre = per === 'month' ? t.slice(0, 7) : per === 'year' ? t.slice(0, 4) : '', byId = {}, m = {}, tot = 0;
+    UI.st.ops.forEach(function (o) { byId[o.id] = o; });
+    UI.st.ops.forEach(function (o) {
+      if (o.voided || o.date.indexOf(pre) !== 0 || (o.kind !== 'expense' && o.kind !== 'refund')) return;
+      var v = UI.forOp(o, byId)[pid]; if (!v) return;
+      var src = o.kind === 'refund' ? byId[o.originalOpId] : o, it = E.chargeItemId(UI.st, src);
+      m[it] = (m[it] || 0) + E.cents(v); tot += E.cents(v);
+    });
+    return { total: E.riyal(tot), rows: Object.keys(m).map(function (k) { return { id: k, v: E.riyal(m[k]) }; }).sort(function (a, b) { return b.v - a.v; }) };
+  }
+  UI.personCost = cost;
+  function costHtml(pp) {
+    var per = UI.pcPer || 'year', c = cost(pp.id, per);
+    if (ptype(pp) !== 'family' && !cost(pp.id, 'all').rows.length) return '';
+    return '<div class="chips">' + CP.map(function (x) { return '<button class="chip' + (per === x[0] ? ' on' : '') + '" data-act="pcPer" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="item"><span><b>كلفته</b></span><span class="amt"><b>' + f2(c.total) + '</b></span></div>' +
+      c.rows.map(function (r) { return '<button class="item" data-act="pcOpen" data-id="' + pp.id + '" data-item="' + r.id + '"><span>' + esc(UI.itemName(r.id)) + '</span><span class="amt">' + f2(r.v) + '</span></button>'; }).join('') +
+      (c.rows.length ? '' : '<div class="empty">لا مصروف في هذه الفترة</div>') + '<div class="sect">الأرصدة</div>';
+  }
+  UI.extra.pcPer = function (t) { UI.pcPer = t.dataset.v; UI.render(); };
+  UI.extra.pcOpen = function (t) {
+    UI.extra.qClear(); UI.Q.per = UI.pcPer || 'year'; UI.Q.person = t.dataset.id; UI.Q.item = t.dataset.item; UI.RP.mode = 'q'; UI.go('reports', {});
+  };
+
   /* ---------- بطاقة الشخص ---------- */
   S.person = function (p) {
     var pp = person(p.id); if (!pp) return UI.page('شخص', '<div class="empty">غير موجود</div>');
     var b = balances(pp.id), t = ptype(pp), ops = personOps(pp.id), v = vendorOps(pp.name);
     var h = '<div class="card"><b style="font-size:18px">' + esc(pp.name) + '</b><div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' +
       Object.keys(TYPES).map(function (k) { return '<button class="chip' + (t === k ? ' on' : '') + '" data-act="setPType" data-id="' + pp.id + '" data-v="' + k + '">' + TYPES[k] + '</button>'; }).join('') + '</div></div>';
+    h += costHtml(pp);
     h += '<div class="item"><span>لي عنده (سلف)</span><span class="amt">' + f2(b.toMe) + '</span></div><div class="item"><span>له عندي (مأخوذ لم يُدفع)</span><span class="amt">' + f2(b.iOwe) + '</span></div>';
     if (b.toMe > 0) h += '<button class="cta sec" data-go="loanRepay" data-p=\'{"person":"' + pp.id + '"}\'>تسجيل سداد منه</button>';
     h += '<button class="item" data-go="personCard" data-p=\'{"id":"' + pp.id + '"}\'><span>أغراضه وخدماته<div class="s">حسب المالك</div></span>' + UI.ic('chev', 18) + '</button>';
     if (v.length) h += '<button class="item" data-go="vendor" data-p=\'' + JSON.stringify({ name: pp.name }) + '\'><span>وهو مورّد أيضاً<div class="s">' + ar(v.length) + ' عملية بهذا الاسم</div></span>' + UI.ic('chev', 18) + '</button>';
-    h += '<div class="sect">العمليات ' + ar(ops.length) + '</div>' + (ops.slice(0, 40).map(function (o) {
+    h += '<div class="sect">السلف والديون ' + ar(ops.length) + '</div>' + (ops.slice(0, 40).map(function (o) {
       return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + KIND[o.kind] + '<div class="s">' + UI.dateShort(o.date) + '</div></span><span class="amt">' + f2(o.amount) + '</span></button>';
     }).join('') || '<div class="empty">لا عمليات</div>');
     return UI.page(pp.name, h, '<button class="cta sec" data-act="renamePerson" data-id="' + pp.id + '">تغيير الاسم</button>');

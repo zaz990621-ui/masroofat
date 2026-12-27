@@ -48,7 +48,7 @@
     var match = function (o, src) {
       if (Q.item && !(src.itemId && E.chargeItemId(s, src) === Q.item)) return false;
       if (Q.supplier && (src.supplier || '').trim() !== Q.supplier) return false;
-      if (Q.person && personOf(o, byId) !== Q.person && src.personId !== Q.person) return false;
+      if (Q.person && personOf(o, byId) !== Q.person && src.personId !== Q.person && !UI.forOp(o, byId)[Q.person]) return false;
       if (Q.ent && entName(src) !== Q.ent) return false;
       if (Q.tag && tagsOf(src).indexOf(Q.tag) < 0) return false;
       return true;
@@ -57,7 +57,7 @@
       var sup = (src.supplier || '').trim(), pid = personOf(o, byId) || src.personId;
       var bi = src.itemId && E.item(s, src.itemId), fromRes = !!(bi && (bi.pot === 'monthly' || bi.pot === 'annual') && !src.documentOnly && E.burdenPot(s, src) === 'reserve');
       rows.push(Object.assign({ date: o.date, at: o.createdAt || '', id: o.id, kind: KN[o.kind] || o.kind, item: src.itemId ? UI.itemName(src.itemId) : '', supplier: sup,
-        person: pid && pid !== '__pending' ? UI.personName(pid) : '', acc: o.accountId ? UI.accName(o.accountId) : (o.fromAccountId ? UI.accName(o.fromAccountId) + ' ← ' + UI.accName(o.toAccountId) : ''),
+        person: pid && pid !== '__pending' ? UI.personName(pid) : UI.forNames(UI.forAll(src)), acc: o.accountId ? UI.accName(o.accountId) : (o.fromAccountId ? UI.accName(o.fromAccountId) + ' ← ' + UI.accName(o.toAccountId) : ''),
         tags: tagsOf(src), note: o.note || '', desc: (src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean).join('، '), doc: !!src.documentOnly, fromRes: fromRes, amt: amt }, extra || {}));
     };
     if (Q.acc && all) {
@@ -82,6 +82,8 @@
         if (!match(o, src)) return;
         var a = !all && o.kind === 'refund' ? -o.amount : o.amount;
         if (Q.tag && (o.kind === 'expense' || o.kind === 'refund')) a = R2(tagShare(o, src, Q.tag)) * (!all && o.kind === 'refund' ? -1 : 1);
+        /* تصفية بالشخص: حصته فقط من العملية المشتركة */
+        if (Q.person && !all) { var mine = UI.forOp(o, byId)[Q.person]; if (mine !== undefined) a = Q.tag && o.amount ? R2(a * Math.abs(mine) / o.amount) : mine; }
         push(o, src, a);
       });
       if (all && !Q.acc && !otherFilters(Q)) s.transfers.forEach(function (t) {

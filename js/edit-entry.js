@@ -7,7 +7,7 @@
   UI.openEditEntry = function (o) {
     var n = (o.details || []).length, D = {
       editId: o.id, itemId: o.itemId, amountStr: String(o.amount), date: o.date, accountId: o.accountId, note: o.note || '',
-      isExceptional: !!o.isExceptional, paidMonthly: !!o.paidMonthly, supplier: o.supplier || '', entityId: o.entityId || '',
+      isExceptional: !!o.isExceptional, paidMonthly: !!o.paidMonthly, supplier: o.supplier || '', forIds: (o.forIds || []).slice(), entityId: o.entityId || '',
       carId: o.carId || '', odo: o.odo ? String(o.odo) : '', tagIds: (o.tagIds || []).slice(), nlines: Math.max(1, n), tripId: o.fileId || '', tripAuto: false, tripBurden: o.tripCharge ? 'trip' : (o.isExceptional ? 'reserve' : 'item')
     };
     (o.details || []).forEach(function (d, i) {
@@ -15,6 +15,7 @@
       if (d.tagId) D['ltx_' + i] = UI.tagName(o.itemId, d.tagId) || '';
       if (d.att && d.att.length) D['la_' + i] = d.att.slice();
       if (d.ktype) D['lk_' + i] = d.ktype;
+      if (d.forIds) D['lf_' + i] = d.forIds.slice();
     });
     if (UI.carLoad) UI.carLoad(D, o);
     UI.D = D; UI.go('amount');
@@ -49,7 +50,7 @@
     var madeTag = UI.ensureLineTags ? UI.ensureLineTags() : false, it = E.item(s, D.itemId);
     var det = UI.linesFromD(it).map(function (r) { var c = Object.assign({}, r); delete c.newTag; return c; });
     var tg = (D.tagIds || []).slice(); det.forEach(function (r) { if (r.tagId && tg.indexOf(r.tagId) < 0) tg.push(r.tagId); });
-    var patch = { amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: (D.note || '').trim() || undefined, isExceptional: !!D.isExceptional, paidMonthly: !!D.paidMonthly, details: det.length ? det : undefined, tagIds: tg.length ? tg : undefined, supplier: (D.supplier || '').trim() || undefined, entityId: D.entityId || undefined, fileId: D.tripId || undefined, tripCharge: undefined };
+    var patch = { forIds: (D.forIds || []).length ? D.forIds.slice() : undefined, amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: (D.note || '').trim() || undefined, isExceptional: !!D.isExceptional, paidMonthly: !!D.paidMonthly, details: det.length ? det : undefined, tagIds: tg.length ? tg : undefined, supplier: (D.supplier || '').trim() || undefined, entityId: D.entityId || undefined, fileId: D.tripId || undefined, tripCharge: undefined };
     if (UI.tripApply) UI.tripApply(D, patch);
     if (UI.cars && UI.cars().length) { patch.carId = D.carId || undefined; var od = UI.pf(D.odo); patch.odo = od > 0 ? od : undefined; }
     if (UI.carFields) {

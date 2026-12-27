@@ -15,6 +15,7 @@
     var b = [];
     if (o.kind === 'refund') b.push('مرتجع');
     if (o.supplier) b.push(esc(o.supplier)); else if (o.kind === 'expense' && o.personId) b.push(esc(UI.personName(o.personId)));
+    if (o.kind === 'expense' && UI.forAll(o).length) b.push(esc(UI.forNames(UI.forAll(o))));
     var tg = UI.tagNames(o); if (tg.length) b.push(tg.map(esc).join('، '));
     if (o.note) b.push(esc(o.note));
     return b.join(' · ');
@@ -39,7 +40,7 @@
     if (o.entityId && UI.entName) t.push(UI.entName(o.entityId));
     return t.join(' ');
   };
-  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '') + ' ' + UI.opExtraText(o)).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
+  function matches(o, q) { return !q || (opTitle(o) + ' ' + (o.note || '') + ' ' + (o.desc || '') + ' ' + (o.rawNote || '') + ' ' + (o.supplier || '') + ' ' + o.amount + ' ' + o.date + ' ' + (o.personId ? UI.personName(o.personId) : '') + ' ' + UI.forNames(UI.forAll(o)) + ' ' + UI.opExtraText(o)).toLowerCase().indexOf(String(q).toLowerCase()) >= 0; }
   function tabs(cur) { return '<div class="seg">' + [['monthly', 'شهري'], ['annual', 'سنوي'], ['other', 'أخرى']].map(function (t) { return '<button data-hist="' + t[0] + '" class="' + (cur === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 
   /* إبراز كلمة البحث داخل نص الصف فقط (لا داخل الوسوم) */
@@ -198,6 +199,7 @@
     if (o.orig && o.orig.amt > 0) R('المبلغ الأصلي', (UI.curSym ? UI.curSym(o.orig.cur) : o.orig.cur) + ' ' + esc(String(o.orig.amt)) + ' · السعر الفعلي ' + (o.amount / o.orig.amt).toPrecision(4) + ' ر.س');
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
+    if (o.kind === 'expense' && UI.forAll(o).length) R('لمن', esc(UI.forNames(UI.forAll(o))));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
     if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') { R('الرحلة', esc(tf.name)); R('يُحمَّل على', o.tripCharge ? 'ميزانية السفر' : o.isExceptional ? 'الاحتياط' : 'بندها'); } }
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));

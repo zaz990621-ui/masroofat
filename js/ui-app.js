@@ -463,7 +463,7 @@ var A = {
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
-    UI.st = s; try { if (UI.carBoot) UI.carBoot(); } catch (x) {} try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
+    UI.st = s; try { if (UI.carBoot) UI.carBoot(); } catch (x) {} try { UI.forMigrate(); } catch (x) {} try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });
