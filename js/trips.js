@@ -34,7 +34,7 @@
   /* ---------- صف الرحلة في ص1 ---------- */
   function burdenOf(D, it) {
     var b = D.tripBurden || 'trip';
-    if (b === 'reserve' && !(it && it.pot === 'annual')) b = 'trip';
+    if (b === 'reserve' && !(it && (it.pot === 'annual' || it.pot === 'monthly'))) b = 'trip';
     if (b === 'trip' && !E.travelItem(UI.st)) b = 'item';
     return b;
   }
@@ -51,7 +51,7 @@
       h = '<div class="row" data-act="tripOff" role="switch" aria-checked="true"><span class="l">ضمن الرحلة<small>' + esc(cur.name) + '</small></span><span class="tog on" style="background:#fff"><i style="background:#1557b0"></i></span></div>';
       var ch = [];
       if (ti) ch.push(['trip', 'ميزانية السفر']);
-      if (it && it.pot === 'annual') ch.push(['reserve', 'الاحتياط']);
+      if (it && (it.pot === 'annual' || it.pot === 'monthly')) ch.push(['reserve', 'الاحتياط']);
       ch.push(['item', it ? 'بندها: ' + it.name : 'بندها']);
       h += '<div class="chips"><span class="l">يُحمَّل على</span>' + ch.map(function (c) { return '<button class="chip' + (b === c[0] ? ' on' : '') + '" data-act="tripBurden" data-v="' + c[0] + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>';
     } else if (w) {

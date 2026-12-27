@@ -55,9 +55,10 @@
     };
     var push = function (o, src, amt, extra) {
       var sup = (src.supplier || '').trim(), pid = personOf(o, byId) || src.personId;
+      var bi = src.itemId && E.item(s, src.itemId), fromRes = !!(bi && (bi.pot === 'monthly' || bi.pot === 'annual') && !src.documentOnly && E.burdenPot(s, src) === 'reserve');
       rows.push(Object.assign({ date: o.date, at: o.createdAt || '', id: o.id, kind: KN[o.kind] || o.kind, item: src.itemId ? UI.itemName(src.itemId) : '', supplier: sup,
         person: pid && pid !== '__pending' ? UI.personName(pid) : '', acc: o.accountId ? UI.accName(o.accountId) : (o.fromAccountId ? UI.accName(o.fromAccountId) + ' ← ' + UI.accName(o.toAccountId) : ''),
-        tags: tagsOf(src), note: o.note || '', desc: (src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean).join('، '), doc: !!src.documentOnly, amt: amt }, extra || {}));
+        tags: tagsOf(src), note: o.note || '', desc: (src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean).join('، '), doc: !!src.documentOnly, fromRes: fromRes, amt: amt }, extra || {}));
     };
     if (Q.acc && all) {
       /* كل حركات حساب واحد: من كشف الحساب نفسه، فيطابق الرصيد */
@@ -91,6 +92,7 @@
     rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.at < b.at ? 1 : -1); });
     var out = { rows: rows, showBal: !!(Q.acc && all && !otherFilters(Q)), total: null, inn: null, out: null };
     if (!all) out.total = R2(rows.reduce(function (t, x) { return t + x.amt; }, 0));
+    if (!all) out.res = R2(rows.reduce(function (t, x) { return t + (x.fromRes ? x.amt : 0); }, 0));
     else if (Q.acc) { out.inn = R2(rows.reduce(function (t, x) { return t + (x.amt > 0 ? x.amt : 0); }, 0)); out.out = R2(rows.reduce(function (t, x) { return t + (x.amt < 0 ? -x.amt : 0); }, 0)); }
     return out;
   }
@@ -149,6 +151,7 @@
     }
     var tile = function (l, v) { return '<div><span>' + l + '</span><b>' + v + '</b></div>'; };
     h += '<div class="qsum">' + (res.total != null ? tile('المجموع', f2(res.total)) : '') + (res.inn != null ? tile('داخل', f2(res.inn)) + tile('خارج', f2(res.out)) : '') + tile('العمليات', UI.ar(res.rows.length)) + '</div>';
+    if (res.res > 0) h += '<div class="s" style="font-size:13px;color:#5b6475;margin:0 4px 8px">منها من الاحتياط ' + f2(res.res) + '</div>';
     if (Q.acc && Q.kinds === 'all' && !res.showBal) h += '<div class="qnote">عمود الرصيد يظهر عند اختيار الحساب وحده مع الفترة.</div>';
     var last = '';
     res.rows.slice(0, Q.max).forEach(function (x) {
@@ -198,6 +201,7 @@
       var inP = o.date.indexOf(key) === 0, inY = mode === 'year' && inP; if (!inP && !inY) return;
       var sign = o.kind === 'refund' ? -1 : 1, id = E.chargeItemId(s, src), bp = E.burdenPot(s, o.kind === 'refund' ? src : o);
       add(UI.itemName(id), id, sign * o.amount, { y: o.date.slice(0, 4), m: Number(o.date.slice(5, 7)) }, true);
+      var ci = E.item(s, id); if (bp === 'reserve' && ci && (ci.pot === 'monthly' || ci.pot === 'annual')) { var bx = by[UI.itemName(id)]; bx.res = R2((bx.res || 0) + sign * o.amount); }
       if (bp in pots) pots[bp] += sign * o.amount;
     });
     (s.archive || []).forEach(function (o) {
@@ -233,6 +237,7 @@
     h += '<div class="sect">البنود من الأكبر</div>' + d.list.map(function (x) {
       var over = x.pct > 100;
       var sub = x.budget ? (over ? '⚠ تجاوز · ' : '') + 'استُهلك ' + UI.ar(x.pct) + '% من ميزانية ' + UI.ar(d.year) + ' (' + f0(x.used) + ' من ' + f0(x.budget) + ')' : UI.ar(share(x.total)) + '% من الصرف';
+      if (x.res > 0) sub += ' · منها من الاحتياط ' + f2(x.res);
       var inner = '<div class="inhd"><span>' + esc(x.name) + '</span><b>' + f2(x.total) + '</b></div><div class="inbar"><i class="' + (over ? 'over' : '') + '" style="width:' + Math.max(x.total > 0 ? 2 : 0, Math.round(x.total / big * 100)) + '%"></i></div><div class="s' + (over ? ' over' : '') + '">' + sub + '</div>';
       return x.id && x.live ? '<button class="inrow" data-act="inOpen" data-v="' + x.id + '">' + inner + '</button>' : '<div class="inrow">' + inner + '</div>';
     }).join('');

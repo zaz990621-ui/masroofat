@@ -404,7 +404,9 @@
     changedKeys.forEach(function (k) { before[k] = o[k]; });
     o.edits = (o.edits || []).concat([{ at: stamp, before: before }]);
     changedKeys.forEach(function (k) { if (next[k] === undefined || next[k] === '') delete o[k]; else o[k] = next[k]; });
-    if (item(state, o.itemId).pot !== 'annual') { o.isExceptional = false; delete o.paidMonthly; }
+    var pot9 = item(state, o.itemId).pot;
+    if (pot9 !== 'annual') delete o.paidMonthly;
+    if (pot9 !== 'annual' && pot9 !== 'monthly') o.isExceptional = false;
     if (!o.fileId) delete o.tripCharge;
     o.updatedAt = stamp; o.uploadedAt = '';
     var removed = [], added = [];

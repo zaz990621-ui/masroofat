@@ -240,7 +240,7 @@
     h += UI.rowSel('البند', 'eitem', io, D.eitem);
     if (!o.documentOnly) h += UI.rowSel('دفعت بـ', 'eacc', ao, D.eacc);
     h += UI.rowDate('التاريخ', 'edate', D.edate) + UI.rowText('الوصف', 'enote', D.enote, 'اختياري');
-    if (it.pot === 'annual') h += UI.rowTog('استثنائي', 'eexc', !!D.eexc, 'يُخصم من الاحتياط لا من ميزانية البند');
+    if (it.pot === 'annual' || it.pot === 'monthly') h += UI.rowTog('استثنائي', 'eexc', !!D.eexc, it.pot === 'monthly' ? 'يُخصم من الاحتياط ولا يُحسب على سقف الشهر' : 'يُخصم من الاحتياط لا من ميزانية البند');
     if (it.pot === 'annual' && D.edate && D.edate < '2027-01-01') h += UI.rowTog('دُفع من الشهري بلا تعويض', 'epm', !!D.epm, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
     var cs = UI.cars ? UI.cars() : [];
     if (cs.length && UI.isCarItem && UI.isCarItem(it)) h += UI.rowSel('السيارة', 'ecar', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.ecar || '') + UI.rowText('العداد (كلم)', 'eodo', D.eodo, 'اختياري', '', 'numeric');

@@ -133,7 +133,7 @@
     else if (burden === 'annual') {
       var cit = E.item(UI.st, E.chargeItemId(UI.st, o)) || it, ar = E.annualRemaining(UI.st, cit.id, E.yearOf(o.date));
       h += '<div>' + (o.tripCharge ? 'يُحمَّل على ميزانية السفر' : 'بند سنوي') + (ar && ar.budget ? ' · المتبقي من «' + esc(cit.name) + '» ' + f0(ar.remaining - o.amount) + ' بعد هذا المبلغ' : '') + '</div>';
-    } else h += '<div>' + (D.isExceptional ? 'استثنائي: يُحسب على الاحتياط ولا يُحسب من ميزانية البند' : 'شراء كبير: من الاحتياط، خارج ميزانيات الشهر والسنة') + '</div>';
+    } else h += '<div>' + (D.isExceptional ? 'استثنائي: يُحسب على الاحتياط ولا يُحسب من ' + (it.pot === 'monthly' ? 'سقف الشهر' : 'ميزانية البند') : 'شراء كبير: من الاحتياط، خارج ميزانيات الشهر والسنة') + '</div>';
     pv.r.transfers.forEach(function (t) { if (t.cover) h += '<div style="font-weight:700">⚠️ تجاوز ميزانية السفر: ' + f2(t.amount) + ' تُؤخذ من الاحتياط</div>'; });
     pv.r.transfers.forEach(function (t) { h += '<div>تحويل معلّق ' + f2(t.amount) + ' من ' + esc(UI.accName(t.fromAccountId)) + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div>'; });
     if (pv.r.transfers.length && burden !== 'monthly' && E.potOfAccount(UI.st, o.accountId) === 'monthly' && pv.after.ok && pv.after.number !== pv.before.number) h += '<div>رقم اليوم ينخفض مؤقتاً حتى تضغط «تم»</div>';
@@ -283,13 +283,16 @@
     var amt = UI.pf(D.amountStr) || 0; if (sum > 0) h += '<div class="sumln">مجموع الأسعار ' + f2(sum) + (amt - sum > 0.004 ? ' · الباقي بلا تفصيل ' + f2(amt - sum) : sum - amt > 0.004 ? ' · أكبر من المبلغ بـ ' + f2(sum - amt) : ' · يطابق المبلغ') + '</div>';
     var pm26 = D.kindHint === 'annual' && D.date && D.date < '2027-01-01', annual = it.pot === 'annual';
     pm26 = annual && D.date && D.date < '2027-01-01';
-    var act = [annual && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : '', D.orderOn ? 'طلبية' : '', UI.curPill ? UI.curPill(D) : ''].filter(Boolean);
+    var exc = annual || it.pot === 'monthly';
+    var act = [exc && D.isExceptional ? 'استثنائي' : '', pm26 && D.paidMonthly ? 'من الشهري' : '', D.onCredit ? 'لم أدفع بعد' : '', D.documentOnly ? 'توثيق فقط' : '', D.orderOn ? 'طلبية' : '', UI.curPill ? UI.curPill(D) : ''].filter(Boolean);
     var jr = it.pot !== 'monthly' && it.pot !== 'annual' ? E.jars(s).filter(function (i) { return i.complete && i.jar.kind !== 'project'; }) : [];
     h += '<!--extras-->';
     if (jr.length) h += UI.rowSel('من حصالة؟', 'jarId', [{ v: '', t: 'بدون' }].concat(jr.map(function (i) { return { v: i.jar.id, t: i.jar.name + ' · ' + f0(i.balance) }; })), D.jarId || '', 'يظهر هذا السطر فقط إن وُجدت حصالة مكتملة');
-    h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
-    if (D.showOpts || act.length) {
-      if (annual) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional);
+    /* في التعديل: لا يظهر الزر إن لم يكن تحته خيار */
+    var optsOn = !D.editId || exc;
+    if (optsOn) h += '<button class="item" data-act="toggleOpts"><span>خيارات' + (act.length ? ' <span class="pill" style="background:#e8f0fe;color:#1557b0">' + act.join(' · ') + '</span>' : '') + '</span>' + UI.ic(D.showOpts ? 'prev' : 'chev', 18) + '</button>';
+    if (optsOn && (D.showOpts || act.length)) {
+      if (exc) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional, annual ? '' : 'لا يُحسب على سقف الشهر');
       if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
       h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد في الصفحة السابقة');
       if (UI.orderOpts && !D.onCredit && !D.documentOnly) h += UI.orderOpts(D);
