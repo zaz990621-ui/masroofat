@@ -19,13 +19,16 @@
     var o = l.opId ? E.op(UI.st, l.opId) : null, b = !!(o && !o.voided);
     return { bought: b, actual: b ? o.amount : 0, op: b ? o : null };
   }
+  function pickOf(l) { return ((l && l.opts) || []).filter(function (o) { return o.id === l.pick; })[0]; }
+  /* المتوقع للبند: سعر الخيار المختار إن وُجد، وإلا التقدير */
+  function expOf(l) { var o = pickOf(l); return o && o.price > 0 ? Number(o.price) : (l.est > 0 ? Number(l.est) : 0); }
   function totals(p) {
     var t = { n: 0, est: 0, noEst: 0, bought: 0, actual: 0, boughtEst: 0, diff: 0, leftEst: 0, leftNoEst: 0 };
     (p.lines || []).forEach(function (l) {
       var i = info(l), est = l.est > 0 ? Number(l.est) : 0; t.n++;
       if (est) t.est += est; else t.noEst++;
       if (i.bought) { t.bought++; t.actual += i.actual; if (est) { t.boughtEst += est; t.diff += i.actual - est; } }
-      else { t.leftEst += est; if (!est) t.leftNoEst++; }
+      else { var x = expOf(l); t.leftEst += x; if (!x) t.leftNoEst++; }
     });
     ['est', 'actual', 'boughtEst', 'diff', 'leftEst'].forEach(function (k) { t[k] = R2(t[k]); });
     t.projected = R2(t.actual + t.leftEst);
@@ -121,19 +124,9 @@
     /* البنود */
     h += '<div class="sect">البنود ' + ar(t.n) + '</div>';
     h += (pr.lines || []).map(function (l) {
-      var i = info(l), est = l.est > 0 ? Number(l.est) : 0, sub, amt, main = '', sec;
-      if (i.bought) {
-        var d = est ? R2(i.actual - est) : 0;
-        amt = f2(i.actual); sub = UI.dateShort(i.op.date) + (est ? (d ? ' · ' + (d > 0 ? '+' : '−') + f2(Math.abs(d)) + ' عن التقدير' : ' · مطابق للتقدير') : '');
-        sec = '<button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button><button class="mini sec" data-act="projUnlink" data-pid="' + pr.id + '" data-lid="' + l.id + '">فك الربط</button>';
-      } else {
-        amt = est ? f2(est) : '—'; sub = est ? 'تقدير' : 'بلا تقدير بعد';
-        main = '<button class="mini" data-act="projBuy" data-pid="' + pr.id + '" data-lid="' + l.id + '">اشتريت</button>';
-        sec = '<button class="mini sec" data-go="projLine" ' + pj({ pid: pr.id, lid: l.id }) + '>تعديل</button>';
-      }
-      var k = 'l' + l.id;
-      return '<div class="pjl' + (i.bought ? ' ok' : '') + '"><div class="pjl-r"><span class="pjl-d">' + (i.bought ? '✓' : '') + '</span><span class="pjl-m"><b>' + esc(l.name) + '</b><span class="s">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</span></span><span class="pjl-a">' + amt + '</span>' + main + more(k) + '</div>' +
-        (opened(k) ? '<div class="pjl-x">' + sec + '</div>' : '') + '</div>';
+      var i = info(l), x = expOf(l), o = pickOf(l), n = (l.opts || []).length, amt = i.bought ? f2(i.actual) : x ? f2(x) : '—';
+      var sub = i.bought ? 'اشتُري ' + UI.dateShort(i.op.date) : o ? 'المختار: ' + esc(o.name) : n ? 'خيارات: ' + ar(n) : x ? 'تقدير' : 'بلا تقدير بعد';
+      return '<button class="pjl pjl-b' + (i.bought ? ' ok' : '') + '" data-go="lineView" ' + pj({ pid: pr.id, lid: l.id }) + '><span class="pjl-r"><span class="pjl-d">' + (i.bought ? '✓' : '') + '</span><span class="pjl-m"><b>' + esc(l.name) + '</b><span class="s">' + sub + '</span></span><span class="pjl-a">' + amt + '</span><span class="pjl-c">‹</span></span></button>';
     }).join('') || '<div class="empty">لا بنود بعد</div>';
 
     /* التفاصيل (مطوية) */
@@ -170,13 +163,67 @@
     return UI.page('المشروع', h + UI.err(), '<button class="cta" data-go="projLine" ' + pj({ pid: pr.id }) + '>بند جديد</button><button class="cta sec" data-go="projectEdit" ' + pj({ id: pr.id }) + '>تعديل المشروع أو حالته</button>');
   };
 
+  /* ---------- صفحة البند ---------- */
+  S.lineView = function (p) {
+    var pr = proj(p.pid), l = pr && lineOf(pr, p.lid); if (!l) return UI.page('البند', '<div class="empty">غير موجود</div>');
+    if (UI.D) { delete UI.D.plfor; delete UI.D.pofor; }
+    var i = info(l), o = pickOf(l), x = expOf(l), est = l.est > 0 ? Number(l.est) : 0, ids = { pid: pr.id, lid: l.id }, key = ' data-pid="' + pr.id + '" data-lid="' + l.id + '"';
+    var d = est && (i.bought || o) ? R2((i.bought ? i.actual : x) - est) : 0;
+    var h = '<div class="pjh"><div class="pjh-t"><b>' + esc(l.name) + '</b><span class="pjpill on">' + (i.bought ? 'اشتُري' : o ? 'مختار' : 'بانتظار الشراء') + '</span></div><div class="pjh-w">' + esc(pr.name) + '</div>' +
+      '<div class="pjh-l">' + (i.bought ? 'دفعت ' + UI.dateShort(i.op.date) : o && o.price > 0 ? 'سعر الخيار المختار' : 'التقدير') + '</div><div class="pjh-n">' + (i.bought ? f2(i.actual) : x ? f2(x) : '—') + '</div>' +
+      (est && (i.bought || (o && o.price > 0)) ? '<div class="pjh-w">تقديرك ' + f2(est) + (d ? ' · ' + (d > 0 ? 'أكثر بـ ' : 'أقل بـ ') + f2(Math.abs(d)) : ' · مطابق') + '</div>' : '') + '</div>';
+    var cond = String(l.cond || '').split('\n').map(function (c) { return c.trim(); }).filter(Boolean);
+    if (cond.length) h += '<div class="sect">الشروط</div><div class="card">' + cond.map(function (c) { return '<div class="pjcond">' + esc(c) + '</div>'; }).join('') + '</div>';
+    h += '<div class="sect">الخيارات ' + ((l.opts || []).length ? ar(l.opts.length) : '') + '</div>' + (l.opts || []).map(function (v) {
+      var on = v.id === l.pick, sub = [v.shop, v.note].filter(Boolean).map(esc).join(' · ');
+      return '<div class="pjl' + (on ? ' ok' : '') + '"><div class="pjl-r"><button class="pjl-o" data-go="projOpt" ' + pj({ pid: pr.id, lid: l.id, oid: v.id }) + '><span class="pjl-m"><b>' + esc(v.name) + '</b>' + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span><span class="pjl-a">' + (v.price > 0 ? f2(v.price) : '—') + '</span></button></div>' +
+        '<div class="pjl-x"><button class="mini' + (on ? '' : ' sec') + '" data-act="optPick"' + key + ' data-oid="' + v.id + '" aria-pressed="' + on + '">' + (on ? '✓ المختار' : 'اخترته') + '</button>' +
+        (/^https?:\/\//i.test(v.link || '') ? '<a class="mini sec pjlink" href="' + esc(v.link) + '" target="_blank" rel="noopener">افتح الرابط</a>' : '') + '</div></div>';
+    }).join('') + '<button class="pjadd" data-go="projOpt" ' + pj(ids) + '>＋ خيار</button>';
+    if (l.note) h += '<div class="sect">ملاحظة</div><div class="card" style="white-space:pre-wrap;font-size:14px;line-height:1.7">' + esc(l.note) + '</div>';
+    if (i.bought) h += '<div class="card"><div style="display:flex;gap:8px"><button class="mini sec" data-go="opDetail" ' + pj({ id: l.opId }) + '>عملية الشراء</button><button class="mini sec" data-act="projUnlink"' + key + '>فك الربط</button></div></div>';
+    return UI.page('البند', h + UI.err(), (i.bought ? '' : '<button class="cta" data-act="projBuy"' + key + '>اشتريت</button>') + '<button class="cta sec" data-go="projLine" ' + pj(ids) + '>تعديل البند</button>');
+  };
+  UI.extra.optPick = function (t) {
+    var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
+    l.pick = l.pick === t.dataset.oid ? '' : t.dataset.oid; saveFiles().then(function () { UI.render(); });
+  };
+
+  /* ---------- الخيار ---------- */
+  S.projOpt = function (p) {
+    var pr = proj(p.pid), l = pr && lineOf(pr, p.lid); if (!l) return UI.page('خيار', '<div class="empty">غير موجود</div>');
+    var o = (l.opts || []).filter(function (v) { return v.id === p.oid; })[0], D = UI.D, k = l.id + ':' + (p.oid || 'new');
+    if (D.pofor !== k) UI.D = D = { pofor: k, poname: o ? o.name : '', poprice: o && o.price ? String(o.price) : '', poshop: o ? o.shop || '' : '', polink: o ? o.link || '' : '', ponote: o ? o.note || '' : '' };
+    var key = ' data-pid="' + pr.id + '" data-lid="' + l.id + '" data-oid="' + (o ? o.id : '') + '"';
+    return UI.page(o ? 'تعديل خيار' : 'خيار جديد', '<div class="s" style="font-size:14px;color:#5b6475;margin-bottom:6px">' + esc(l.name) + '</div>' +
+      UI.rowText('الاسم أو الموديل', 'poname', D.poname, 'مثال: LG …') + UI.numRow('السعر', 'poprice', D.poprice, 'اختياري') + UI.rowText('المحل', 'poshop', D.poshop, 'اختياري') +
+      UI.rowText('الرابط', 'polink', D.polink, 'الصقه هنا (اختياري)') + UI.rowText('ملاحظة', 'ponote', D.ponote, 'اختياري'),
+      UI.err() + '<button class="cta" data-act="saveOpt"' + key + '>حفظ</button>' + (o ? '<button class="cta sec" data-act="delOpt"' + key + '>حذف الخيار</button>' : ''));
+  };
+  UI.extra.saveOpt = function (t) {
+    var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid), D = UI.D; if (!l) return;
+    var n = (D.poname || '').trim(), raw = String(D.poprice || '').trim(), price = 0;
+    if (!n) return fail(['اكتب اسم الخيار أو الموديل.']);
+    if (raw !== '') { price = UI.pf(raw); if (!(price > 0)) return fail(['السعر رقم أكبر من صفر، أو اتركه فارغاً.']); }
+    var o = (l.opts || []).filter(function (v) { return v.id === t.dataset.oid; })[0];
+    if (!o) { o = { id: E.newId('po') }; l.opts = (l.opts || []).concat([o]); }
+    o.name = n; o.price = R2(price); o.shop = (D.poshop || '').trim(); o.link = (D.polink || '').trim(); o.note = (D.ponote || '').trim();
+    saveFiles().then(function () { UI.toast('تم الحفظ'); UI.back(); });
+  };
+  UI.extra.delOpt = function (t) {
+    var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l || !confirm('حذف الخيار؟')) return;
+    l.opts = (l.opts || []).filter(function (v) { return v.id !== t.dataset.oid; }); if (l.pick === t.dataset.oid) l.pick = '';
+    saveFiles().then(function () { UI.back(); });
+  };
+
   /* ---------- البنود ---------- */
   S.projLine = function (p) {
     var pr = proj(p.pid); if (!pr) return UI.page('بند', '<div class="empty">غير موجود</div>');
     var l = p.lid ? lineOf(pr, p.lid) : null, D = UI.D, key = pr.id + ':' + (p.lid || 'new');
-    if (D.plfor !== key) UI.D = D = { plfor: key, plname: l ? l.name : '', plest: l && l.est ? String(l.est) : '', plnote: l ? l.note || '' : '' };
+    if (D.plfor !== key) UI.D = D = { plfor: key, plname: l ? l.name : '', plest: l && l.est ? String(l.est) : '', plnote: l ? l.note || '' : '', plcond: l ? l.cond || '' : '' };
     return UI.page(l ? 'تعديل بند' : 'بند جديد', '<div class="s" style="font-size:14px;color:#5b6475;margin-bottom:6px">' + esc(pr.name) + '</div>' +
-      UI.rowText('اسم البند', 'plname', D.plname, 'مثال: كنب') + UI.numRow('التقدير', 'plest', D.plest, 'اتركه فارغاً إن لم تعرفه بعد') + UI.rowText('ملاحظة', 'plnote', D.plnote, 'مقاس، متجر، رابط… (اختياري)'),
+      UI.rowText('اسم البند', 'plname', D.plname, 'مثال: كنب') + UI.numRow('التقدير', 'plest', D.plest, 'اتركه فارغاً إن لم تعرفه بعد') + '<label class="pjta" for="plcond">الشروط<small>سطر لكل شرط</small></label><textarea id="plcond" class="inl pjta" rows="4" placeholder="العرض 90 كحد أقصى">' + esc(D.plcond) + '</textarea>' +
+      UI.rowText('ملاحظة', 'plnote', D.plnote, 'اختياري'),
       UI.err() + '<button class="cta" data-act="saveLine" data-pid="' + pr.id + '" data-lid="' + (l ? l.id : '') + '">حفظ</button>' + (l ? '<button class="cta sec" data-act="delLine" data-pid="' + pr.id + '" data-lid="' + l.id + '">حذف البند</button>' : ''));
   };
   UI.extra.saveLine = function (t) {
@@ -185,14 +232,14 @@
     if (raw !== '') { est = UI.pf(raw); if (!(est > 0)) return fail(['التقدير رقم أكبر من صفر، أو اتركه فارغاً.']); }
     var l = t.dataset.lid ? lineOf(pr, t.dataset.lid) : null;
     if (!l) { l = { id: E.newId('pl'), name: n, est: 0, note: '', opId: '' }; pr.lines = pr.lines || []; pr.lines.push(l); }
-    l.name = n; l.est = R2(est); l.note = (D.plnote || '').trim();
+    l.name = n; l.est = R2(est); l.note = (D.plnote || '').trim(); l.cond = (D.plcond || '').trim();
     saveFiles().then(function () { UI.toast('تم الحفظ'); UI.back(); });
   };
   UI.extra.delLine = function (t) {
     var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
     if (!confirm('حذف البند «' + l.name + '»؟' + (info(l).bought ? ' عملية الشراء تبقى في السجل.' : ''))) return;
     pr.lines = pr.lines.filter(function (x) { return x.id !== l.id; });
-    saveFiles().then(function () { UI.toast('حُذف البند'); UI.back(); });
+    saveFiles().then(function () { openProject(pr.id); UI.toast('حُذف البند'); });
   };
   UI.extra.projUnlink = function (t) {
     var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
@@ -204,14 +251,14 @@
   UI.extra.projBuy = function (t) {
     var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
     var s = UI.st, la = (s.settings.lastAcc || {}).offBudget || s.settings.mainAccount.reserve;
-    UI.D = { itemId: 'big', amountStr: '', date: UI.today(), accountId: la, note: pr.name + ' · ' + l.name, projLine: { pid: pr.id, lid: l.id } };
+    UI.D = { itemId: 'big', amountStr: '', date: UI.today(), accountId: la, note: pr.name + ' · ' + l.name + (pickOf(l) ? ' · ' + pickOf(l).name : ''), projLine: { pid: pr.id, lid: l.id } };
     UI.go('amount');
   };
   var amount0 = S.amount;
   S.amount = function () {
     var h = amount0.apply(this, arguments), pl = UI.D && UI.D.projLine; if (!pl) return h;
     var pr = proj(pl.pid), l = pr && lineOf(pr, pl.lid); if (!l) return h;
-    return h.replace('</h1></div>', '</h1></div><div style="text-align:center;color:rgba(255,255,255,.92);font-size:14px;margin:6px 16px 0">مشروع «' + esc(pr.name) + '» · البند «' + esc(l.name) + '»' + (l.est > 0 ? ' · التقدير ' + f2(l.est) : '') + '</div>');
+    return h.replace('</h1></div>', '</h1></div><div style="text-align:center;color:rgba(255,255,255,.92);font-size:14px;margin:6px 16px 0">مشروع «' + esc(pr.name) + '» · البند «' + esc(l.name) + '»' + (expOf(l) ? ' · ' + (pickOf(l) && pickOf(l).price > 0 ? 'سعر المختار ' : 'التقدير ') + f2(expOf(l)) : '') + '</div>');
   };
   /* يُستدعى من حفظ المصروف: يربط البند بالعملية المحفوظة */
   UI.projAfterSave = function (opId) {

@@ -35,7 +35,7 @@
   /* لون القسم تحت عنوان صفحته */
   var GRP = { pending: 'act', transfers: 'act', orders: 'act', closeMonth: 'act', accountsView: 'money', jars: 'money', fxHome: 'money', debts: 'money', people: 'money', person: 'money',
     cars: 'own', car: 'own', entities: 'own', entity: 'own', sites: 'own', partNew: 'own', partView: 'own', visitView: 'own', faultView: 'own',
-    trips: 'plan', projects: 'plan', indicators: 'log', reports: 'log', vendors: 'log', archive: 'log', settings: 'log' };
+    trips: 'plan', projects: 'plan', lineView: 'plan', projOpt: 'plan', project: 'plan', projectNew: 'plan', projectEdit: 'plan', projLine: 'plan', indicators: 'log', reports: 'log', vendors: 'log', archive: 'log', settings: 'log' };
   var basePage = UI.page;
   UI.page = function () {
     var h = basePage.apply(this, arguments), g = GRP[UI.cur && UI.cur.name];
