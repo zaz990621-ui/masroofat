@@ -386,3 +386,4 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 .pjadd{width:100%;margin:8px 0;padding:12px;background:none;border:1.5px dashed #c9d2e0;border-radius:14px;font-family:inherit;font-size:15px;color:#1557b0}
 a.pjlink{text-decoration:none;display:inline-flex;align-items:center}
 label.pjta{display:flex;justify-content:space-between;margin:14px 0 6px}label.pjta small{color:#8a93a5}textarea.pjta{width:100%;box-sizing:border-box;line-height:1.7}
+.attth.pjmini{display:block;flex:none;width:52px;height:52px;border-radius:10px}
