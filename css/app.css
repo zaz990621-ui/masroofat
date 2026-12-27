@@ -387,3 +387,4 @@ mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
 a.pjlink{text-decoration:none;display:inline-flex;align-items:center}
 label.pjta{display:flex;justify-content:space-between;margin:14px 0 6px}label.pjta small{color:#8a93a5}textarea.pjta{width:100%;box-sizing:border-box;line-height:1.7}
 .attth.pjmini{display:block;flex:none;width:52px;height:52px;border-radius:10px}
+.row .v .rbal{font-size:12px;color:#8a93a5;font-weight:400}
