@@ -204,6 +204,7 @@
     if (o.details && o.details.length) R('التفاصيل', o.details.map(function (d, di) { return esc(d.desc || '—') + (d.tagId ? ' [' + esc(UI.tagName(o.itemId, d.tagId)) + ']' : '') + ' · ' + (d.qty !== 1 ? d.qty + '×' : '') + f2(d.price) + (d.ktype && UI.KT ? ' · ' + UI.KT[d.ktype] : '') + ((d.att || []).length ? ' ' + (d.att || []).map(function (a) { return '<button class="pill" data-act="attViewLine" data-oid="' + o.id + '" data-line="' + di + '" data-id="' + a.id + '">📎</button>'; }).join('') : ''); }).join('<br>'));
     if (o.entityId && UI.entName && UI.entName(o.entityId)) R('الغرض أو الخدمة', esc(UI.entName(o.entityId)));
     if (o.carId && UI.cars) { var cr = UI.cars().filter(function (c) { return c.id === o.carId; })[0]; if (cr) R('السيارة', esc(cr.name) + (o.odo ? ' · ' + f0(o.odo) + ' كلم' : '')); }
+    if (UI.carOpRows) UI.carOpRows(o, R);
     R('ملاحظة', esc(o.note));
     if (UI.orderRow) rows += UI.orderRow(o);
     if (UI.attSection) rows += UI.attSection(o);
@@ -284,7 +285,7 @@
     }
     var h = '<div class="row"><span class="l">العملية</span><span class="v">' + esc(it.name) + ' · ' + f2(o.amount) + '</span></div>' +
       '<div class="row"><label class="l" for="ramount">المبلغ المسترد</label><input class="inl" id="ramount" inputmode="decimal" value="' + esc(D.ramount) + '" style="direction:ltr"></div>' +
-      UI.rowDate('التاريخ', 'rdate', D.rdate) + UI.rowSel('وصل إلى', 'raccount', UI.accOpts(), D.raccount);
+      UI.rowDate('التاريخ', 'rdate', D.rdate) + UI.rowSel('وصل إلى', 'raccount', UI.accOpts(), D.raccount) + (UI.refundExtra ? UI.refundExtra(o) : '');
     return UI.page('تسجيل الاسترداد', h, imp + UI.err() + '<button class="cta" data-act="saveRefund" data-id="' + o.id + '">تسجيل الاسترداد</button>');
   };
 })();

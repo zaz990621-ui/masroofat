@@ -125,13 +125,15 @@ var A = {
     toggleSearch: function () { UI.H.search = !UI.H.search; UI.render(); if (UI.H.search) { var q = document.getElementById('hq'); if (q) q.focus(); } },
     amountNext: function () {
       var D = UI.D, v = UI.pf(D.amountStr);
-      if (!(v > 0)) { return fail(['اكتب المبلغ أولاً']); }
+      if (!(v > 0) && !(UI.carMode && UI.carMode(D) === 'shop')) { return fail(['اكتب المبلغ أولاً']); }
       UI.cur.err = null;
       var it = E.item(UI.st, D.itemId);
       UI.go('entryLines');
     },
     quickSave: function () {
-      var D = UI.D, v = UI.pf(D.amountStr); if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);
+      var D = UI.D, v = UI.pf(D.amountStr);
+      if (UI.carMode && UI.carMode(D)) return A.amountNext();
+      if (!(v > 0)) return fail(['اكتب المبلغ أولاً']);
       UI.cur.err = null;
       if (UI.projNeedsEntry && UI.projNeedsEntry()) return A.amountNext();
       A.saveExpense();
@@ -162,6 +164,13 @@ var A = {
     saveExpense: function () {
       if (UI.D && UI.D.editId && UI.saveEditEntry) return UI.saveEditEntry();
       var s = UI.st, madeTag = UI.ensureLineTags ? UI.ensureLineTags() : false, input = UI.buildExpense(), created = false;
+      var cm = UI.carMode ? UI.carMode(UI.D) : '';
+      if (cm === 'shop' && !(input.amount > 0)) {
+        /* المبلغ الفاضي = مجموع السطور المسعّرة، وإن لم تكن فقيد بلا دفع */
+        var sum = (input.details || []).reduce(function (t, d) { return t + Math.round((d.qty || 1) * (d.price || 0) * 100) / 100; }, 0);
+        if (sum > 0) { input.amount = Math.round(sum * 100) / 100; UI.D.amountStr = String(input.amount); } else return UI.carRecordOnly(input, UI.D);
+      }
+      if (UI.carFields) { var ce = UI.carFields(input, UI.D); if (ce.length) return fail(ce); }
       var fi = E.item(s, input.itemId); if (fi && UI.FAMILY_ITEMS.indexOf(fi.name) >= 0 && fi.name !== 'العطاء' && (UI.D.supplier || '').trim() && !input.onCredit) { var fp = UI.personFromName(UI.D.supplier); if (fp && !fp.isFamily) { fp.isFamily = true; } created = true; }
       if (input.personId === '__pending') { input.personId = UI.personFromName(UI.D.supplier).id; created = true; }
       if (!input.pjarId && !input.jarId && !input.onCredit && !input.documentOnly && !input.paidMonthly && input.kind === 'expense') { var lw = UI.lowBalance(input.accountId, input.amount); if (lw && !confirm(lw)) return; }
@@ -230,7 +239,11 @@ var A = {
     toastUndo: function () { var f = UI.undoFn; UI.undoFn = null; document.getElementById('toast').hidden = true; if (f) f(); },
     toggleVoided: function () { UI.H.showVoid = !UI.H.showVoid; UI.render(); },
     saveRefund: function (t) {
-      var D = UI.D, s = UI.st, r = E.create(s, { kind: 'refund', amount: UI.pf(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount });
+      var D = UI.D, s = UI.st, rr = UI.refundRet ? UI.refundRet(t.dataset.id) : { ret: [], errs: [] };
+      if (rr.errs.length) return fail(rr.errs);
+      var inp = { kind: 'refund', amount: UI.pf(D.ramount), date: D.rdate, originalOpId: t.dataset.id, accountId: D.raccount };
+      if (rr.ret.length) inp.ret = rr.ret;
+      var r = E.create(s, inp);
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops, transfers: 1 }).then(function () { UI.toast('تم المرتجع'); UI.home(); });
     },
@@ -450,7 +463,7 @@ var A = {
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
-    UI.st = s; try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
+    UI.st = s; try { if (UI.carBoot) UI.carBoot(); } catch (x) {} try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });

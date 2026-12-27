@@ -187,6 +187,7 @@
       o.itemId = orig.itemId; o.isExceptional = orig.isExceptional; o.documentOnly = !!orig.documentOnly;
       if (orig.fileId) o.fileId = orig.fileId;
       if (orig.tripCharge) o.tripCharge = true;
+      if (orig.carId) o.carId = orig.carId;
       o.accountId = o.accountId || orig.accountId;
     }
     var ops = [o], extra = [];
@@ -213,6 +214,120 @@
     return state;
   }
 
+
+  /* ---------- صرف السيارة: العملية هي المصدر الوحيد (K20) ----------
+     op.visit = {maint:[{id,name}], used:[{partId,name,qty}], faultId}؛ op.stock = سطورها قطع للمخزن (لكل سطر pid)؛
+     op.extraOf = شحن أو جمارك على عملية شراء. ما لا مال فيه (ضمان، قطعة من المخزن) قيد في car.visits. */
+  var carsOf = function (state) { return (state.settings && state.settings.cars) || []; };
+  var liveCarOps = function (state, carId) { return state.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && o.carId === carId; }); };
+  function carVisits(state, car, exceptId) {
+    var l = liveCarOps(state, car.id).filter(function (o) { return o.visit && o.id !== exceptId; }).map(function (o) {
+      return { id: o.id, opId: o.id, date: o.date, odo: o.odo || 0, amount: o.amount, shop: o.supplier || '', maint: o.visit.maint || [], used: o.visit.used || [], faultId: o.visit.faultId || '' };
+    });
+    return l.concat((car.visits || []).filter(function (v) { return !v.opId && v.id !== exceptId; }).map(function (v) {
+      return { id: v.id, opId: null, date: v.date, odo: v.odo || 0, amount: 0, shop: v.shop || '', maint: v.maint || [], used: v.used || [], faultId: v.faultId || '' };
+    }));
+  }
+  function refundsOf(state, id) { return state.ops.filter(function (x) { return !x.voided && x.kind === 'refund' && x.originalOpId === id; }); }
+  /* القطع: «عندي من قبل» من بطاقة السيارة، والمشتراة من سطور العمليات القائمة (الواصلة، ناقص المرتجع) */
+  function carParts(state, car, exceptId) {
+    var parts = (car.parts || []).filter(function (p) { return !p.opId; }).map(function (p) { return Object.assign({}, p, { opId: null }); });
+    liveCarOps(state, car.id).filter(function (o) { return o.stock; }).forEach(function (o) {
+      var back = {};
+      refundsOf(state, o.id).forEach(function (r) { (r.ret || []).forEach(function (x) { back[x.partId] = (back[x.partId] || 0) + x.qty; }); });
+      (o.details || []).forEach(function (d, i) {
+        if (!d.pid) return;
+        var it = o.order && (o.order.items || [])[i], coming = !!o.order && !(it && it.s === 'a');
+        var q = coming ? 0 : Math.max(0, (d.qty || 1) - (back[d.pid] || 0));
+        parts.push({ id: d.pid, name: d.desc || 'قطعة', qty: q, bought: d.qty || 1, coming: coming, price: d.price || 0, local: d.local || 0, date: o.date, opId: o.id });
+      });
+    });
+    var used = {};
+    carVisits(state, car, exceptId).forEach(function (v) { v.used.forEach(function (u) { used[u.partId] = (used[u.partId] || 0) + u.qty; }); });
+    parts.forEach(function (p) { p.used = used[p.id] || 0; p.avail = Math.round((p.qty - p.used) * 100) / 100; });
+    return parts;
+  }
+  function partsInUse(state, o) {
+    if (!o.stock) return false;
+    return carsOf(state).some(function (c) { return c.id === o.carId && carParts(state, c).some(function (p) { return p.opId === o.id && p.used > 0; }); });
+  }
+  function usedShort(state, o) {
+    var bad = '';
+    ((o.visit && o.visit.used) || []).forEach(function (u) {
+      carsOf(state).forEach(function (c) {
+        if (c.id !== o.carId) return;
+        var p = carParts(state, c, o.id).filter(function (x) { return x.id === u.partId; })[0];
+        if (!p || p.avail < u.qty) bad = u.name;
+      });
+    });
+    return bad;
+  }
+  /* موعد الصيانة = الأساس والقراءات اليدوية وكل ما ربط به من عمليات قائمة وقيود */
+  function carRecompute(state) {
+    var dirty = false;
+    carsOf(state).forEach(function (c) {
+      var vs = carVisits(state, c);
+      (c.maint || []).forEach(function (m) {
+        var before = JSON.stringify([m.lastOdo, m.lastDate, m.log, m.base]);
+        if (!m.base) m.base = { odo: m.lastOdo || 0, date: m.lastDate || '' };
+        var log = (m.log || []).filter(function (l) { return !l.op && !l.rec; });
+        vs.forEach(function (v) {
+          if (!v.maint.some(function (x) { return x.id === m.id; }) || !(v.odo > 0)) return;
+          var e = { date: v.date, odo: v.odo }; if (v.opId) { e.op = v.opId; e.amount = v.amount; } else e.rec = v.id;
+          log.push(e);
+        });
+        var top = m.base;
+        log.forEach(function (l) { if (l.odo >= (top.odo || 0)) top = l; });
+        if (log.length || m.log) m.log = log;
+        m.lastOdo = top.odo; if (top.date) m.lastDate = top.date;
+        if (JSON.stringify([m.lastOdo, m.lastDate, m.log, m.base]) !== before) dirty = true;
+      });
+    });
+    return dirty;
+  }
+  /* ترحيل ما قبل K20: الزيارات والقطع والشحن و«تم» تنتقل إلى العمليات نفسها */
+  function carMigrate(state) {
+    var changed = {}, touch = function (o) { changed[o.id] = o; }, dirty = false;
+    carsOf(state).forEach(function (c) {
+      (c.maint || []).forEach(function (m) {
+        if (m.base) return;
+        var mine = state.ops.filter(function (o) { return o.maintId === m.id; }), prev = null, manual = [];
+        (c.visits || []).forEach(function (v) { (v.maint || []).forEach(function (x) { if (x.id === m.id && x.prevOdo != null && (!prev || x.prevOdo < prev.odo)) prev = { odo: x.prevOdo, date: x.prevDate || '' }; }); });
+        manual = (m.log || []).filter(function (l) { return !l.visitId && !mine.some(function (o) { return o.date === l.date && o.odo === l.odo; }); });
+        var linked = mine.length || (c.visits || []).some(function (v) { return (v.maint || []).some(function (x) { return x.id === m.id; }); });
+        var base = null;
+        if (!linked) base = { odo: m.lastOdo || 0, date: m.lastDate || '' };
+        else { manual.forEach(function (l) { if (!base || l.odo > base.odo) base = { odo: l.odo, date: l.date }; }); base = base || prev || { odo: m.lastOdo || 0, date: m.lastDate || '' }; }
+        m.base = base; if (m.log) m.log = manual; dirty = true;
+      });
+      c.visits = (c.visits || []).filter(function (v) {
+        var o = v.opId && op(state, v.opId); if (!o) return true;
+        o.visit = { maint: (v.maint || []).map(function (x) { return { id: x.id, name: x.name }; }), used: v.used || [], faultId: v.faultId || '' }; delete o.maintId;
+        if (v.odo && !o.odo) o.odo = v.odo; o.carId = o.carId || c.id; touch(o); dirty = true; return false;
+      });
+      var done = {};
+      c.parts = (c.parts || []).filter(function (p) {
+        var o = p.opId && op(state, p.opId); if (!o) return true;
+        var list = o.details || (o.details = []), n = done[o.id] || 0;
+        if (!list[n]) list[n] = { desc: p.name, qty: p.qty, price: p.price || 0, ktype: 'part' };
+        list[n].pid = p.id; if (p.local) list[n].local = p.local; done[o.id] = n + 1;
+        o.stock = true; o.carId = o.carId || c.id; touch(o); dirty = true; return false;
+      });
+      (c.extras || []).forEach(function (x) { var o = op(state, x.opId); if (o) { o.extraOf = x.buyOpId; o.extraKind = x.kind; o.carId = o.carId || c.id; touch(o); dirty = true; } });
+      if (c.extras) delete c.extras;
+    });
+    state.ops.forEach(function (o) {
+      if (o.maintId && !o.visit) {
+        var name = ''; carsOf(state).forEach(function (c) { (c.maint || []).forEach(function (m) { if (m.id === o.maintId) name = m.name; }); });
+        o.visit = { maint: [{ id: o.maintId, name: name }], used: [], faultId: '' }; delete o.maintId; touch(o); dirty = true;
+      }
+      if (o.kind === 'refund' && !o.carId) { var g = op(state, o.originalOpId); if (g && g.carId) { o.carId = g.carId; touch(o); dirty = true; } }
+    });
+    if (carRecompute(state)) dirty = true;
+    var list = Object.keys(changed).map(function (k) { var o = changed[k]; o.updatedAt = new Date().toISOString(); o.uploadedAt = ''; return o; });
+    return { ops: list, dirty: dirty };
+  }
+
   /* ---------- إلغاء عملية (أرشفة لا حذف) ---------- */
   function voidOp(state, id, now) {
     var o = op(state, id);
@@ -220,14 +335,9 @@
     if (o.voided) return { ok: true, changed: [] };
     if (state.transfers.some(function (t) { return t.sourceOpId === o.id && t.status === 'done'; }))
       return { ok: false, errors: ['لها تحويل منفَّذ؛ افتح التحويل واضغط «تراجع» ثم ألغِ العملية'] };
-    /* قطع غيار رُكّبت من هذه الطلبية، أو عليها شحن وجمارك */
-    var blocked = (state.settings.cars || []).some(function (c) {
-      var ids = (c.parts || []).filter(function (p) { return p.opId === o.id; }).map(function (p) { return p.id; });
-      if (!ids.length) return false;
-      return (c.visits || []).some(function (v) { var vo = v.opId && op(state, v.opId); return (!v.opId || (vo && !vo.voided)) && (v.used || []).some(function (u) { return ids.indexOf(u.partId) >= 0; }); }) ||
-        (c.extras || []).some(function (x) { var xo = op(state, x.opId); return x.buyOpId === o.id && xo && !xo.voided; });
-    });
-    if (blocked) return { ok: false, errors: ['قطعها مركّبة أو عليها شحن وجمارك؛ ألغِ الزيارة أو الشحن أولاً'] };
+    /* قطع غيار رُكّبت من هذا الشراء، أو عليه شحن وجمارك */
+    if (partsInUse(state, o) || active(state).some(function (x) { return x.extraOf === o.id; }))
+      return { ok: false, errors: ['قطعها مركّبة أو عليها شحن وجمارك؛ ألغِ الزيارة أو الشحن أولاً'] };
     var changed = [o];
     var related = active(state).filter(function (x) {
       return x.originalOpId === o.id || x.expenseOpId === o.id;
@@ -259,7 +369,7 @@
   }
 
   /* ---------- تعديل مصروف مُدخَل (كل الحقول) ---------- */
-  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId', 'fileId', 'tripCharge'];
+  var EDITABLE = ['amount', 'date', 'itemId', 'accountId', 'note', 'details', 'isExceptional', 'paidMonthly', 'carId', 'odo', 'supplier', 'tagIds', 'entityId', 'fileId', 'tripCharge', 'visit', 'stock'];
   function editOp(state, id, patch, now) {
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تعديل هذه العملية'] };
@@ -269,6 +379,14 @@
     if (o.documentOnly) next.accountId = o.accountId;
     var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
     if (errs.length) return { ok: false, errors: errs };
+    var trial = Object.assign({}, o, next);
+    var short = usedShort(state, trial); if (short) return { ok: false, errors: ['المتوفر من «' + short + '» لا يكفي'] };
+    if (o.stock) {
+      var held = [];
+      carsOf(state).forEach(function (c) { if (c.id === o.carId) held = carParts(state, c).filter(function (p) { return p.opId === o.id && p.used > 0; }); });
+      var broken = held.filter(function (p) { return !trial.stock || trial.carId !== o.carId || !(trial.details || []).some(function (d) { return d.pid === p.id && (d.qty || 1) >= p.used; }); })[0];
+      if (broken) return { ok: false, errors: ['«' + broken.name + '» رُكّب منها ' + broken.used + '؛ ألغِ الزيارة قبل تقليلها'] };
+    }
     var itemChanged = next.itemId !== o.itemId, struct = itemChanged || next.accountId !== o.accountId || cents(next.amount) !== cents(o.amount) || !!next.isExceptional !== !!o.isExceptional || !!next.paidMonthly !== !!o.paidMonthly || !!next.tripCharge !== !!o.tripCharge || (!!next.tripCharge && next.fileId !== o.fileId);
     /* تغيير البند وحده داخل نفس الوعاء المتحمِّل لا يمس التحويل (المبلغ والحسابان لم يتغيّرا) */
     var itemOnly = (itemChanged || !!next.paidMonthly !== !!o.paidMonthly) && next.accountId === o.accountId && cents(next.amount) === cents(o.amount) && !!next.isExceptional === !!o.isExceptional && burdenPot(state, o) === burdenPot(state, Object.assign({}, o, { itemId: next.itemId, paidMonthly: next.paidMonthly }));
@@ -304,6 +422,7 @@
     var o = op(state, id);
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تحويل هذه العملية'] };
     if (o.onCredit || o.jarId || o.documentOnly) return { ok: false, errors: ['هذا النوع من المصروف لا يتحول إلى سلفة'] };
+    if (o.visit || partsInUse(state, o) || active(state).some(function (x) { return x.extraOf === o.id; })) return { ok: false, errors: ['مربوطة بصيانة أو قطع مركّبة أو شحن، فلا تتحول إلى سلفة'] };
     if (!personId) return { ok: false, errors: ['اختر الشخص'] };
     if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; })) return { ok: false, errors: ['عليه مرتجع؛ ألغِه أولاً'] };
     var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id && t.status !== 'void' && t.status !== 'cancelled'; });
@@ -328,6 +447,7 @@
     var orig = o.originalOpId && op(state, o.originalOpId);
     if (orig && orig.voided) return { ok: false, errors: ['المصروف الأصلي ملغى؛ استرجعه أولاً'] };
     if (o.kind === 'refund' && orig && cents(o.amount) > refundable(state, orig)) return { ok: false, errors: ['لا يتسع المصروف الأصلي لهذا المرتجع'] };
+    var lack = usedShort(state, o); if (lack) return { ok: false, errors: ['المتوفر من «' + lack + '» لا يكفي لاسترجاعها'] };
     var changed = [o];
     state.ops.forEach(function (x) { if (x.voided && x.kind === 'debt' && x.expenseOpId === o.id) changed.push(x); });
     var stamp = now || new Date().toISOString();
@@ -524,6 +644,7 @@
 
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
+    carParts: carParts, carVisits: carVisits, carRecompute: carRecompute, carMigrate: carMigrate,
     newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, tripCover: tripCover, travelItem: travelItem, chargeItemId: chargeItemId, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,

@@ -16,6 +16,7 @@
       if (d.att && d.att.length) D['la_' + i] = d.att.slice();
       if (d.ktype) D['lk_' + i] = d.ktype;
     });
+    if (UI.carLoad) UI.carLoad(D, o);
     UI.D = D; UI.go('amount');
   };
 
@@ -51,6 +52,10 @@
     var patch = { amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: (D.note || '').trim() || undefined, isExceptional: !!D.isExceptional, paidMonthly: !!D.paidMonthly, details: det.length ? det : undefined, tagIds: tg.length ? tg : undefined, supplier: (D.supplier || '').trim() || undefined, entityId: D.entityId || undefined, fileId: D.tripId || undefined, tripCharge: undefined };
     if (UI.tripApply) UI.tripApply(D, patch);
     if (UI.cars && UI.cars().length) { patch.carId = D.carId || undefined; var od = UI.pf(D.odo); patch.odo = od > 0 ? od : undefined; }
+    if (UI.carFields) {
+      var probe = { details: patch.details }, ce = UI.carFields(probe, D); if (ce.length) return UI.fail(ce);
+      patch.visit = probe.visit; patch.stock = probe.stock; patch.details = probe.details;
+    }
     var r = E.editOp(s, o.id, patch); if (!r.ok) return UI.fail(r.errors);
     if (!r.changed.length) return leave();
     if (UI.carAfterSave && patch.carId && patch.odo) UI.carAfterSave({ carId: patch.carId, odo: patch.odo, date: patch.date });

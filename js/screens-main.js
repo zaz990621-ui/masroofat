@@ -98,7 +98,8 @@
 
   function carRows(D, it) {
     var cs = UI.cars ? UI.cars() : []; if (!cs.length || !UI.isCarItem(it)) return '';
-    return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? UI.defCarId() : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric');
+    var chips = UI.carModeChips ? UI.carModeChips(D, it) : '';
+    return UI.rowSel('السيارة', 'carId', cs.map(function (c) { return { v: c.id, t: c.name }; }).concat([{ v: '', t: 'بدون سيارة' }]), D.carId === undefined ? UI.defCarId() : D.carId) + UI.rowText('العداد (كلم)', 'odo', D.odo, 'اختياري', '', 'numeric') + chips;
   }
   /* ---------- لوحة المبلغ ---------- */
   function supplierBlock(D, it) {
@@ -232,6 +233,8 @@
       if (tx && !tg) r.newTag = tx;
       if (at.length) r.att = at.slice();
       if (D['lk_' + i]) r.ktype = D['lk_' + i];
+      if (D['lpid_' + i]) r.pid = D['lpid_' + i];
+      var lc = UI.pf(D['llc_' + i]); if (lc > 0) r.local = lc;
       out.push(r);
     }
     return out;
@@ -245,7 +248,7 @@
   UI.extra.lnTag = function (t) { UI.D['ltx_' + t.dataset.i] = t.dataset.t; UI.render(); var el = document.getElementById('lq_' + t.dataset.i); if (el) { try { el.focus(); } catch (e) {} } };
   UI.extra.lnAdd = function () { UI.D.nlines = (UI.D.nlines || 1) + 1; UI.render(); var el = document.getElementById('ld_' + (UI.D.nlines - 1)); if (el) { try { el.focus(); } catch (e) {} } };
   UI.extra.lnDel = function (t) {
-    var D = UI.D, i = Number(t.dataset.i), n = D.nlines || 1, ks = ['ld_', 'lq_', 'lp_', 'lt_', 'ltx_', 'la_', 'lk_'];
+    var D = UI.D, i = Number(t.dataset.i), n = D.nlines || 1, ks = ['ld_', 'lq_', 'lp_', 'lt_', 'ltx_', 'la_', 'lk_', 'lpid_', 'llc_'];
     for (var k = i; k < n; k++) ks.forEach(function (p) { if (D[p + (k + 1)] !== undefined) D[p + k] = D[p + (k + 1)]; else delete D[p + k]; });
     ks.forEach(function (p) { delete D[p + (n - 1)]; });
     D.nlines = Math.max(1, n - 1); UI.render();
@@ -272,7 +275,8 @@
         '<div class="ln2"><input id="ltx_' + i + '" class="tg" value="' + esc(D['ltx_' + i] || '') + '" placeholder="وسم" autocomplete="off"><input id="lq_' + i + '" inputmode="decimal" value="' + esc(D['lq_' + i] || '') + '" placeholder="كمية" style="direction:ltr"><input id="lp_' + i + '" inputmode="decimal" value="' + esc(D['lp_' + i] || '') + '" placeholder="سعر" style="direction:ltr">' +
         '<button class="lb" data-act="lnAtt" data-i="' + i + '" aria-label="مرفق">📎</button><button class="lb" data-act="lnPaste" data-i="' + i + '" aria-label="لصق">📋</button></div>' +
         '<div id="tsug_' + i + '">' + UI.tagSugHtml(it, i, D['ltx_' + i]) + '</div>' +
-        (UI.lineKindsOn && UI.lineKindsOn(it) ? '<div class="chips lk">' + Object.keys(UI.KT).map(function (k) { return '<button class="chip' + (D['lk_' + i] === k ? ' on' : '') + '" data-act="lnKind" data-i="' + i + '" data-k="' + k + '">' + UI.KT[k] + '</button>'; }).join('') + '</div>' : '') +
+        (UI.carLineExtra ? UI.carLineExtra(D, i) : '') +
+        (UI.lineKindsOn && UI.lineKindsOn(it) && !(UI.carMode && UI.carMode(D) === 'stock') ? '<div class="chips lk">' + Object.keys(UI.KT).map(function (k) { return '<button class="chip' + (D['lk_' + i] === k ? ' on' : '') + '" data-act="lnKind" data-i="' + i + '" data-k="' + k + '">' + UI.KT[k] + '</button>'; }).join('') + '</div>' : '') +
         (at.length ? '<div class="attrow">' + at.map(function (a) { return '<button class="attth" data-attthumb="' + a.id + '" data-act="lnView" data-line="' + i + '" data-id="' + a.id + '"></button>'; }).join('') + '</div>' : '') + '</div>';
     }
     h += '<button class="addln" data-act="lnAdd">＋ صنف</button>';

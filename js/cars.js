@@ -96,16 +96,6 @@
     if (!m) h += UI.rowText('آخر مرة عند عداد', 'mlast', D.mlast, 'العداد الحالي ' + f0(c.odo), '', 'numeric');
     return UI.page(m ? 'تعديل بند الصيانة' : 'بند صيانة', h, UI.err() + '<button class="cta" data-act="saveMaint" data-car="' + c.id + '" data-id="' + (m ? m.id : '') + '">حفظ</button>' + (m ? '<button class="cta danger" data-act="deleteMaint" data-car="' + c.id + '" data-id="' + m.id + '">حذف البند</button>' : ''));
   };
-  S.maintDone = function (p) {
-    var c = car(p.car), m = (c.maint || []).filter(function (x) { return x.id === p.m; })[0], D = UI.D;
-    var h = '<div class="row"><span class="l">البند</span><span class="v">' + esc(c.name) + ' · ' + esc(m.name) + '</span></div>' +
-      UI.rowText('العداد الآن (كلم)', 'modo', D.modo, '', '', 'numeric') + UI.rowText('المبلغ (اختياري)', 'mamt', D.mamt, 'اتركه فارغاً إن لم يُدفع شيء', '', 'decimal') +
-      UI.rowSel('دفعت بـ', 'macc', UI.accOpts(null, true), D.macc) + UI.rowDate('التاريخ', 'mdate', D.mdate);
-    h += '<div style="font-size:13px;color:#5b6475;margin-top:8px">يُسجَّل المبلغ على بند «السيارات» السنوي ويُنسب لهذه السيارة، ويُحسب الموعد القادم من هذا العداد.</div>';
-    return UI.page('تم: ' + esc(m.name), h, UI.err() + '<button class="cta" data-act="saveMaintDone" data-car="' + c.id + '" data-id="' + m.id + '">حفظ</button>');
-  };
-
-
   /* ---------- سجل الصيانة (قراءات سابقة) ---------- */
   function logSorted(m) { return (m.log || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }); }
   S.maintLog = function (p) {
@@ -196,23 +186,5 @@
   X.deleteMaint = function (t) {
     if (!confirm('حذف بند الصيانة؟')) return;
     var c = car(t.dataset.car); c.maint = (c.maint || []).filter(function (x) { return x.id !== t.dataset.id; }); saveSet().then(function () { UI.back(); });
-  };
-  X.maintDoneOpen = function (t) {
-    var c = car(t.dataset.id), la = UI.st.settings.lastAcc || {};
-    UI.D = { modo: String(c.odo), mamt: '', macc: la.annual || UI.st.settings.mainAccount.annual, mdate: UI.today() }; UI.go('maintDone', { car: c.id, m: t.dataset.m });
-  };
-  X.saveMaintDone = function (t) {
-    var D = UI.D, s = UI.st, c = car(t.dataset.car), m = c.maint.filter(function (x) { return x.id === t.dataset.id; })[0];
-    var odo = UI.pf(D.modo), amt = UI.pf(D.mamt);
-    if (!(odo > 0)) return fail(['اكتب العداد']); if (odo < m.lastOdo) return fail(['العداد أقل من عداد آخر مرة']);
-    var ops = [], r = null;
-    if (amt > 0) {
-      var it = s.items.filter(function (i) { return i.name === 'السيارات' && !i.archived; })[0]; if (!it) return fail(['لا يوجد بند «السيارات»']);
-      r = E.create(s, { kind: 'expense', amount: amt, date: D.mdate, itemId: it.id, accountId: D.macc, note: m.name, carId: c.id, maintId: m.id, odo: odo });
-      if (!r.ok) return fail(r.errors); E.commit(s, r); UI.sortOps(); ops = r.ops;
-    }
-    m.log = m.log || []; m.log.push({ date: D.mdate, odo: odo, amount: amt > 0 ? amt : undefined });
-    m.lastOdo = odo; m.lastDate = D.mdate; if (odo > c.odo) { c.odo = odo; c.odoAt = D.mdate; }
-    UI.save({ ops: ops, transfers: 1, settings: 1 }).then(function () { UI.toast('تم تسجيل الصيانة'); UI.back(); });
   };
 })();
