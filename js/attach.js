@@ -91,6 +91,34 @@
     }).catch(function (e) { msg(e && e.name === 'NotAllowedError' ? 'لم يُسمح باللصق. اضغط «لصق» عند ظهورها' : 'تعذّر اللصق: ' + (e && e.message || 'خطأ')); });
   }
 
+  /* ---------- اختيار عدة ملفات (المشاريع): تُعالج واحداً بعد واحد، وcb لكل ملف ناجح ---------- */
+  function addMany(cb, done) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf'; inp.multiple = true; inp.style.display = 'none';
+    inp.onchange = function () {
+      var list = Array.prototype.slice.call(inp.files || []), ok = 0, bad = 0; document.body.removeChild(inp); if (!list.length) return;
+      msg(list.length > 1 ? 'جارٍ تجهيز ' + ar(list.length) + ' مرفقات…' : 'جارٍ تجهيز المرفق…');
+      list.reduce(function (pr, f) { return pr.then(function () { return ingest(f).then(function (m) { ok++; return cb(m); }).catch(function () { bad++; }); }); }, Promise.resolve())
+        .then(function () { msg(bad ? 'أُضيف ' + ar(ok) + '، وتعذّر ' + ar(bad) : 'أُضيف ' + (ok > 1 ? ar(ok) + ' مرفقات' : 'المرفق')); if (done) done(); });
+    };
+    document.body.appendChild(inp); inp.click();
+  }
+  /* مرفقات المشاريع: للمشروع ولكل خيار */
+  function fileAtts() {
+    var l = [];
+    ((UI.st && UI.st.files) || []).forEach(function (f) {
+      if (f.kind !== 'project') return;
+      var m = String(f.createdAt || '').slice(0, 7) || 'undated';
+      (f.att || []).forEach(function (a) { l.push({ a: a, m: m }); });
+      (f.lines || []).forEach(function (ln) { (ln.opts || []).forEach(function (o) { (o.att || []).forEach(function (a) { l.push({ a: a, m: m }); }); }); });
+    });
+    return l;
+  }
+  /* حذف نهائي: من الجوال، ومن درايف إلى سلة المهملات إن كانت الموافقة سارية */
+  function drop(list) {
+    (list || []).forEach(function (a) { if (a.fid && UI.drive) UI.drive.trash(a.fid); UI.store.delBlob(a.id); delete cache[a.id]; });
+  }
+  UI.att = { addMany: addMany, paste: paste, drop: drop, fileAtts: fileAtts };
+
   /* ---------- عرض المصغّرات (بعد الرسم) ---------- */
   var cache = {};
   function hydrate() {
@@ -210,8 +238,9 @@
   /* ---------- ملخص في شاشة النسخة ---------- */
   UI.attBackupNote = function () {
     var n = 0, sz = 0; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { n++; sz += a.size || 0; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { n++; sz += a.size || 0; }); }); });
+    fileAtts().forEach(function (x) { n++; sz += x.a.size || 0; });
     var dc = UI.drive ? UI.drive.counts() : { up: 0, dropped: 0, pending: 0 };
-    return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.7">لا تدخل صور العمليات وملفات PDF في ملف النسخة اليدوي، بل تُرفع تلقائياً إلى درايف (مجلد attachments) مع نسخة درايف التلقائية: مرفوع ' + ar(dc.up) + ' · بانتظار الرفع ' + ar(dc.pending) + '. بعد 30 يوماً من رفع المرفق والتأكد من حجمه يُحذف الأصل من الجوال ويبقى المصغّر، ويُفتح الأصل من درايف بالضغط عليه.</div></div>';
+    return '<div class="card"><b>المرفقات: ' + ar(n) + (n ? ' · ' + mb(sz) + ' ميغابايت' : '') + '</b><div class="s" style="font-size:13px;color:#5b6475;margin-top:6px;line-height:1.7">لا تدخل صور العمليات والمشاريع وملفات PDF في ملف النسخة اليدوي، بل تُرفع تلقائياً إلى درايف (مجلد attachments) مع نسخة درايف التلقائية: مرفوع ' + ar(dc.up) + ' · بانتظار الرفع ' + ar(dc.pending) + '. بعد 30 يوماً من رفع المرفق والتأكد من حجمه يُحذف الأصل من الجوال ويبقى المصغّر، ويُفتح الأصل من درايف بالضغط عليه.</div></div>';
   };
 
   /* ---------- تنظيف الملفات اليتيمة (عملية محذوفة أو إدخال لم يُحفظ) ---------- */
@@ -219,7 +248,8 @@
     if (!UI.store || !UI.store.blobKeys) return;
     UI.store.blobKeys().then(function (keys) {
       var used = {}; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { used[a.id] = 1; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { used[a.id] = 1; }); }); });
-      var pend = {}; ((UI.D && UI.D.attPending) || []).forEach(function (a) { pend[a.id] = 1; }); if (UI.D) Object.keys(UI.D).forEach(function (k) { if (/^la_\d+$/.test(k)) (UI.D[k] || []).forEach(function (a) { pend[a.id] = 1; }); });
+      fileAtts().forEach(function (x) { used[x.a.id] = 1; });
+      var pend = {}; ((UI.D && UI.D.attPending) || []).concat((UI.D && UI.D.poatt) || []).forEach(function (a) { pend[a.id] = 1; }); if (UI.D) Object.keys(UI.D).forEach(function (k) { if (/^la_\d+$/.test(k)) (UI.D[k] || []).forEach(function (a) { pend[a.id] = 1; }); });
       var day = 86400000, now = Date.now();
       keys.forEach(function (k) {
         if (used[k] || pend[k]) return;

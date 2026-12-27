@@ -90,9 +90,10 @@
   };
   UI.extra.delProject = function (t) {
     var pr = proj(t.dataset.pid); if (!pr) return;
-    if (!confirm('حذف المشروع «' + pr.name + '»؟ تُحذف الخطة فقط. ما اشتريته فعلاً يبقى في السجل، والحصالة المربوطة تبقى كما هي.')) return;
+    if (!confirm('حذف المشروع «' + pr.name + '»؟ تُحذف الخطة ومرفقاتها فقط. ما اشتريته فعلاً يبقى في السجل، والحصالة المربوطة تبقى كما هي.')) return;
     UI.st.files = UI.st.files.filter(function (f) { return f.id !== pr.id; });
-    UI.store.deleteIds('files', [pr.id]).then(function () { UI.toast('حُذف المشروع'); UI.toList('projects'); });
+    var gone = (pr.att || []).concat([].concat.apply([], (pr.lines || []).map(lineAtts)));
+    UI.store.deleteIds('files', [pr.id]).then(function () { UI.att.drop(gone); UI.toast('حُذف المشروع'); UI.toList('projects'); });
   };
 
   /* ---------- شاشة المشروع ---------- */
@@ -130,6 +131,7 @@
     }).join('') || '<div class="empty">لا بنود بعد</div>';
 
     /* التفاصيل (مطوية) */
+    h += '<button class="pjtog" data-go="projFiles" ' + pj({ id: pr.id }) + '><span>المرفقات ' + ((pr.att || []).length ? ar(pr.att.length) : '') + '</span><span>›</span></button>';
     h += '<button class="pjtog" data-act="pjDet"><span>التفاصيل والأرقام</span><span>' + (UI.D.pjdet ? '﹀' : '›') + '</span></button>';
     if (UI.D.pjdet) {
       h += '<div class="card">';
@@ -163,6 +165,48 @@
     return UI.page('المشروع', h + UI.err(), '<button class="cta" data-go="projLine" ' + pj({ pid: pr.id }) + '>بند جديد</button><button class="cta sec" data-go="projectEdit" ' + pj({ id: pr.id }) + '>تعديل المشروع أو حالته</button>');
   };
 
+  /* ---------- المرفقات ---------- */
+  function optsOf(l) { return (l && l.opts) || []; }
+  function lineAtts(l) { return [].concat.apply([], optsOf(l).map(function (o) { return o.att || []; })); }
+  function grid(list, q) {
+    return list.length ? '<div class="attrow">' + list.map(function (a) { return '<button class="attth" data-go="projFile" ' + pj(Object.assign({ aid: a.id }, q)) + ' data-attthumb="' + a.id + '" aria-label="' + esc(a.name) + '"></button>'; }).join('') + '</div>' : '';
+  }
+  function addRow(key) { return '<div class="g2b"><button class="btn2" data-act="pfAdd"' + key + '>＋ صور أو PDF</button><button class="btn2" data-act="pfPaste"' + key + '>لصق من الحافظة</button></div>'; }
+  /* صاحب القائمة: المشروع، أو خيار محفوظ، أو خيار لم يُحفظ بعد (D.poatt) */
+  function holder(d) {
+    var pr = proj(d.pid); if (!pr) return null;
+    if (!d.lid) return { get: function () { return pr.att || []; }, set: function (v) { pr.att = v; }, saved: true };
+    var l = lineOf(pr, d.lid), o = optsOf(l).filter(function (v) { return v.id === d.oid; })[0];
+    if (o) return { get: function () { return o.att || []; }, set: function (v) { o.att = v; }, saved: true };
+    var D = UI.D; return { get: function () { return D.poatt || []; }, set: function (v) { D.poatt = v; }, saved: false };
+  }
+  function addAtt(t, how) {
+    var h = holder(t.dataset); if (!h) return;
+    var one = function (m) { h.set(h.get().concat([m])); return h.saved ? saveFiles() : Promise.resolve(); };
+    if (how === 'paste') UI.att.paste(function (m) { one(m).then(function () { UI.render(); }); });
+    else UI.att.addMany(one, function () { UI.render(); });
+  }
+  UI.extra.pfAdd = function (t) { addAtt(t, 'pick'); };
+  UI.extra.pfPaste = function (t) { addAtt(t, 'paste'); };
+  S.projFiles = function (p) {
+    var pr = proj(p.id); if (!pr) return UI.page('المرفقات', '<div class="empty">غير موجود</div>');
+    var list = pr.att || [];
+    return UI.page('مرفقات المشروع', '<div class="s" style="font-size:14px;color:#5b6475;margin-bottom:6px">' + esc(pr.name) + '</div>' +
+      (grid(list, { pid: pr.id }) || '<div class="empty">مخطط، صور المكان من زوايا، عروض أسعار…</div>') + addRow(' data-pid="' + pr.id + '"'));
+  };
+  S.projFile = function (p) {
+    var h = holder(p), a = h && h.get().filter(function (x) { return x.id === p.aid; })[0];
+    if (!a) return UI.page('المرفق', '<div class="empty">المرفق غير موجود</div>');
+    return UI.page('المرفق', '<img id="attbig" data-id="' + a.id + '"' + (a.fid ? ' data-fid="' + a.fid + '"' : '') + ' data-kind="' + (a.kind || '') + '" style="width:100%;border-radius:14px;margin-top:10px" alt=""><div class="s" style="font-size:13px;color:#5b6475;margin-top:8px">' + esc(a.name) + '</div>',
+      '<button class="cta danger" data-act="pfDel" data-aid="' + a.id + '" data-pid="' + p.pid + '" data-lid="' + (p.lid || '') + '" data-oid="' + (p.oid || '') + '">حذف المرفق</button>');
+  };
+  UI.extra.pfDel = function (t) {
+    var h = holder(t.dataset); if (!h || !confirm('حذف هذا المرفق نهائياً؟')) return;
+    var gone = h.get().filter(function (x) { return x.id === t.dataset.aid; });
+    h.set(h.get().filter(function (x) { return x.id !== t.dataset.aid; }));
+    (h.saved ? saveFiles() : Promise.resolve()).then(function () { UI.att.drop(gone); UI.back(); });
+  };
+
   /* ---------- صفحة البند ---------- */
   S.lineView = function (p) {
     var pr = proj(p.pid), l = pr && lineOf(pr, p.lid); if (!l) return UI.page('البند', '<div class="empty">غير موجود</div>');
@@ -175,8 +219,8 @@
     var cond = String(l.cond || '').split('\n').map(function (c) { return c.trim(); }).filter(Boolean);
     if (cond.length) h += '<div class="sect">الشروط</div><div class="card">' + cond.map(function (c) { return '<div class="pjcond">' + esc(c) + '</div>'; }).join('') + '</div>';
     h += '<div class="sect">الخيارات ' + ((l.opts || []).length ? ar(l.opts.length) : '') + '</div>' + (l.opts || []).map(function (v) {
-      var on = v.id === l.pick, sub = [v.shop, v.note].filter(Boolean).map(esc).join(' · ');
-      return '<div class="pjl' + (on ? ' ok' : '') + '"><div class="pjl-r"><button class="pjl-o" data-go="projOpt" ' + pj({ pid: pr.id, lid: l.id, oid: v.id }) + '><span class="pjl-m"><b>' + esc(v.name) + '</b>' + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span><span class="pjl-a">' + (v.price > 0 ? f2(v.price) : '—') + '</span></button></div>' +
+      var on = v.id === l.pick, sub = [v.shop, v.note, (v.att || []).length > 1 ? 'صور: ' + ar(v.att.length) : ''].filter(Boolean).map(esc).join(' · ');
+      return '<div class="pjl' + (on ? ' ok' : '') + '"><div class="pjl-r"><button class="pjl-o" data-go="projOpt" ' + pj({ pid: pr.id, lid: l.id, oid: v.id }) + '>' + ((v.att || []).length ? '<span class="attth pjmini" data-attthumb="' + v.att[0].id + '"></span>' : '') + '<span class="pjl-m"><b>' + esc(v.name) + '</b>' + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span><span class="pjl-a">' + (v.price > 0 ? f2(v.price) : '—') + '</span></button></div>' +
         '<div class="pjl-x"><button class="mini' + (on ? '' : ' sec') + '" data-act="optPick"' + key + ' data-oid="' + v.id + '" aria-pressed="' + on + '">' + (on ? '✓ المختار' : 'اخترته') + '</button>' +
         (/^https?:\/\//i.test(v.link || '') ? '<a class="mini sec pjlink" href="' + esc(v.link) + '" target="_blank" rel="noopener">افتح الرابط</a>' : '') + '</div></div>';
     }).join('') + '<button class="pjadd" data-go="projOpt" ' + pj(ids) + '>＋ خيار</button>';
@@ -193,11 +237,12 @@
   S.projOpt = function (p) {
     var pr = proj(p.pid), l = pr && lineOf(pr, p.lid); if (!l) return UI.page('خيار', '<div class="empty">غير موجود</div>');
     var o = (l.opts || []).filter(function (v) { return v.id === p.oid; })[0], D = UI.D, k = l.id + ':' + (p.oid || 'new');
-    if (D.pofor !== k) UI.D = D = { pofor: k, poname: o ? o.name : '', poprice: o && o.price ? String(o.price) : '', poshop: o ? o.shop || '' : '', polink: o ? o.link || '' : '', ponote: o ? o.note || '' : '' };
+    if (D.pofor !== k) UI.D = D = { pofor: k, poatt: [], poname: o ? o.name : '', poprice: o && o.price ? String(o.price) : '', poshop: o ? o.shop || '' : '', polink: o ? o.link || '' : '', ponote: o ? o.note || '' : '' };
     var key = ' data-pid="' + pr.id + '" data-lid="' + l.id + '" data-oid="' + (o ? o.id : '') + '"';
     return UI.page(o ? 'تعديل خيار' : 'خيار جديد', '<div class="s" style="font-size:14px;color:#5b6475;margin-bottom:6px">' + esc(l.name) + '</div>' +
       UI.rowText('الاسم أو الموديل', 'poname', D.poname, 'مثال: LG …') + UI.numRow('السعر', 'poprice', D.poprice, 'اختياري') + UI.rowText('المحل', 'poshop', D.poshop, 'اختياري') +
-      UI.rowText('الرابط', 'polink', D.polink, 'الصقه هنا (اختياري)') + UI.rowText('ملاحظة', 'ponote', D.ponote, 'اختياري'),
+      UI.rowText('الرابط', 'polink', D.polink, 'الصقه هنا (اختياري)') + UI.rowText('ملاحظة', 'ponote', D.ponote, 'اختياري') +
+      '<div class="sect">الصور</div>' + grid(o ? o.att || [] : D.poatt, { pid: pr.id, lid: l.id, oid: o ? o.id : '' }) + addRow(key),
       UI.err() + '<button class="cta" data-act="saveOpt"' + key + '>حفظ</button>' + (o ? '<button class="cta sec" data-act="delOpt"' + key + '>حذف الخيار</button>' : ''));
   };
   UI.extra.saveOpt = function (t) {
@@ -206,14 +251,16 @@
     if (!n) return fail(['اكتب اسم الخيار أو الموديل.']);
     if (raw !== '') { price = UI.pf(raw); if (!(price > 0)) return fail(['السعر رقم أكبر من صفر، أو اتركه فارغاً.']); }
     var o = (l.opts || []).filter(function (v) { return v.id === t.dataset.oid; })[0];
-    if (!o) { o = { id: E.newId('po') }; l.opts = (l.opts || []).concat([o]); }
+    if (!o) { o = { id: E.newId('po'), att: D.poatt || [] }; D.poatt = []; l.opts = (l.opts || []).concat([o]); }
     o.name = n; o.price = R2(price); o.shop = (D.poshop || '').trim(); o.link = (D.polink || '').trim(); o.note = (D.ponote || '').trim();
     saveFiles().then(function () { UI.toast('تم الحفظ'); UI.back(); });
   };
   UI.extra.delOpt = function (t) {
-    var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l || !confirm('حذف الخيار؟')) return;
+    var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
+    var gone = [].concat.apply([], l.opts.filter(function (v) { return v.id === t.dataset.oid; }).map(function (v) { return v.att || []; }));
+    if (!confirm('حذف الخيار' + (gone.length ? ' ومرفقاته' : '') + '؟')) return;
     l.opts = (l.opts || []).filter(function (v) { return v.id !== t.dataset.oid; }); if (l.pick === t.dataset.oid) l.pick = '';
-    saveFiles().then(function () { UI.back(); });
+    saveFiles().then(function () { UI.att.drop(gone); UI.back(); });
   };
 
   /* ---------- البنود ---------- */
@@ -237,9 +284,9 @@
   };
   UI.extra.delLine = function (t) {
     var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;
-    if (!confirm('حذف البند «' + l.name + '»؟' + (info(l).bought ? ' عملية الشراء تبقى في السجل.' : ''))) return;
+    if (!confirm('حذف البند «' + l.name + '»؟' + (info(l).bought ? ' عملية الشراء تبقى في السجل.' : '') + (lineAtts(l).length ? ' وتُحذف صور خياراته.' : ''))) return;
     pr.lines = pr.lines.filter(function (x) { return x.id !== l.id; });
-    saveFiles().then(function () { openProject(pr.id); UI.toast('حُذف البند'); });
+    saveFiles().then(function () { UI.att.drop(lineAtts(l)); openProject(pr.id); UI.toast('حُذف البند'); });
   };
   UI.extra.projUnlink = function (t) {
     var pr = proj(t.dataset.pid), l = pr && lineOf(pr, t.dataset.lid); if (!l) return;

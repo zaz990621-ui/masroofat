@@ -210,6 +210,7 @@
       (o.att || []).forEach(function (a) { l.push({ a: a, o: o, m: m }); });
       (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { l.push({ a: a, o: o, m: m }); }); });
     });
+    if (UI.att) UI.att.fileAtts().forEach(function (x) { l.push({ a: x.a, o: null, m: x.m }); });
     return l;
   }
   /* ما له ملف محلي ولم يُرفع بعد */
@@ -253,10 +254,11 @@
   function seq(list, fn) { return list.reduce(function (pr, x) { return pr.then(function () { return fn(x); }); }, Promise.resolve()); }
   /* يرفع كل ما ينتظر، ثم يحذف الأصل المحلي لما مضى على رفعه 30 يوماً وتأكد حجمه في درايف */
   function syncAtt() {
-    var changed = {}, up = 0, fail = 0, freed = 0;
+    var changed = {}, proj = false, up = 0, fail = 0, freed = 0;
+    function mark(x) { if (x.o) changed[x.o.id] = x.o; else proj = true; }
     return pendingAtt().then(function (list) {
       return seq(list, function (x) {
-        return retry(function () { return upAttOne(x); }, 'مرفق').then(function (r) { if (r === 'ok') { up++; changed[x.o.id] = x.o; } }).catch(function (e) {
+        return retry(function () { return upAttOne(x); }, 'مرفق').then(function (r) { if (r === 'ok') { up++; mark(x); } }).catch(function (e) {
           if (e && e.message === 'NOTOKEN') throw e;
           fail++; log('تعذّر رفع مرفق: ' + ((e && e.message) || 'خطأ').slice(0, 90));
         });
@@ -268,7 +270,7 @@
         return api(D + '/' + x.a.fid + '?fields=id,size,trashed').then(function (f) {
           if (f.trashed || Number(f.size) !== x.a.dsize) { log('مرفق في درايف لا يطابق، أُبقي الأصل المحلي'); return; }
           return UI.store.getBlob(x.a.id).then(function (rec) {
-            var fin = function () { x.a.dropped = 1; changed[x.o.id] = x.o; freed++; };
+            var fin = function () { x.a.dropped = 1; mark(x); freed++; };
             if (!rec || !rec.buf) return fin();
             rec.buf = null; rec.dropped = 1; return UI.store.putBlob(rec).then(fin);
           });
@@ -276,7 +278,7 @@
       });
     }).then(function () {
       var ops = Object.keys(changed).map(function (k) { return changed[k]; });
-      return (ops.length ? UI.save({ ops: ops }) : Promise.resolve()).then(function () {
+      return (ops.length || proj ? UI.save({ ops: ops.length ? ops : null, files: proj }) : Promise.resolve()).then(function () {
         if (up || freed || fail) log('المرفقات: رُفع ' + up + (freed ? '، فُرّغ من الجوال ' + freed : '') + (fail ? '، تعذّر ' + fail : ''));
         st.attFail = fail; save();
       });
