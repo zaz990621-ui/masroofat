@@ -91,22 +91,42 @@
     var links = {}, out = [];
     files(state, 'zkpay').forEach(function (f) {
       if (f.opId) links[f.opId] = f;
-      else out.push({ id: f.id, date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', recipient: f.recipient || '', desc: f.desc || '', urls: f.urls || [], src: 'forms' });
+      else out.push({ id: f.id, owner: f.owner || 'me', date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', recipient: f.recipient || '', desc: f.desc || '', urls: f.urls || [], src: f.self ? 'self' : 'forms' });
     });
     (state.ops || []).forEach(function (o) {
-      if (o.voided || o.kind !== 'expense') return;
-      var l = links[o.id]; if (!l && !isZakatOp(state, o)) return;
+      if (o.voided || (o.kind !== 'expense' && o.kind !== 'loan')) return;
+      var l = links[o.id]; if (!l && (o.kind !== 'expense' || !isZakatOp(state, o))) return;
       var back = (state.ops || []).reduce(function (t, x) { return x.kind === 'refund' && !x.voided && x.originalOpId === o.id ? t + x.amount : t; }, 0);
-      out.push({ id: l ? l.id : o.id, opId: o.id, date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', urls: [], src: 'app' });
+      out.push({ id: l ? l.id : o.id, opId: o.id, owner: (l && l.owner) || 'me', date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', urls: [], src: 'app' });
     });
     return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   }
-  /* المتبقي = مستحق الأقسام المعتمدة − المخرج من 1436 */
+  /* ما دُفع عن شخص ولم يرجع بعد. السداد يغطي أقدم السلف أولاً، زكاةً كانت أو غيرها */
+  function owed(state, personId) {
+    var zk = {}; files(state, 'zkpay').forEach(function (f) { if (f.opId) zk[f.opId] = 1; });
+    var live = (state.ops || []).filter(function (o) { return !o.voided && o.personId === personId; });
+    var paid = live.reduce(function (t, o) { return o.kind === 'loanRepayment' ? t + Math.round(o.amount * 100) : t; }, 0);
+    var sum = 0, acc = '';
+    live.filter(function (o) { return o.kind === 'loan'; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (o) {
+      var c = Math.round(o.amount * 100), used = Math.min(c, paid); paid -= used;
+      if (zk[o.id] && c > used) { sum += c - used; acc = o.accountId; }
+    });
+    return { amount: sum / 100, accountId: acc };
+  }
+
+  /* المتبقي لكل مالك = مستحق أقسامه المعتمدة − ما أُخرج عنه من 1436. «المتبقي عليك» لـ«me» وحده */
   function summary(state) {
     var own = owners(state), due = 0, draft = 0, byYear = {}, paid = 0, before = 0;
     function row(y) { return byYear[y] || (byYear[y] = { due: 0, draft: 0, paid: 0, money: '', gold: '' }); }
+    var by = {};
+    function who(id) { return by[id] || (by[id] = { due: 0, paid: 0, left: 0 }); }
+    own.forEach(who);
     files(state, 'zkyear').forEach(function (rec) {
       var c = calc(rec.y, rec, own), x = row(rec.y);
+      ['money', 'gold'].forEach(function (s) {
+        var a = rec.appr && rec.appr[s];
+        if (a) (a.rows || []).forEach(function (r) { who(r.owner).due += s === 'money' ? r.moneyDue : r.goldDue; });
+      });
       ['money', 'gold'].forEach(function (s) {
         var a = rec.appr && rec.appr[s], has = s === 'money' ? c.hasMoney : c.hasGold;
         if (a) { x.due += a.due; due += a.due; x[s] = 'ok'; }
@@ -115,10 +135,11 @@
     });
     payments(state).forEach(function (p) {
       if (p.hy < FIRST) { before++; return; }
-      paid += p.amount; row(p.hy).paid += p.amount;
+      paid += p.amount; row(p.hy).paid += p.amount; who(p.owner).paid += p.amount;
     });
     Object.keys(byYear).forEach(function (y) { ['due', 'draft', 'paid'].forEach(function (k) { byYear[y][k] = r2(byYear[y][k]); }); });
-    return { due: r2(due), draft: r2(draft), paid: r2(paid), balance: r2(due - paid), byYear: byYear, before: before };
+    Object.keys(by).forEach(function (k) { var w = by[k]; w.due = r2(w.due); w.paid = r2(w.paid); w.left = r2(w.due - w.paid); });
+    return { due: r2(due), draft: r2(draft), paid: r2(paid), balance: r2(due - paid), byOwner: by, byYear: byYear, before: before };
   }
 
   /* ---------- قراءة ملف الردود ---------- */
@@ -202,5 +223,5 @@
     return { rows: out, bad: bad, sample: sample, total: r2(out.reduce(function (t, x) { return t + x.amount; }, 0)) };
   }
 
-  return { FIRST: FIRST, LAST_SPLIT: LAST_SPLIT, GOLD_NISAB: GOLD_NISAB, SILVER_G: SILVER_G, OZ: OZ, PRICES: PRICES, r2: r2, hijri: hijri, greg: greg, split: split, dueDate: dueDate, prices: prices, pureGold: pureGold, calc: calc, status: status, cfg: cfg, owners: owners, yearRec: yearRec, payments: payments, summary: summary, normName: normName, csv: csv, parseDate: parseDate, parseRows: parseRows };
+  return { FIRST: FIRST, LAST_SPLIT: LAST_SPLIT, GOLD_NISAB: GOLD_NISAB, SILVER_G: SILVER_G, OZ: OZ, PRICES: PRICES, r2: r2, hijri: hijri, greg: greg, split: split, dueDate: dueDate, prices: prices, pureGold: pureGold, calc: calc, status: status, cfg: cfg, owners: owners, yearRec: yearRec, payments: payments, owed: owed, summary: summary, normName: normName, csv: csv, parseDate: parseDate, parseRows: parseRows };
 });

@@ -114,7 +114,7 @@
   };
   S.loanRepay = function (p) {
     var s = UI.st, D = UI.D, left = E.riyal(E.loanOutstanding(s, p.person));
-    if (D.lrFor !== p.person) UI.D = D = { lrFor: p.person, lamount: String(left), ldate: UI.today(), lacc: s.settings.mainAccount.loans };
+    if (D.lrFor !== p.person) UI.D = D = { lrFor: p.person, lamount: String(p.amt ? Math.min(p.amt, left) : left), ldate: UI.today(), lacc: p.acc || s.settings.mainAccount.loans };
     return UI.page('تسجيل سداد', '<div class="card" style="display:flex;justify-content:space-between"><span>القائم على ' + esc(UI.personName(p.person)) + '</span><b>' + f2(left) + '</b></div>' + numRow('المبلغ', 'lamount', D.lamount) + UI.rowSel('وصل إلى', 'lacc', UI.accOpts(), D.lacc) + UI.rowDate('التاريخ', 'ldate', D.ldate), UI.err() + '<button class="cta" data-act="saveLoanRepay" data-id="' + p.person + '">تسجيل</button>');
   };
 
