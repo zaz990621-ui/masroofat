@@ -11,7 +11,8 @@
     { id: 'order', re: /^order/, name: 'الطلبيات المتأخرة' },
     { id: 'warranty', re: /^war/, name: 'انتهاء الضمان' },
     { id: 'renewal', re: /^ren/, name: 'تجديد الاشتراكات' },
-    { id: 'trip', re: /^trip/, name: 'رحلة بلا تاريخ وصول' }
+    { id: 'trip', re: /^trip/, name: 'رحلة بلا تاريخ وصول' },
+    { id: 'zakat', re: /^zk/, name: 'الزكاة' }
   ];
   var SNOOZE_DAYS = 3;
   var kindOf = function (key) { for (var i = 0; i < KINDS.length; i++) if (KINDS[i].re.test(key || '')) return KINDS[i].id; return ''; };

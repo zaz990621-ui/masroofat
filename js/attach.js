@@ -106,8 +106,9 @@
   function fileAtts() {
     var l = [];
     ((UI.st && UI.st.files) || []).forEach(function (f) {
-      if (f.kind !== 'project') return;
+      if (f.kind !== 'project' && f.kind !== 'zkcase') return;
       var m = String(f.createdAt || '').slice(0, 7) || 'undated';
+      if (f.kind === 'zkcase') (f.reports || []).forEach(function (r) { (r.att || []).forEach(function (a) { l.push({ a: a, m: m }); }); });
       (f.att || []).forEach(function (a) { l.push({ a: a, m: m }); });
       (f.lines || []).forEach(function (ln) { (ln.opts || []).forEach(function (o) { (o.att || []).forEach(function (a) { l.push({ a: a, m: m }); }); }); });
     });
@@ -249,7 +250,7 @@
     UI.store.blobKeys().then(function (keys) {
       var used = {}; UI.st.ops.forEach(function (o) { (o.att || []).forEach(function (a) { used[a.id] = 1; }); (o.details || []).forEach(function (d) { (d.att || []).forEach(function (a) { used[a.id] = 1; }); }); });
       fileAtts().forEach(function (x) { used[x.a.id] = 1; });
-      var pend = {}; ((UI.D && UI.D.attPending) || []).concat((UI.D && UI.D.poatt) || []).forEach(function (a) { pend[a.id] = 1; }); if (UI.D) Object.keys(UI.D).forEach(function (k) { if (/^la_\d+$/.test(k)) (UI.D[k] || []).forEach(function (a) { pend[a.id] = 1; }); });
+      var pend = {}; ((UI.D && UI.D.attPending) || []).concat((UI.D && UI.D.poatt) || []).concat((UI.D && UI.D.zatt) || []).forEach(function (a) { pend[a.id] = 1; }); if (UI.D) Object.keys(UI.D).forEach(function (k) { if (/^la_\d+$/.test(k)) (UI.D[k] || []).forEach(function (a) { pend[a.id] = 1; }); });
       var day = 86400000, now = Date.now();
       keys.forEach(function (k) {
         if (used[k] || pend[k]) return;

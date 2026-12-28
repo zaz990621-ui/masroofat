@@ -22,7 +22,7 @@
     var s = UI.st, nd = E.debts(s).filter(function (d) { return d.outstanding > 0; }).length;
     var G = [
       ['يحتاج إجراء', 'act', [['bell', 'بانتظار إجراء', 'pending', UI.badgeCount()], ['swap', 'التحويلات', 'transfers', E.pendingTransfers(s).length], ['box', 'طلبياتي', 'orders', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['cal', 'إقفال الشهر', 'closeMonth']]],
-      ['أموالي', 'money', [['bank', 'حساباتي', 'accountsView'], ['hog', 'حصالاتي', 'jars']].concat(s.settings.fx ? [['fx', 'محافظ العملات', 'fxHome']] : []).concat([['cash', 'الديون والسلف', 'debts', nd], ['users', 'الأشخاص والجهات', 'people']])],
+      ['أموالي', 'money', [['bank', 'حساباتي', 'accountsView'], ['hog', 'حصالاتي', 'jars']].concat(s.settings.fx ? [['fx', 'محافظ العملات', 'fxHome']] : []).concat([['cash', 'الديون والسلف', 'debts', nd], ['users', 'الأشخاص والجهات', 'people'], ['heart', 'الزكاة', 'zakat']])],
       ['أشيائي', 'own', [['car', 'السيارات', 'cars', UI.carDue ? UI.carDue() : 0], ['phone', 'الأغراض', 'entities', 0, { open: 'things' }], ['loop', 'الخدمات', 'entities', 0, { open: 'services' }], ['lock', 'المواقع والرموز', 'sites']]],
       ['خططي', 'plan', [['plane', 'رحلاتي', 'trips'], ['tool', 'مشاريعي', 'projects']]],
       ['السجل والتقارير', 'log', [['list', 'السجل', 'history'], ['chart', 'المؤشرات', 'indicators'], ['filter', 'التقارير', 'reports'], ['shop', 'الموردون', 'vendors'], ['arc', 'الأرشيف', 'archive'], ['gear', 'الإعدادات', 'settings']]]
@@ -35,7 +35,8 @@
   };
 
   /* لون القسم تحت عنوان صفحته */
-  var GRP = { pending: 'act', transfers: 'act', orders: 'act', closeMonth: 'act', accountsView: 'money', jars: 'money', fxHome: 'money', debts: 'money', people: 'money', person: 'money',
+  var GRP = { zakat: 'money', zkYear: 'money', zkOwners: 'money', zkCases: 'money', zkCase: 'money', zkCaseEdit: 'money', zkReport: 'money', zkPay: 'money', zkPays: 'money', zkPayView: 'money', zkImport: 'money', zkAtt: 'money',
+    pending: 'act', transfers: 'act', orders: 'act', closeMonth: 'act', accountsView: 'money', jars: 'money', fxHome: 'money', debts: 'money', people: 'money', person: 'money',
     cars: 'own', car: 'own', entities: 'own', entity: 'own', sites: 'own', partNew: 'own', partView: 'own', visitView: 'own', faultView: 'own',
     trips: 'plan', projects: 'plan', lineView: 'plan', projOpt: 'plan', projFiles: 'plan', projFile: 'plan', project: 'plan', projectNew: 'plan', projectEdit: 'plan', projLine: 'plan', indicators: 'log', reports: 'log', vendors: 'log', archive: 'log', settings: 'log' };
   var basePage = UI.page;

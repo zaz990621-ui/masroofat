@@ -51,7 +51,7 @@
   };
   /* K27: التحويل ثم السداد ثم التذكيرات؛ القسم الفارغ لا يظهر، ولكل عنصر إجراء واحد ظاهر */
   var cnt = function (n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : UI.ar(n) + ' ' + (n <= 10 ? few : many); };
-  var remIcon = function (k) { return /^charity/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
+  var remIcon = function (k) { return /^(charity|zk)/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
     var due = E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); });
