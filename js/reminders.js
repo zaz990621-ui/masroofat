@@ -26,13 +26,7 @@
   var baseDue = UI.carDue;
   if (baseDue) UI.carDue = function () { return off('car') ? 0 : baseDue.apply(this, arguments); };
 
-  /* بانتظار إجراء: «لاحقاً» تؤجل، و«إيقاف» تُخفي هذا التذكير نهائياً */
-  var basePending = S.pending;
-  S.pending = function () {
-    var h = basePending.apply(this, arguments); if (typeof h !== 'string') return h;
-    return h.replace(/<button class="mini sec" data-act="dismiss" data-rkey="([^"]+)">لاحقاً<\/button>/g,
-      '<button class="mini sec" data-act="remSnooze" data-rkey="$1">لاحقاً</button><button class="mini sec" data-act="dismiss" data-rkey="$1">إيقاف</button>');
-  };
+  /* بانتظار إجراء: «لاحقاً» تؤجل، و«إيقاف» تُخفي هذا التذكير نهائياً (الزران خلف «⋯») */
   UI.extra.remSnooze = function (t) {
     var s = UI.st.settings; s.snooze = s.snooze || {}; s.snooze[t.dataset.rkey] = addDays(UI.today(), SNOOZE_DAYS);
     UI.save({ settings: true }); UI.toast('يعود بعد ' + UI.ar(SNOOZE_DAYS) + ' أيام'); UI.render();

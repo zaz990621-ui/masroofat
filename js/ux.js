@@ -14,6 +14,8 @@
     shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5', arc: 'M3 5h18v4H3zM5 9v11h14V9M10 13h4', gear: 'M10.4 5.2L10.7 2.6L13.3 2.6L13.6 5.2L15.7 6.1L17.7 4.4L19.6 6.3L17.9 8.3L18.8 10.4L21.4 10.7L21.4 13.3L18.8 13.6L17.9 15.7L19.6 17.7L17.7 19.6L15.7 17.9L13.6 18.8L13.3 21.4L10.7 21.4L10.4 18.8L8.3 17.9L6.3 19.6L4.4 17.7L6.1 15.7L5.2 13.6L2.6 13.3L2.6 10.7L5.2 10.4L6.1 8.3L4.4 6.3L6.3 4.4L8.3 6.1zM12 9a3 3 0 100 6 3 3 0 000-6z'
   };
   var ic = function (n) { return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + I[n] + '"/></svg>'; };
+  I.heart = 'M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z'; I.cloud = 'M7 18a4 4 0 010-8 6 6 0 0111.5 1.5A3.3 3.3 0 0118 18zM12 16v-5M10 13l2-2 2 2';
+  UI.gicon = ic;
   var COL = { act: '#a86a0a', money: '#185fa5', own: '#0f6e56', plan: '#534ab7', log: '#55606e' };
 
   S.menu = function () {

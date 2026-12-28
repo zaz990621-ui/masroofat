@@ -26,7 +26,7 @@
         var rt = (pf ? PN[pf] || pf : 'البنك') + ' ← ' + (PN[pt] || pt);
         return '<div class="trc"><div class="trh" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'><span>' + esc(title(t)) + '<div class="s">من ' + esc(rt.split(' ← ')[0]) + ' إلى ' + esc(rt.split(' ← ')[1]) + (WHY[t.reason] ? ' · ' + esc(WHY[t.reason]) : '') + '</div></span><b>' + f2(t.amount) + '</b></div>' +
           '<div class="trs">' + UI.trSrc(t) + '<span class="arr">←</span>' + (UI.trDest(t) || '<span class="one">' + esc(UI.accName(t.toAccountId)) + '</span>') + '</div>' +
-          '<button class="cta" data-act="done" data-id="' + t.id + '">تم</button></div>';
+          '<button class="cta" data-act="done" data-id="' + t.id + '">تم التحويل</button></div>';
       }).join('') || '<div class="empty">لا تحويلات معلّقة</div>';
       return UI.page('التحويلات', h);
     }
@@ -48,7 +48,7 @@
     if (t.sourceOpId && E.op(s, t.sourceOpId)) foot += '<button class="cta sec" data-go="opDetail" data-p=\'{"id":"' + t.sourceOpId + '"}\'>فتح العملية المصدر</button>';
     if (t.status !== 'cancelled') foot += '<button class="cta sec" data-act="editTrAcc" data-id="' + t.id + '">تغيير حساب الوجهة</button>';
     if (t.status !== 'cancelled' && t.fromAccountId) foot += '<button class="cta sec" data-act="editTrFrom" data-id="' + t.id + '">تغيير حساب المصدر</button>';
-    if (t.status === 'pending') foot += '<button class="cta" data-act="done" data-id="' + t.id + '">تم</button><button class="cta sec" data-act="cancelTr" data-id="' + t.id + '">إلغاء التحويل</button>';
+    if (t.status === 'pending') foot += '<button class="cta" data-act="done" data-id="' + t.id + '">تم التحويل</button><button class="cta sec" data-act="cancelTr" data-id="' + t.id + '">إلغاء التحويل</button>';
     if (t.status === 'done') foot += '<button class="cta" data-act="saveTrDate" data-id="' + t.id + '">حفظ تاريخ التنفيذ</button>';
     if (t.status === 'done') foot += '<button class="cta sec" data-act="undoTr" data-id="' + t.id + '">تراجع (إعادته معلّقاً)</button>';
     if (t.status === 'cancelled' || t.status === 'void') foot += '<button class="cta sec" data-act="trPurge" data-id="' + t.id + '">حذف نهائي</button>';

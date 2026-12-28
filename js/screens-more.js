@@ -49,19 +49,39 @@
     a.opening = newOpen;
     UI.save({ accounts: 1 }).then(function () { UI.D = {}; UI.toast('الافتتاحي = ' + f2(newOpen)); UI.back(); });
   };
+  /* K27: التحويل ثم السداد ثم التذكيرات؛ القسم الفارغ لا يظهر، ولكل عنصر إجراء واحد ظاهر */
+  var cnt = function (n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : UI.ar(n) + ' ' + (n <= 10 ? few : many); };
+  var remIcon = function (k) { return /^charity/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
     var due = E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); });
     var why = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', tripSupport: 'دعم رحلة', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
-    h += '<div class="sect">تحويلات</div>' + (tr.map(function (t) {
+    var sum = [];
+    if (tr.length) sum.push(cnt(tr.length, 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً'));
+    if (due.length) sum.push(cnt(due.length, 'دين واحد', 'دينان', 'ديون', 'ديناً'));
+    if (rem.length) sum.push(cnt(rem.length, 'تذكير واحد', 'تذكيران', 'تذكيرات', 'تذكيراً'));
+    if (!sum.length) return UI.page('بانتظار إجراء', '<div class="empty">ما فيه شي مطلوب</div>');
+    h += '<div class="pa-sum">' + sum.join(' · ') + '</div>';
+    if (tr.length) h += '<div class="pa-h tr">حوّل في البنك</div>' + tr.map(function (t) {
       var src = t.sourceOpId && E.op(s, t.sourceOpId);
-      return '<div class="item"><span>' + esc(src ? UI.opTitle(src) : (t.label || why[t.reason] || t.reason)) + '<div class="s">' + (t.fromAccountId ? 'من ' + esc(UI.accName(t.fromAccountId)) : 'من البنك') + ' إلى ' + esc(UI.accName(t.toAccountId)) + '</div></span><span style="display:flex;align-items:center;gap:10px"><span class="amt">' + f2(t.amount) + '</span>' + UI.trDest(t) + '<button class="mini" data-act="done" data-id="' + t.id + '">تم</button></span></div>';
-    }).join('') || '<div class="empty">لا تحويلات معلّقة</div>');
-    if (due.length || rem.length) h += '<div class="sect">تذكيرات</div>';
-    due.forEach(function (d) { h += '<div class="item"><span>دين مستحق لـ ' + esc(UI.personName(d.debt.personId)) + '<div class="s">' + f2(d.outstanding) + ' · حلّ في ' + UI.dateShort(d.debt.dueDate) + '</div></span><button class="mini" data-go="debtPay" data-p=\'{"id":"' + d.debt.id + '"}\'>سدّدت</button></div>'; });
-    rem.forEach(function (r) { h += '<div class="item"><span>' + esc(r.text) + '</span><span style="display:flex;gap:8px"><button class="mini sec" data-act="dismiss" data-rkey="' + r.key + '">لاحقاً</button>' + (r.go ? '<button class="mini" data-go="' + r.go + '"' + (r.p ? " data-p='" + JSON.stringify(r.p) + "'" : '') + '>افتح</button>' : (/^charity/.test(r.key) ? '<button class="mini" data-act="logCharity">سجّلت</button>' : '')) + '</span></div>'; });
+      return '<div class="pa-tr"><div class="pa-amt">' + f2(t.amount) + '</div>' +
+        '<div class="pa-ft"><span class="k">من</span><span>' + UI.trSrc(t) + '</span><span class="k">إلى</span><span>' + (UI.trDest(t) || esc(UI.accName(t.toAccountId))) + '</span></div>' +
+        '<div class="pa-why">' + esc(src ? UI.opTitle(src) : (t.label || why[t.reason] || t.reason)) + '</div>' +
+        '<button class="cta" data-act="done" data-id="' + t.id + '">تم التحويل</button></div>';
+    }).join('');
+    if (due.length) h += '<div class="pa-h debt">سدّد</div>' + due.map(function (d) {
+      return '<div class="pa-card pa-row"><span class="pa-txt">دين لـ ' + esc(UI.personName(d.debt.personId)) + '<small>' + f2(d.outstanding) + (d.debt.dueDate === UI.today() ? ' · حلّ اليوم' : ' · حلّ في ' + UI.dateShort(d.debt.dueDate)) + '</small></span><button class="mini pa-pay" data-go="debtPay" data-p=\'{"id":"' + d.debt.id + '"}\'>سدّدت</button></div>';
+    }).join('');
+    if (rem.length) h += '<div class="pa-h">تذكيرات</div><div class="pa-card">' + rem.map(function (r) {
+      var charity = /^charity/.test(r.key), open = UI.D.rmore === r.key;
+      var tap = r.go ? 'data-go="' + r.go + '"' + (r.p ? " data-p='" + esc(JSON.stringify(r.p)) + "'" : '') : charity ? 'data-act="logCharity"' : '';
+      return '<div class="pa-rem"><div class="pa-row"><button class="pa-main" ' + tap + '><i class="pa-ic">' + (UI.gicon ? UI.gicon(remIcon(r.key)) : '') + '</i><span class="pa-txt">' + esc(r.text) + '</span>' + (tap ? '<b>' + (charity ? 'سجّل' : 'افتح') + '</b>' : '') + '</button>' +
+        '<button class="pa-more" data-act="remMore" data-rkey="' + esc(r.key) + '" aria-label="خيارات التذكير" aria-expanded="' + open + '">⋯</button></div>' +
+        (open ? '<div class="pa-opts"><button class="mini sec" data-act="remSnooze" data-rkey="' + esc(r.key) + '">لاحقاً (٣ أيام)</button><button class="mini sec" data-act="dismiss" data-rkey="' + esc(r.key) + '">إيقاف هذا التذكير</button></div>' : '') + '</div>';
+    }).join('') + '</div>';
     return UI.page('بانتظار إجراء', h);
   };
+  UI.extra.remMore = function (t) { UI.D.rmore = UI.D.rmore === t.dataset.rkey ? '' : t.dataset.rkey; UI.render(); };
 
   /* ---------- الديون والسلف ---------- */
   S.debts = function () {
@@ -182,7 +202,7 @@
     h += list.map(function (t) { return '<div class="item"><span>' + esc(t.label || '') + '<div class="s">إلى ' + esc(UI.accName(t.toAccountId)) + '</div></span><span style="display:flex;align-items:center;gap:10px"><span class="amt">' + f2(t.amount) + '</span>' + (t.status === 'done' ? '<span class="pill">تم</span>' : '<button class="mini" data-act="done" data-id="' + t.id + '">تم</button>') + '</span></div>'; }).join('');
     h += '<div class="item"><b>مجموع التحويلات</b><b>' + f2(E.riyal(tot)) + '</b></div>';
     if (rec && rec.shortfall) h += '<div class="err" style="margin:10px 0">تنبيه: الراتب لا يكفي بمقدار ' + f2(rec.shortfall) + '؛ لم يتبق شيء للاحتياط.</div>';
-    h += '<div style="font-size:13px;color:#5b6475">تحويل، وليس مصروفاً. ما لم تضغط عليه «تم» يبقى في «بانتظار إجراء».</div>';
+    h += '<div style="font-size:13px;color:#5b6475">تحويل، وليس مصروفاً. ما لم تضغط عليه «تم التحويل» يبقى في «بانتظار إجراء».</div>';
     return UI.page('تحويلات الراتب', h, '<button class="cta" data-act="home">إنهاء</button>');
   };
 
