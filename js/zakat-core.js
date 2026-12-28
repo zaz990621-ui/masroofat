@@ -62,6 +62,20 @@
     return { rows: rows, moneyDue: r2(money), goldDue: r2(gold), nisab: p.nisab, g24: p.g24, hasMoney: rows.some(function (r) { return r.money > 0; }), hasGold: pureAll > 0 };
   }
 
+  /* حالة المالك مع النصاب. r سطر من calc فيه مال أو ذهب لهذا القسم */
+  function status(sec, r, nisab) {
+    var money = r.money || 0, total = money + (r.goldValue || 0), together = money > 0 && nisab > 0 && total >= nisab;
+    if (sec === 'money') {
+      if (!(nisab > 0)) return 'اكتب النصاب';
+      if (together) return money >= nisab ? 'بلغ النصاب' : 'بلغ النصاب بضم الذهب';
+      return 'دون النصاب، باقي له ' + fmt2(r2(nisab - total));
+    }
+    if (r.pure >= GOLD_NISAB) return 'بلغ النصاب';
+    if (together) return 'بلغ النصاب بضم النقد';
+    return 'دون النصاب، باقي له ' + fmt2(r2(GOLD_NISAB - r.pure)) + ' جم';
+  }
+  function fmt2(v) { return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
   function files(state, kind) { return (state.files || []).filter(function (f) { return f.kind === kind; }); }
   function cfg(state) { return files(state, 'zkcfg')[0] || null; }
   function owners(state) { var c = cfg(state); return ['me'].concat((c && c.owners) || []); }
@@ -188,5 +202,5 @@
     return { rows: out, bad: bad, sample: sample, total: r2(out.reduce(function (t, x) { return t + x.amount; }, 0)) };
   }
 
-  return { FIRST: FIRST, LAST_SPLIT: LAST_SPLIT, GOLD_NISAB: GOLD_NISAB, SILVER_G: SILVER_G, OZ: OZ, PRICES: PRICES, r2: r2, hijri: hijri, greg: greg, split: split, dueDate: dueDate, prices: prices, pureGold: pureGold, calc: calc, cfg: cfg, owners: owners, yearRec: yearRec, payments: payments, summary: summary, normName: normName, csv: csv, parseDate: parseDate, parseRows: parseRows };
+  return { FIRST: FIRST, LAST_SPLIT: LAST_SPLIT, GOLD_NISAB: GOLD_NISAB, SILVER_G: SILVER_G, OZ: OZ, PRICES: PRICES, r2: r2, hijri: hijri, greg: greg, split: split, dueDate: dueDate, prices: prices, pureGold: pureGold, calc: calc, status: status, cfg: cfg, owners: owners, yearRec: yearRec, payments: payments, summary: summary, normName: normName, csv: csv, parseDate: parseDate, parseRows: parseRows };
 });

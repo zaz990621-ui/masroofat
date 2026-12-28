@@ -25,6 +25,14 @@
   function gdate(d) { var p = d.split('-').map(Number); return ar(p[2]) + '/' + ar(p[1]) + '/' + ar(p[0]); }
   function hdate(d) { var h = Z.hijri(d); return ar(h.d) + '/' + ar(h.m) + '/' + ar(h.y); }
 
+  /* المال والذهب يُعتمد كل واحد لحاله، فالسنة «معتمدة» إذا اعتُمد الاثنان فقط */
+  function yearStatus(x) {
+    if (x.money === 'ok' && x.gold === 'ok') return 'معتمدة';
+    if (x.money === 'ok') return 'المال معتمد · الذهب لم يُعتمد';
+    if (x.gold === 'ok') return 'الذهب معتمد · المال لم يُعتمد';
+    return x.money || x.gold ? 'مسودة' : 'لم تُدخل';
+  }
+
   /* ---------- الرئيسية ---------- */
   S.zakat = function () {
     var s = Z.summary(UI.st), now = Z.hijri(UI.today()).y, h = '';
@@ -38,7 +46,7 @@
     h += '<div class="sect">السنوات</div>';
     for (var y = now; y >= Z.FIRST; y--) {
       var x = s.byYear[y] || { due: 0, draft: 0, paid: 0, money: '', gold: '' };
-      var st = x.money || x.gold ? (x.money === 'draft' || x.gold === 'draft' ? 'مسودة' : 'معتمدة') : 'لم تُدخل';
+      var st = yearStatus(x);
       h += item('zkYear', { y: y }, ar(y) + ' هـ', st + (x.paid ? ' · المخرج ' + f2(x.paid) : ''), x.due || x.draft ? f2(x.due + x.draft) : '—');
     }
     h += '<div class="sect">البيانات القديمة</div>' + item('zkImport', null, 'استيراد ردود الفورمز', 'ملف Excel أو CSV من الجوال');
@@ -54,6 +62,7 @@
     h += own.map(function (id) { return '<div class="row"><span class="l">' + esc(owner(id)) + '</span>' + (id === 'me' ? '' : '<button class="mini sec" data-act="zkOwnerDel" data-id="' + id + '">إزالة</button>') + '</div>'; }).join('');
     var opts = [{ v: '', t: 'اختر من أشخاص العائلة' }].concat(fam.filter(function (p) { return p.id !== selfId(); }).map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص جديد…' }]);
     h += UI.rowSel('أضف', 'zkadd', opts, '');
+    h += '<div class="zk-note">تظهر هنا أسماء «العائلة» فقط. إذا ما لقيت الشخص، غيّر نوعه إلى «عائلة» من «الأشخاص والجهات».</div>';
     return UI.page('من تزكي عنهم', h);
   };
   X.zkOwnerDel = function (t) {
@@ -114,9 +123,14 @@
     var rec = recFrom(y), a = rec.appr && rec.appr[sec], c = Z.calc(y, rec, Z.owners(UI.st));
     var rows = a ? a.rows : c.rows.filter(function (r) { return sec === 'money' ? r.money > 0 : r.pure > 0; });
     if (sec === 'gold' && !a && c.hasGold && !c.g24) return '<div class="zk-res"><span>سعر الجرام غير متوفر</span><b>—</b></div>';
-    var h = rows.map(function (r) {
+    var nisab = a ? a.nisab : c.nisab;
+    var line = function (name, sub, due) { return '<div class="zk-line"><span>' + esc(name) + '<small>' + sub + '</small></span><b>' + due + '</b></div>'; };
+    /* قبل الاعتماد يظهر كل مالك، وبعده أصحاب الأرقام المعتمدة فقط */
+    var list = a ? rows : Z.owners(UI.st).map(function (id) { return rows.filter(function (r) { return r.owner === id; })[0] || { owner: id }; });
+    var h = list.map(function (r) {
+      if (!(sec === 'money' ? r.money > 0 : r.pure > 0)) return line(owner(r.owner), sec === 'money' ? 'ما فيه أرصدة' : 'ما فيه ذهب', '—');
       var due = sec === 'money' ? r.moneyDue : r.goldDue, base = sec === 'money' ? f2(r.money) : f2(r.pure) + ' جم خالص = ' + f2(r.goldValue);
-      return '<div class="zk-line"><span>' + esc(owner(r.owner)) + '<small>' + base + (due ? '' : ' · دون النصاب') + '</small></span><b>' + f2(due) + '</b></div>';
+      return line(owner(r.owner), base + ' · ' + Z.status(sec, r, nisab), sec === 'money' && !nisab ? '—' : f2(due));
     }).join('');
     var tot = a ? a.due : sec === 'money' ? c.moneyDue : c.goldDue;
     return h + '<div class="zk-res"><span>' + (a ? 'المعتمد' : 'المستحق') + '</span><b>' + f2(tot) + '</b></div>';
