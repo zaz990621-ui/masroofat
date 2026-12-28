@@ -127,8 +127,20 @@
   }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   /* تاريخ ميلادي أو هجري أو رقم Excel أو سنة هجرية وحدها. dmy: ترتيب يوم/شهر في الملف */
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+    'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'مايو': 5, 'يونيو': 6, 'يوليو': 7, 'اغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
+  function monthNo(w) { w = normName(w); return MONTHS[w] || (/^[a-z]+$/.test(w) ? MONTHS[w.slice(0, 3)] : 0) || 0; }
+  /* 20-Aug-14 و20 Aug 2014 و August 20, 2014 و20 أغسطس 2014 إلى سنة-شهر-يوم */
+  function named(s) {
+    var m = /^(?:[^\d,،]+[,،]\s*)?(\d{1,2})[\s\-\/]+([A-Za-z\u0621-\u0652]+)\.?[\s\-\/,،]+(\d{4}|\d{2})(?!\d)/.exec(s), d, mo, y;
+    if (m) { d = m[1]; mo = monthNo(m[2]); y = m[3]; }
+    else if ((m = /^(?:[A-Za-z]+,\s*)?([A-Za-z]+)\.?[\s\-]+(\d{1,2})[\s,\-]+(\d{4}|\d{2})(?!\d)/.exec(s))) { d = m[2]; mo = monthNo(m[1]); y = m[3]; }
+    if (!m || !mo) return s;
+    y = Number(y); if (y < 100) y += 2000;
+    return y + '-' + mo + '-' + d;
+  }
   function parseDate(v, dmy) {
-    var s = latin(v).replace(/\s*هـ\s*$/, '').trim(); if (!s) return null;
+    var s = named(latin(v).replace(/[\u200E\u200F]/g, '').replace(/\s*هـ\s*$/, '').trim()); if (!s) return null;
     var m, y, a, b;
     if (/^1[34]\d\d$/.test(s)) return { date: greg(Number(s), 9, 1), hy: Number(s), yearOnly: true };
     if (/^\d{5}(\.\d+)?$/.test(s)) { var d = addDays('1899-12-30', Math.floor(Number(s))); return { date: d, hy: hijri(d).y }; }
@@ -163,17 +175,17 @@
     };
     if (c.desc === c.url) c.desc = -1;
     var body = rows.slice(h + 1), dmy = body.some(function (r) { var m = /^(\d{1,2})[\/-](\d{1,2})[\/-]\d{2,4}/.exec(latin(r[c.date] || r[c.ts] || '').trim()); return m && Number(m[1]) > 12; });
-    var out = [], bad = 0;
+    var out = [], bad = 0, sample = '';
     body.forEach(function (r) {
       var cell = function (k) { return c[k] >= 0 ? String(r[c[k]] == null ? '' : r[c[k]]).trim() : ''; };
       if (!cell('amount') && !cell('name') && !cell('date')) return;
-      var amount = parseFloat(latin(cell('amount')).replace(/[,\u066C\s]/g, ''));
+      var am = latin(cell('amount')).match(/\d[\d,\u066C]*(\.\d+)?/), amount = am ? parseFloat(am[0].replace(/[,\u066C]/g, '')) : NaN;
       var d = parseDate(cell('date'), dmy) || parseDate(cell('ts'), dmy);
-      if (!(amount > 0) || !d) { bad++; return; }
+      if (!(amount > 0) || !d) { bad++; if (!sample) sample = 'التاريخ «' + cell('date') + '» والمبلغ «' + cell('amount') + '»'; return; }
       var urls = links(cell('url')), text = [cell('desc'), urls.length ? '' : cell('url')].filter(Boolean).join(' · ');
       out.push({ date: d.date, hy: d.hy, amount: r2(amount), name: cell('name').replace(/\s+/g, ' '), recipient: cell('recipient'), urls: urls, desc: text });
     });
-    return { rows: out, bad: bad, total: r2(out.reduce(function (t, x) { return t + x.amount; }, 0)) };
+    return { rows: out, bad: bad, sample: sample, total: r2(out.reduce(function (t, x) { return t + x.amount; }, 0)) };
   }
 
   return { FIRST: FIRST, LAST_SPLIT: LAST_SPLIT, GOLD_NISAB: GOLD_NISAB, SILVER_G: SILVER_G, OZ: OZ, PRICES: PRICES, r2: r2, hijri: hijri, greg: greg, split: split, dueDate: dueDate, prices: prices, pureGold: pureGold, calc: calc, cfg: cfg, owners: owners, yearRec: yearRec, payments: payments, summary: summary, normName: normName, csv: csv, parseDate: parseDate, parseRows: parseRows };

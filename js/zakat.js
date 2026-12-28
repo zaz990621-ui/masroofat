@@ -472,13 +472,17 @@
         /* أكثر ورقة صفوفاً: الجدول الأساسي لا ورقة ردود الفورمز */
         var best = null, top = 0;
         for (i = 0; i < sheets.length; i++) {
-          r = Z.parseRows(sheets[i]); if (!r || !r.rows.length) continue;
+          r = Z.parseRows(sheets[i]); if (!r) continue;
+          if (!r.rows.length) { if (!best) best = r; continue; }
           var score = r.rows.filter(function (x) { return x.name; }).length;
           if (!best || score > top) { best = r; top = score; }
         }
         return best;
       });
-      return Z.parseRows(Z.csv(new TextDecoder().decode(buf)));
+      var text = new TextDecoder().decode(buf);
+      /* ملف محفوظ بترميز عربي قديم لا UTF-8 */
+      if (text.indexOf('\uFFFD') >= 0) { try { text = new TextDecoder('windows-1256').decode(buf); } catch (e) {} }
+      return Z.parseRows(Z.csv(text));
     });
   };
   S.zkImport = function () {
@@ -511,7 +515,8 @@
   document.addEventListener('change', function (e) {
     if (e.target.id !== 'zkfile' || !e.target.files[0]) return;
     UI.zkReadFile(e.target.files[0]).then(function (r) {
-      if (!r || !r.rows.length) return fail(['ما لقيت أعمدة «المبلغ» و«تاريخ الزكاة» في الملف.']);
+      if (!r) return fail(['ما لقيت عمود «المبلغ» في أول الملف. إذا العربي في الملف غير مقروء، احفظه CSV UTF-8 أو Excel.']);
+      if (!r.rows.length) return fail([r.bad ? 'لقيت العناوين، وما قدرت أقرأ أي صف. أول صف: ' + r.sample : 'لقيت العناوين، وما فيه صفوف تحتها.']);
       var seen = {}, names = [];
       r.rows.forEach(function (x) {
         var k = Z.normName(x.name); if (!k) return;
