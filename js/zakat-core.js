@@ -77,13 +77,13 @@
     var links = {}, out = [];
     files(state, 'zkpay').forEach(function (f) {
       if (f.opId) links[f.opId] = f;
-      else out.push({ id: f.id, date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', recipient: f.recipient || '', desc: f.desc || '', url: f.url || '', src: 'forms' });
+      else out.push({ id: f.id, date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', recipient: f.recipient || '', desc: f.desc || '', urls: f.urls || [], src: 'forms' });
     });
     (state.ops || []).forEach(function (o) {
       if (o.voided || o.kind !== 'expense') return;
       var l = links[o.id]; if (!l && !isZakatOp(state, o)) return;
       var back = (state.ops || []).reduce(function (t, x) { return x.kind === 'refund' && !x.voided && x.originalOpId === o.id ? t + x.amount : t; }, 0);
-      out.push({ id: l ? l.id : o.id, opId: o.id, date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', url: '', src: 'app' });
+      out.push({ id: l ? l.id : o.id, opId: o.id, date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', urls: [], src: 'app' });
     });
     return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   }
@@ -143,18 +143,25 @@
     var g = y + '-' + pad(a) + '-' + pad(b);
     return { date: g, hy: hijri(g).y };
   }
-  function findCol(head, names) {
-    for (var i = 0; i < names.length; i++) for (var j = 0; j < head.length; j++) if (normName(head[j]).indexOf(normName(names[i])) >= 0) return j;
+  /* قد يكون في الورقة جدولان: الأعمدة تُؤخذ من جوار «اسم الحالة» فقط */
+  function findCol(head, names, from, to) {
+    var lo = Math.max(0, from || 0), hi = Math.min(head.length - 1, to == null ? head.length - 1 : to), i, j;
+    for (i = 0; i < names.length; i++) for (j = lo; j <= hi; j++) if (normName(head[j]) === normName(names[i])) return j;
+    for (i = 0; i < names.length; i++) for (j = lo; j <= hi; j++) if (normName(head[j]).indexOf(normName(names[i])) >= 0) return j;
     return -1;
   }
+  function links(v) { return String(v || '').match(/https?:\/\/[^\s,،;"]+/g) || []; }
   function parseRows(rows) {
     var h = -1, i;
     for (i = 0; i < Math.min(rows.length, 5); i++) if (findCol(rows[i], ['المبلغ']) >= 0) { h = i; break; }
     if (h < 0) return null;
-    var head = rows[h], c = {
-      date: findCol(head, ['تاريخ الزكاة', 'تاريخ']), ts: findCol(head, ['Timestamp', 'طابع زمني', 'الطابع الزمني']), amount: findCol(head, ['المبلغ']),
-      name: findCol(head, ['اسم الحالة', 'الحالة']), recipient: findCol(head, ['اسم المستلم', 'المستلم']), url: findCol(head, ['وصف الحالة', 'صورة'])
+    var head = rows[h], a = findCol(head, ['اسم الحالة']), lo = a < 0 ? 0 : a - 3, hi = a < 0 ? null : a + 4;
+    var col = function (names) { return findCol(head, names, lo, hi); };
+    var c = {
+      date: col(['تاريخ الزكاة', 'تاريخ']), ts: col(['Timestamp', 'طابع زمني', 'الطابع الزمني']), amount: col(['المبلغ']),
+      name: col(['اسم الحالة', 'الحالة']), recipient: col(['اسم المستلم', 'المستلم']), url: col(['صورة وصف الحالة', 'صورة']), desc: col(['وصف الحالة'])
     };
+    if (c.desc === c.url) c.desc = -1;
     var body = rows.slice(h + 1), dmy = body.some(function (r) { var m = /^(\d{1,2})[\/-](\d{1,2})[\/-]\d{2,4}/.exec(latin(r[c.date] || r[c.ts] || '').trim()); return m && Number(m[1]) > 12; });
     var out = [], bad = 0;
     body.forEach(function (r) {
@@ -163,7 +170,8 @@
       var amount = parseFloat(latin(cell('amount')).replace(/[,\u066C\s]/g, ''));
       var d = parseDate(cell('date'), dmy) || parseDate(cell('ts'), dmy);
       if (!(amount > 0) || !d) { bad++; return; }
-      out.push({ date: d.date, hy: d.hy, amount: r2(amount), name: cell('name').replace(/\s+/g, ' '), recipient: cell('recipient'), url: /^https?:/.test(cell('url')) ? cell('url') : '', desc: /^https?:/.test(cell('url')) ? '' : cell('url') });
+      var urls = links(cell('url')), text = [cell('desc'), urls.length ? '' : cell('url')].filter(Boolean).join(' · ');
+      out.push({ date: d.date, hy: d.hy, amount: r2(amount), name: cell('name').replace(/\s+/g, ' '), recipient: cell('recipient'), urls: urls, desc: text });
     });
     return { rows: out, bad: bad, total: r2(out.reduce(function (t, x) { return t + x.amount; }, 0)) };
   }

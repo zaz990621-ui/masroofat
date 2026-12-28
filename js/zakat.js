@@ -406,7 +406,7 @@
     var R = function (k, v) { return v ? '<div class="row"><span class="l">' + k + '</span><span class="v">' + v + '</span></div>' : ''; };
     var opts = [{ v: '', t: 'بلا حالة' }].concat(all('zkcase').sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(function (c) { return { v: c.id, t: c.name }; }));
     var h = '<div class="zk-top"><b>' + f2(x.amount) + '</b></div>' + R('التاريخ', gdate(x.date) + ' · ' + ar(x.hy) + ' هـ') + UI.rowSel('الحالة', 'zkv_case', opts, x.caseId) + R('المستلم', esc(x.recipient)) + R('الوصف', esc(x.desc)) +
-      (x.url ? '<a class="item" href="' + esc(x.url) + '" target="_blank" rel="noopener"><span>صورة وصف الحالة في درايف</span>' + UI.ic('chev', 18) + '</a>' : '') +
+      x.urls.map(function (u, i) { return '<a class="item" href="' + esc(u) + '" target="_blank" rel="noopener"><span>ملف الحالة في درايف' + (x.urls.length > 1 ? ' ' + ar(i + 1) : '') + '</span>' + UI.ic('chev', 18) + '</a>'; }).join('') +
       (x.opId ? item('opDetail', { id: x.opId }, 'تفاصيل العملية', 'المرفقات والتعديل والإلغاء') : '<button class="item" data-act="zkPayDel" data-id="' + x.id + '"><span style="color:#b42318">حذف هذه الدفعة المستوردة</span></button>');
     return UI.page('دفعة', h);
   };
@@ -469,8 +469,14 @@
       var u = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
       if (u[0] === 0x50 && u[1] === 0x4b) return unzip(buf).then(function (parts) {
         var sheets = xlsxSheets(parts), i, r;
-        for (i = 0; i < sheets.length; i++) { r = Z.parseRows(sheets[i]); if (r && r.rows.length) return r; }
-        return null;
+        /* أكثر ورقة صفوفاً: الجدول الأساسي لا ورقة ردود الفورمز */
+        var best = null, top = 0;
+        for (i = 0; i < sheets.length; i++) {
+          r = Z.parseRows(sheets[i]); if (!r || !r.rows.length) continue;
+          var score = r.rows.filter(function (x) { return x.name; }).length;
+          if (!best || score > top) { best = r; top = score; }
+        }
+        return best;
       });
       return Z.parseRows(Z.csv(new TextDecoder().decode(buf)));
     });
@@ -534,7 +540,8 @@
           var rk = root(k); c = cases[rk];
           if (!c) { c = cases[rk] = { id: E.newId('zkc'), kind: 'zkcase', name: byKey[rk].name, reports: [], att: [], createdAt: new Date().toISOString() }; put(c); }
         }
-        UI.st.files.push({ id: 'zkp_f' + stamp + '_' + i, kind: 'zkpay', date: r.date, hy: r.hy, amount: r.amount, caseId: c ? c.id : '', recipient: r.recipient, desc: r.desc, url: r.url });
+        UI.st.files.push({ id: 'zkp_f' + stamp + '_' + i, kind: 'zkpay', date: r.date, hy: r.hy, amount: r.amount, caseId: c ? c.id : '', recipient: r.recipient, desc: r.desc, urls: r.urls });
+        if (c && r.desc && !c.desc) c.desc = r.desc;
       });
       return save();
     }).then(function () { UI.D = {}; UI.toast('استُوردت ' + ar(rows.length) + ' دفعة'); UI.back(); });
