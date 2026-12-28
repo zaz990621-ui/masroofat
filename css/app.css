@@ -389,3 +389,21 @@ label.pjta{display:flex;justify-content:space-between;margin:14px 0 6px}label.pj
 .attth.pjmini{display:block;flex:none;width:52px;height:52px;border-radius:10px}
 .row .v .rbal{font-size:12px;color:#8a93a5;font-weight:400}
 .chips.fw{flex-wrap:wrap}
+
+/* K27 بانتظار إجراء */
+.pa-sum{font-size:14px;color:#5b6475;margin:12px 0 2px}
+.pa-h{font-size:14px;font-weight:600;color:#5b6475;margin:18px 0 8px}.pa-h.tr{color:#1557b0}.pa-h.debt{color:#a12626}
+.pa-tr{background:#fff;border:2px solid #1557b0;border-radius:18px;padding:14px;margin-bottom:10px}
+.pa-amt{font-size:32px;font-weight:700;color:#14213d;direction:ltr;text-align:right}
+.pa-ft{display:grid;grid-template-columns:40px minmax(0,1fr);row-gap:6px;margin:8px 0;font-size:17px;color:#14213d;align-items:center}.pa-ft .k{color:#8b94a5}
+.pa-ft select.inl{font:inherit;color:#14213d;background:#e8f0fb;border:0;border-radius:10px;height:36px;padding:0 10px;max-width:100%}
+.pa-why{font-size:13px;color:#5b6475;margin-bottom:10px}.pa-tr .cta{width:100%;margin:0}
+.pa-card{background:#fff;border:1px solid #e6eaf1;border-radius:16px;padding:0 12px;margin-bottom:10px}
+.pa-row{display:flex;align-items:center;gap:8px}.pa-card.pa-row{padding:12px}
+.pa-txt{flex:1;min-width:0;font-size:16px;color:#14213d;line-height:1.5}.pa-txt small{display:block;font-size:13px;color:#5b6475}
+.mini.pa-pay{background:#fff;color:#a12626;border:1px solid #e3a6a6;flex:none}
+.pa-rem+.pa-rem{border-top:1px solid #eef1f6}
+.pa-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border:0;background:none;font:inherit;text-align:start;color:#14213d}
+.pa-main b{flex:none;font-size:14px;font-weight:600;color:#1557b0}.pa-ic{flex:none;display:flex;color:#a86a0a}
+.pa-more{flex:none;width:44px;height:44px;border:0;background:none;font-size:22px;color:#8b94a5}
+.pa-opts{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 12px}
