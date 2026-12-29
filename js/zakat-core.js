@@ -91,13 +91,13 @@
     var links = {}, out = [];
     files(state, 'zkpay').forEach(function (f) {
       if (f.opId) links[f.opId] = f;
-      else out.push({ id: f.id, owner: f.owner || 'me', date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', recipient: f.recipient || '', desc: f.desc || '', urls: f.urls || [], src: f.self ? 'self' : 'forms' });
+      else out.push({ id: f.id, owner: f.owner || 'me', date: f.date, hy: f.hy || hijri(f.date).y, amount: f.amount, caseId: f.caseId || '', rid: f.rid || '', recipient: f.recipient || '', desc: f.desc || '', urls: f.urls || [], src: f.self ? 'self' : 'forms' });
     });
     (state.ops || []).forEach(function (o) {
       if (o.voided || (o.kind !== 'expense' && o.kind !== 'loan')) return;
       var l = links[o.id]; if (!l && (o.kind !== 'expense' || !isZakatOp(state, o))) return;
       var back = (state.ops || []).reduce(function (t, x) { return x.kind === 'refund' && !x.voided && x.originalOpId === o.id ? t + x.amount : t; }, 0);
-      out.push({ id: l ? l.id : o.id, opId: o.id, owner: (l && l.owner) || 'me', date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', urls: [], src: 'app' });
+      out.push({ id: l ? l.id : o.id, opId: o.id, owner: (l && l.owner) || 'me', date: o.date, hy: hijri(o.date).y, amount: r2(o.amount - back), caseId: (l && l.caseId) || '', rid: (l && l.rid) || '', gift: !!(l && l.gift), recipient: (l && l.recipient) || o.supplier || '', desc: o.note || '', urls: [], src: 'app' });
     });
     return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   }

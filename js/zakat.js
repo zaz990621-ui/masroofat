@@ -298,19 +298,27 @@
   /* ---------- الحالات ---------- */
   function openReports() {
     var out = [];
-    all('zkcase').forEach(function (c) { (c.reports || []).forEach(function (r) { if (!reportPaid(r)) out.push({ c: c, r: r }); }); });
+    all('zkcase').forEach(function (c) { (c.reports || []).forEach(function (r) { if (repState(r) === 'new') out.push({ c: c, r: r }); }); });
     return out;
   }
-  function reportPaid(r) { if (r.selfPaid) return true; if (!r.opId) return false; var o = E.op(UI.st, r.opId); return !!(o && !o.voided); }
+  /* البلاغ فرصة إخراج لا التزام: «جديد» ثم «ساهمنا» (أول ما تنربط به دفعة) أو «ما ساهمنا» */
+  function repPays(r) { return Z.payments(UI.st).filter(function (p) { return p.rid === r.id; }); }
+  function repState(r) {
+    var o = r.opId && E.op(UI.st, r.opId);
+    if (r.selfPaid || (o && !o.voided) || repPays(r).length) return 'done';
+    return r.skipped ? 'skip' : 'new';
+  }
+  function hasNew(c) { return (c.reports || []).some(function (r) { return repState(r) === 'new'; }); }
   function paidBy() { var m = {}; Z.payments(UI.st).forEach(function (p) { if (!p.caseId) return; var x = m[p.caseId] || (m[p.caseId] = { n: 0, sum: 0, last: '' }); x.n++; x.sum += p.amount; if (p.date > x.last) x.last = p.date; }); return m; }
   S.zkCases = function () {
     var q = Z.normName(UI.D.zkq || ''), m = paidBy();
     var l = all('zkcase').filter(function (c) { return !q || Z.normName(c.name).indexOf(q) >= 0; }).sort(function (a, b) { return ((m[b.id] || {}).last || '') < ((m[a.id] || {}).last || '') ? -1 : 1; });
+    l.sort(function (a, b) { return (hasNew(b) ? 1 : 0) - (hasNew(a) ? 1 : 0); });
     var h = (all('zkcase').length > 8 ? '<input class="field" id="zkq" placeholder="ابحث بالاسم" value="' + esc(UI.D.zkq || '') + '" style="margin:6px 0">' : '') + '<div id="zklist">' + caseRows(l, m) + '</div>';
     return UI.page('الحالات', h, '<button class="cta" data-go="zkCaseEdit" data-p=\'{"id":""}\'>حالة جديدة</button>');
   };
   function caseRows(l, m) {
-    return l.map(function (c) { var x = m[c.id], open = (c.reports || []).filter(function (r) { return !reportPaid(r); }).length; return item('zkCase', { id: c.id }, esc(c.name), (x ? ar(x.n) + ' دفعة' : 'لا دفعات') + (open ? ' · بلاغ بانتظار الدفع' : ''), x ? f2(x.sum) : '—'); }).join('') || '<div class="empty">لا حالات بعد</div>';
+    return l.map(function (c) { var x = m[c.id], open = hasNew(c); return item('zkCase', { id: c.id }, esc(c.name), (x ? ar(x.n) + ' دفعة' : 'لا دفعات') + (open ? ' · بلاغ جديد' : ''), x ? f2(x.sum) : '—'); }).join('') || '<div class="empty">لا حالات بعد</div>';
   }
   document.addEventListener('input', function (e) {
     if (e.target.id !== 'zkq') return;
@@ -354,18 +362,27 @@
       R('الجوال', c.phone ? '<a href="tel:' + esc(UI.nd(c.phone)) + '" dir="ltr">' + esc(c.phone) + '</a>' : '') + R('العنوان', esc(c.address || '')) + R('إيجار البيت', c.rent ? f2(c.rent) : '') + R('عائلهم', esc(c.provider || '')) + thumbs(c.att || [], 'c:' + c.id);
     var reps = (c.reports || []).slice().reverse();
     if (reps.length) h += '<div class="sect">البلاغات</div>' + reps.map(function (r) {
-      var done = reportPaid(r);
-      return '<div class="zk-rep"><div class="zk-line"><span>' + esc(r.note || 'بلاغ') + '<small>' + gdate(r.date) + (done ? ' · دُفع' : ' · بانتظار الدفع') + '</small></span><b>' + (r.amount ? f2(r.amount) : '—') + '</b></div>' + thumbs(r.att || [], 'r:' + c.id + ':' + r.id) +
-        (done ? '' : '<div class="g2b"><button class="btn2" data-go="zkPay"' + pj({ cid: c.id, rid: r.id }) + '>ادفع</button><button class="btn2" data-act="zkRepDel" data-cid="' + c.id + '" data-rid="' + r.id + '">حذف البلاغ</button></div>') + '</div>';
+      var st = repState(r), got = repPays(r).reduce(function (t, x) { return t + x.amount; }, 0), o = r.opId && E.op(UI.st, r.opId);
+      if (!got && st === 'done' && o) got = o.amount;
+      var data = ' data-cid="' + c.id + '" data-rid="' + r.id + '"', go = ' data-go="zkPay"' + pj({ cid: c.id, rid: r.id });
+      var tag = st === 'done' ? '<span class="zk-badge ok">ساهمنا' + (got ? ' ' + f2(got) : '') + '</span>' : st === 'skip' ? '<span class="zk-badge off">ما ساهمنا</span>' : '<span class="zk-badge due">جديد</span>';
+      var btns = st === 'new' ? '<button class="btn2"' + go + '>ساهم</button><button class="btn2" data-act="zkRepSkip"' + data + '>ما نساهم</button>'
+        : st === 'skip' ? '<button class="btn2" data-act="zkRepSkip"' + data + '>رجّعه للجديد</button>' : '<button class="btn2"' + go + '>دفعة ثانية</button>';
+      return '<div class="zk-rep"><div class="zk-line"><span>' + esc(r.note || 'بلاغ') + '<small>' + gdate(r.date) + (r.amount ? ' · المذكور ' + f2(r.amount) : '') + '</small></span>' + tag + '</div>' + thumbs(r.att || [], 'r:' + c.id + ':' + r.id) +
+        '<div class="g2b">' + btns + '</div>' + (st === 'done' ? '' : '<button class="zk-link" data-act="zkRepDel"' + data + '>حذف البلاغ</button>') + '</div>';
     }).join('');
     h += '<div class="sect">الدفعات ' + (pays.length ? ar(pays.length) + ' · ' + f2(sum) : '') + '</div>' + (pays.map(payRow).join('') || '<div class="empty">لا دفعات بعد</div>');
     h += item('zkCaseEdit', { id: c.id }, 'تعديل بيانات الحالة');
     return UI.page(esc(c.name), h, '<button class="cta" data-go="zkPay"' + pj({ cid: c.id }) + '>دفعة</button><button class="cta sec" data-go="zkReport"' + pj({ cid: c.id }) + '>بلاغ جديد</button>');
   };
+  X.zkRepSkip = function (t) {
+    var c = byId(t.dataset.cid), r = c && (c.reports || []).filter(function (x) { return x.id === t.dataset.rid; })[0]; if (!r) return;
+    r.skipped = !r.skipped; save().then(UI.render);
+  };
   S.zkReport = function (p) {
     var c = byId(p.cid), D = UI.D; if (!c) return UI.page('بلاغ', '<div class="empty">غير موجودة</div>');
     if (D.zfor !== 'rp' + p.cid) UI.D = D = { zfor: 'rp' + p.cid, zkr_date: UI.today(), zkr_amount: '', zkr_note: '', zatt: [] };
-    var h = UI.err() + UI.rowText('المطلوب', 'zkr_note', D.zkr_note, 'مثال: فاتورة كهرباء') + field('المبلغ', 'zkr_amount', D.zkr_amount, 'اختياري') + UI.rowDate('تاريخ الإبلاغ', 'zkr_date', D.zkr_date) +
+    var h = UI.err() + UI.rowText('البلاغ', 'zkr_note', D.zkr_note, 'وش المطلوب، ومن أبلغك') + field('المبلغ المذكور', 'zkr_amount', D.zkr_amount, 'اختياري، للعلم') + UI.rowDate('تاريخ الإبلاغ', 'zkr_date', D.zkr_date) +
       '<div class="sect">المستند</div>' + thumbs(D.zatt, 'd') + addBtns('d');
     return UI.page('بلاغ: ' + esc(c.name), h, '<button class="cta" data-act="zkRepSave" data-cid="' + c.id + '">حفظ</button>');
   };
@@ -403,18 +420,23 @@
     var key = 'pay' + p.cid + (p.rid || ''), own = Z.owners(UI.st);
     if (D.zfor !== key) {
       var r = (c.reports || []).filter(function (x) { return x.id === p.rid; })[0];
-      UI.D = D = { zfor: key, zkp_who: 'me', zkp_by: 'me', zkp_amount: r && r.amount ? String(r.amount) : '', zkp_date: UI.today(), zkp_acc: reserveAcc(), zkp_rec: '', zkp_note: (r && r.note) || '', zatt: [] };
+      UI.D = D = { zfor: key, zkp_who: 'me', zkp_by: 'me', zkp_amount: '', zkp_date: UI.today(), zkp_acc: reserveAcc(), zkp_rec: '', zkp_note: (r && r.note) || '', zatt: [] };
     }
-    var split = D.zkp_who === '__split', other = !split && D.zkp_who !== 'me', self = other && D.zkp_by === 'self', h = UI.err();
+    var split = D.zkp_who === '__split', other = !split && D.zkp_who !== 'me', self = other && D.zkp_by === 'self', gift = D.zkp_by === 'gift', h = UI.err();
     if (own.length > 1) h += pick('زكاة مَن', 'zkp_who', own.map(function (id) { return { v: id, t: id === 'me' ? 'زكاتي' : owner(id) }; }).concat([{ v: '__split', t: 'أكثر من واحد' }]), D.zkp_who);
-    if (other) h += pick('من دفع', 'zkp_by', [{ v: 'me', t: 'أنا، ويرجع لي' }, { v: 'self', t: 'هو بنفسه' }], D.zkp_by);
+    var mineBy = [{ v: 'me', t: 'أنا، ويرجع لي' }, { v: 'gift', t: 'أنا، من مالي' }];
+    if (other) h += pick('من دفع', 'zkp_by', mineBy.concat([{ v: 'self', t: 'هو بنفسه' }]), D.zkp_by);
+    if (split) h += pick('اللي عن غيرك', 'zkp_by', mineBy, gift ? 'gift' : 'me');
+    var rp = (c.reports || []).filter(function (x) { return x.id === p.rid; })[0];
+    if (rp && rp.amount) h += '<div class="zk-note">المذكور في البلاغ ' + f2(rp.amount) + '، وادفع اللي تشوفه.</div>';
     if (split) h += own.map(function (id) { return field(id === 'me' ? 'زكاتي' : 'عن ' + esc(owner(id)), 'zkp_s_' + id, D['zkp_s_' + id]); }).join('');
     else h += field('المبلغ', 'zkp_amount', D.zkp_amount);
     h += UI.rowDate('تاريخ الدفع', 'zkp_date', D.zkp_date);
     if (!self) h += UI.rowSel('دفعت من', 'zkp_acc', UI.accOpts(null, true), D.zkp_acc);
     h += UI.rowText('استلم المبلغ', 'zkp_rec', D.zkp_rec, 'إيجار، وسيط، أو صاحب الحالة') + UI.rowText('ملاحظة', 'zkp_note', D.zkp_note, 'اختياري');
     if (!self) h += '<div class="sect">إثبات السداد</div>' + thumbs(D.zatt, 'd') + addBtns('d');
-    h += '<div class="zk-note">' + (self ? 'تنحسب في زكاته فقط، وما تمس حساباتك.' : other ? 'ما هي مصروف عليك: تنسجل سلفة عليه حتى يرجعها لك.' : split ? 'زكاتك مصروف على «العطاء»، وما عن غيرك سلفة عليه حتى يرجعها.' : 'تنحفظ مصروفاً على «العطاء» بوسم «زكاة» من الاحتياط، ولا تدخل ميزانية الشهري ولا السنوي.') + '</div>';
+    var back = 'ما هي مصروف عليك: تنسجل سلفة عليه حتى يرجعها لك.', free = 'مصروف عليك في «العطاء»، وتنحسب في زكاته هو. للبالغ لازم يدري ويوافق.';
+    h += '<div class="zk-note">' + (self ? 'تنحسب في زكاته فقط، وما تمس حساباتك.' : other ? (gift ? free : back) : split ? (gift ? 'الكل مصروف على «العطاء»، وكل واحد ينحسب له نصيبه.' : 'زكاتك مصروف على «العطاء»، وما عن غيرك سلفة عليه حتى يرجعها.') : 'تنحفظ مصروفاً على «العطاء» بوسم «زكاة» من الاحتياط، ولا تدخل ميزانية الشهري ولا السنوي.') + '</div>';
     return UI.page('دفعة: ' + esc(c.name), h, '<button class="cta" data-act="zkPaySave" data-cid="' + c.id + '" data-rid="' + (p.rid || '') + '">حفظ</button>');
   };
   document.addEventListener('change', function (e) {
@@ -423,18 +445,14 @@
   X.zkPaySave = function (t) {
     var D = UI.D, s = UI.st, list = payShares(D), rec = (D.zkp_rec || '').trim(), note = (D.zkp_note || '').trim(), cid = t.dataset.cid;
     if (!list.length) return fail(['اكتب المبلغ.']);
-    var done = function (opId) {
-      var c = byId(cid), rep = c && (c.reports || []).filter(function (x) { return x.id === t.dataset.rid; })[0];
-      if (rep) { if (opId) rep.opId = opId; else rep.selfPaid = true; }
-    };
+    var rid = t.dataset.rid || '', gift = D.zkp_by === 'gift';
     if (D.zkp_who !== 'me' && D.zkp_who !== '__split' && D.zkp_by === 'self') {
       var date = D.zkp_date || UI.today();
-      put({ id: E.newId('zkp'), kind: 'zkpay', self: true, owner: list[0].owner, date: date, hy: Z.hijri(date).y, amount: list[0].amount, caseId: cid, recipient: rec, desc: note });
-      done('');
+      put({ id: E.newId('zkp'), kind: 'zkpay', self: true, owner: list[0].owner, date: date, hy: Z.hijri(date).y, amount: list[0].amount, caseId: cid, rid: rid, recipient: rec, desc: note });
       return save().then(function () { UI.D = {}; UI.toast('تم الحفظ'); UI.back(); });
     }
     var mine = list.filter(function (x) { return x.owner === 'me'; })[0], tg = null, it = null;
-    if (mine) {
+    if (mine || gift) {
       it = zakatItem(); if (!it) return fail(['بند «العطاء» غير موجود.']);
       it.tags = it.tags || [];
       tg = it.tags.filter(function (x) { return x.name === 'زكاة'; })[0]; if (!tg) { tg = { id: E.newId('tg'), name: 'زكاة' }; it.tags.push(tg); }
@@ -443,8 +461,8 @@
     var lw = UI.lowBalance && UI.lowBalance(D.zkp_acc, total); if (lw && !confirm(lw)) return;
     var made = [];
     for (var i = 0; i < list.length; i++) {
-      var x = list[i], input = x.owner === 'me'
-        ? { kind: 'expense', itemId: it.id, amount: x.amount, date: D.zkp_date, accountId: D.zkp_acc, isExceptional: true, tagIds: [tg.id], supplier: rec || undefined, note: note || 'زكاة' }
+      var x = list[i], own = x.owner === 'me', input = own || gift
+        ? { kind: 'expense', itemId: it.id, amount: x.amount, date: D.zkp_date, accountId: D.zkp_acc, isExceptional: true, tagIds: [tg.id], supplier: rec || undefined, note: own ? note || 'زكاة' : ['زكاة عن ' + owner(x.owner) + ' من مالي', note].filter(Boolean).join(' · ') }
         : { kind: 'loan', amount: x.amount, date: D.zkp_date, accountId: D.zkp_acc, personId: x.owner, note: ['زكاة دفعتها عنه', (byId(cid) || {}).name, note].filter(Boolean).join(' · ') };
       var r = E.create(s, input); if (!r.ok) return fail(r.errors);
       made.push({ r: r, owner: x.owner });
@@ -453,15 +471,15 @@
     made.forEach(function (m, i) {
       var op = m.r.ops[0]; if (!i && (D.zatt || []).length) op.att = D.zatt.slice();
       E.commit(s, m.r); ops = ops.concat(m.r.ops); trs += m.r.transfers.length;
-      put({ id: E.newId('zkp'), kind: 'zkpay', opId: op.id, owner: m.owner, caseId: cid, recipient: rec });
+      put({ id: E.newId('zkp'), kind: 'zkpay', opId: op.id, owner: m.owner, caseId: cid, rid: rid, recipient: rec, gift: gift && m.owner !== 'me' });
     });
-    UI.sortOps(); done(ops[0].id);
+    UI.sortOps();
     UI.save({ ops: ops, transfers: 1, files: 1, items: 1 }).then(function () { UI.D = {}; UI.toast('تم الحفظ'); UI.back(); });
   };
 
   /* ---------- الدفعات ---------- */
   function payRow(p) {
-    return item('zkPayView', { id: p.id }, esc(caseName(p.caseId) || 'بلا حالة'), gdate(p.date) + (p.owner !== 'me' ? ' · عن ' + esc(owner(p.owner)) : '') + (p.recipient ? ' · ' + esc(p.recipient) : '') + (p.src === 'forms' ? ' · من الفورمز' : p.src === 'self' ? ' · دفعها بنفسه' : ''), f2(p.amount));
+    return item('zkPayView', { id: p.id }, esc(caseName(p.caseId) || 'بلا حالة'), gdate(p.date) + (p.owner !== 'me' ? ' · عن ' + esc(owner(p.owner)) : '') + (p.recipient ? ' · ' + esc(p.recipient) : '') + (p.src === 'forms' ? ' · من الفورمز' : p.src === 'self' ? ' · دفعها بنفسه' : p.gift ? ' · من مالك' : ''), f2(p.amount));
   }
   S.zkPays = function () {
     var l = Z.payments(UI.st), f = UI.D.zkf || '', h = '';
@@ -665,9 +683,6 @@
   var baseRem = UI.reminders;
   UI.reminders = function () {
     var out = baseRem.apply(this, arguments), dis = UI.st.settings.dismissed || {};
-    openReports().forEach(function (x) {
-      var k = 'zkr-' + x.r.id; if (!dis[k]) out.push({ key: k, text: 'زكاة: ' + x.c.name + (x.r.amount ? ' · ' + f2(x.r.amount) : ''), go: 'zkCase', p: { id: x.c.id } });
-    });
     Z.owners(UI.st).forEach(function (id) {
       if (id === 'me') return;
       var o = Z.owed(UI.st, id), k = 'zkl-' + id + '-' + Math.round(o.amount * 100);
