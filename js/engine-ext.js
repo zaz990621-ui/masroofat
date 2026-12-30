@@ -286,6 +286,7 @@
     if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
     var rec = { id: E.newId('close'), month: ym, expectedRemaining: pv.expected, book: pv.book, actualHoldings: pv.actual, settlement: pv.settlement, dailyRate: Number(nextRate), nextMonthDays: pv.nextDays, monthlyTransfer: pv.monthlyTransfer, closedAt: now, salary: R(sal), shortfall: rest < 0 ? R(-rest) : 0 };
     state.closes.push(rec);
+    rec.seal = E.makeSeal(state, 'm' + ym, last, closeAccounts(state).map(function (a) { return a.id; }), false, now);
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
 
@@ -361,3 +362,74 @@
   Object.assign(E, { fxCur: fxCur, fxState: fxState, fxToSar: fxToSar, targetBal: targetBal, potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closeAccounts: closeAccounts, closeBooks: closeBooks, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });
+
+/* ---- تثبيت الفترة المجرودة (الميثاق 6): رصيد يوم الجرد لا يتغير بما يُسجَّل بعده، والفرق يُقابَل بتسوية ---- */
+(function () {
+  'use strict';
+  var E = typeof module === 'object' && module.exports ? require('./engine.js') : self.Engine;
+  var C = E.cents, R = E.riyal;
+  var day = function (iso) { var d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function seals(state) {
+    var out = [];
+    (state.closes || []).forEach(function (c) { if (c.seal) out.push(c.seal); });
+    var y = (state.settings || {}).yearInv || {}; Object.keys(y).forEach(function (k) { if (y[k].seal) out.push(y[k].seal); });
+    return out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  /* رصيد الحسابات يوم الجرد: العمليات حتى تاريخه، والتحويلات المنفَّذة حتى تاريخه (أو راتب شهره المنفَّذ متأخراً)، دون ما استُثني */
+  function bookAt(state, s) {
+    return E.balances(Object.assign({}, state, {
+      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date) && s.ex.indexOf(o.id) < 0; }),
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0)); })
+    }));
+  }
+  function makeSeal(state, key, date, ids, inv, at) {
+    var ym = date.slice(0, 7), s = { key: key, date: date, at: at || new Date().toISOString(), inv: !!inv, late: [], open: [], ex: [], seen: [], acc: {} };
+    state.transfers.forEach(function (t) {
+      var next = (t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym);
+      if (next) { s.ex.push(t.id); return; }   /* مال الشهر الجديد ليس من رصيد الجرد */
+      if (t.status === 'pending') s.open.push(t.id);
+      else if (t.status === 'done' && t.reason === 'salary' && (t.doneDate || '') > date) s.late.push(t.id);
+    });
+    var b = bookAt(state, s); ids.forEach(function (id) { s.acc[id] = b[id] || 0; });
+    return s;
+  }
+  /* حركة تاريخها يوم الجرد نفسه وسُجلت بعده: لا يُعرف هل سبقت العدّ، فتُسأل */
+  function sealQuestions(state) {
+    var out = [];
+    seals(state).forEach(function (s) {
+      if (day(s.at) !== s.date) return;
+      var mine = function (a) { return a && a in s.acc; };
+      state.ops.forEach(function (o) {
+        if (o.voided || o.documentOnly || o.reseal || o.kind === 'settlement' || o.date !== s.date || !(o.createdAt > s.at) || s.seen.indexOf(o.id) >= 0) return;
+        if (o.kind === 'expense' && o.onCredit) return;
+        if (mine(o.accountId) || mine(o.fromAccountId) || mine(o.toAccountId)) out.push({ seal: s, id: o.id, amount: o.amount });
+      });
+      state.transfers.forEach(function (t) {
+        if (t.status !== 'done' || t.doneDate !== s.date || s.seen.indexOf(t.id) >= 0 || s.ex.indexOf(t.id) >= 0) return;
+        if (s.open.indexOf(t.id) >= 0 && (mine(t.fromAccountId) || mine(t.toAccountId))) out.push({ seal: s, id: t.id, amount: t.amount });
+      });
+    });
+    return out;
+  }
+  function sealAnswer(q, before) { q.seal.seen.push(q.id); if (!before) q.seal.ex.push(q.id); }
+  /* يعيد العمليات التي تغيّرت (تسويات التعديل) */
+  function reseal(state) {
+    var changed = [], keys = {}, now = new Date().toISOString();
+    var touch = function (o) { o.updatedAt = now; o.uploadedAt = ''; if (changed.indexOf(o) < 0) changed.push(o); };
+    var list = seals(state); list.forEach(function (s) { keys[s.key] = 1; });
+    state.ops.forEach(function (o) { if (o.reseal && !keys[o.reseal] && !o.voided) { o.voided = true; o.voidedAt = now; touch(o); } });
+    list.forEach(function (s) {
+      var b = bookAt(state, s);
+      Object.keys(s.acc).forEach(function (acc) {
+        var diff = s.acc[acc] - (b[acc] || 0); if (!diff) return;
+        var id = 'adj_' + s.key + '_' + acc, o = E.op(state, id);
+        var net = diff + (o && !o.voided ? o.sign * C(o.amount) : 0);
+        if (!o) { o = { id: id, kind: 'settlement', reseal: s.key, date: s.date, accountId: acc, note: 'تعديل التسوية: حركة سُجلت بعد الجرد', createdAt: now }; if (s.inv) o.inv = true; state.ops.push(o); }
+        o.sign = net < 0 ? -1 : 1; o.amount = R(Math.abs(net)); o.voided = !net; if (!net) o.voidedAt = now; else delete o.voidedAt;
+        touch(o);
+      });
+    });
+    return changed;
+  }
+  Object.assign(E, { seals: seals, bookAt: bookAt, makeSeal: makeSeal, sealQuestions: sealQuestions, sealAnswer: sealAnswer, reseal: reseal });
+})();

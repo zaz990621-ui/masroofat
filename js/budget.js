@@ -217,7 +217,7 @@
       var o = { id: E.newId('op'), kind: 'settlement', inv: true, amount: Math.abs(r.diff), sign: r.diff > 0 ? 1 : -1, date: date, accountId: r.id, note: 'تسوية جرد ' + date, createdAt: now, updatedAt: now, uploadedAt: '' };
       s.ops.push(o); r.opId = o.id; return o;
     });
-    set().yearInv = set().yearInv || {}; set().yearInv[T] = { date: date, at: now, rows: rows };
+    set().yearInv = set().yearInv || {}; set().yearInv[T] = { date: date, at: now, rows: rows, seal: E.makeSeal(s, 'y' + T, date, rows.map(function (r) { return r.id; }), true, now) };
     UI.sortOps(); UI.save({ ops: ops, settings: 1 }).then(function () { UI.toast('اعتُمد الجرد'); UI.cur.err = null; UI.render(); });
   };
   UI.extra.yearInvUndo = function (t) {

@@ -455,6 +455,13 @@ var A = {
   var baseSave = UI.save;
   UI.save = function (opts) {
     opts = opts || {};
+    if (opts.ops || opts.transfers || opts.accounts || opts.all) {
+      try {
+        E.sealQuestions(UI.st).forEach(function (q) { E.sealAnswer(q, confirm('حركة بمبلغ ' + q.amount + ' تاريخها يوم الجرد.\nصارت قبل ما تعدّ الرصيد؟\n\nموافق = قبل العدّ\nإلغاء = بعده')); opts.settings = 1; opts.closes = 1; });
+        var adj = E.reseal(UI.st);
+        if (adj.length) { opts.ops = (opts.ops || []).concat(adj); UI.sortOps(); setTimeout(function () { UI.toast('الشهر مجرود: تعدّلت التسوية ورصيد الجرد ثابت'); }, 900); }
+      } catch (e) { console.error(e); }
+    }
     if (opts.ops && opts.ops.length) { try { if (UI.refreshCloses(opts.ops) > 0) opts.settings = 1; } catch (e) { } }
     return baseSave.call(this, opts);
   };
