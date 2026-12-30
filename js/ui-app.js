@@ -84,7 +84,8 @@
     var lm = /^(ld|ltx)_(\d+)$/.exec(el.id);
     if (lm && UI.lineSugHtml) { var it0 = E.item(UI.st, UI.D.itemId), box = document.getElementById((lm[1] === 'ld' ? 'lsug_' : 'tsug_') + lm[2]); if (box && it0) box.innerHTML = lm[1] === 'ld' ? UI.lineSugHtml(it0, lm[2], el.value) : UI.tagSugHtml(it0, lm[2], el.value); return; }
     if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml && !UI.D.onCredit) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
-    if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id)) rerenderKeep();
+    if (/^cma_/.test(el.id)) UI.cur.err = null;
+    if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id) || /^cma_/.test(el.id)) rerenderKeep();
   });
   document.addEventListener('change', function (e) {
     var el = e.target; if (!el.id) return;
@@ -308,13 +309,14 @@ var A = {
       E.jarCancel(UI.st, t.dataset.id); UI.save({ jars: 1, transfers: 1 }).then(function () { UI.render(); });
     },
     doClose: function () {
-      var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب «الموجود فعلاً»']);
+      var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب الموجود فعلاً في كل حساب (الفاضي 0)']);
       if (UI.today() < D.cmFor + '-' + String(E.daysInMonth(D.cmFor)).padStart(2, '0')) return fail(['لا يُقفل الشهر قبل آخر يوم فيه.']);
       if (!(UI.pf(D.cmsal) > 0) && !(s.settings.salary > 0)) return fail(['اكتب الراتب.']);
-      var pv = E.closePreview(s, D.cmFor, UI.pf(D.cmactual), UI.pf(D.cmrate) || 0);
+      var by = UI.cmBy(s).map, pv = E.closePreview(s, D.cmFor, by, UI.pf(D.cmrate) || 0);
+      if (pv.salaryPending.length) return fail(['فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.']);
       if (!confirm('إقفال ' + UI.monthName(D.cmFor) + '؟\nتسوية ' + pv.settlement + ' · تحويل الشهري ' + pv.monthlyTransfer + '\nلا يُعاد فتح الشهر بعد الإقفال.')) return;
       var sal = UI.pf(D.cmsal) || 0; if (sal) s.settings.salary = sal;
-      var r = E.closeMonth(s, D.cmFor, UI.pf(D.cmactual), UI.pf(D.cmrate), sal); if (!r.ok) return fail(r.errors);
+      var r = E.closeMonth(s, D.cmFor, by, UI.pf(D.cmrate), sal); if (!r.ok) return fail(r.errors);
       UI.sortOps(); UI.save({ ops: r.ops, transfers: 1, closes: 1, settings: 1 }).then(function () { UI.go('closeTransfers', { m: D.cmFor }); });
     },
     saveMoney: function () {

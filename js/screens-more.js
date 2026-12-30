@@ -153,6 +153,11 @@
   };
 
   /* ---------- إقفال الشهر ---------- */
+  /* المبالغ المكتوبة لكل حساب في شاشة الإقفال */
+  UI.cmBy = function (s) {
+    var map = {}, all = true; E.closeAccounts(s).forEach(function (a) { var v = UI.D['cma_' + a.id]; if (v == null || v === '' || isNaN(UI.pf(v))) all = false; map[a.id] = UI.pf(v) || 0; });
+    return { map: map, all: all };
+  };
   S.closeMonth = function (p) {
     var s = UI.st, D = UI.D; if (D.cmFor == null) {
       var ym = (p && p.m) || UI.closeDue() || E.monthOf(UI.today());
@@ -162,15 +167,16 @@
     var ym2 = D.cmFor, cl = E.closeOf(s, ym2), h = '<div class="seg"><button data-cmshift="-1">الشهر السابق</button><button data-cmshift="1">الشهر التالي</button></div>';
     var N = E.daysInMonth(ym2), dn = E.dailyNumber(s, ym2 + '-' + String(N).padStart(2, '0'));
     if (cl) {
-      h += '<div class="card"><b>' + UI.monthName(ym2) + ' مُقفل</b><div style="font-size:14px;color:#5b6475">المتوقع ' + f0(cl.expectedRemaining) + ' · الفعلي ' + f0(cl.actualHoldings) + ' · تسوية ' + f0(cl.settlement) + '</div></div><button class="cta sec" data-go="closeTransfers" data-p=\'{"m":"' + ym2 + '"}\'>تحويلات الراتب</button>';
+      h += '<div class="card"><b>' + UI.monthName(ym2) + ' مُقفل</b><div style="font-size:14px;color:#5b6475">' + (cl.book != null ? 'الدفتر ' + f2(cl.book) : 'المتوقع ' + f0(cl.expectedRemaining)) + ' · الفعلي ' + f0(cl.actualHoldings) + ' · تسوية ' + f0(cl.settlement) + '</div></div><button class="cta sec" data-go="closeTransfers" data-p=\'{"m":"' + ym2 + '"}\'>تحويلات الراتب</button>';
       return UI.page('إقفال ' + UI.monthName(ym2), h);
     }
     if (!dn.ok) return UI.page('إقفال الشهر', h + '<div class="empty">حدّد الرقم اليومي لهذا الشهر من الإعدادات أولاً</div>');
-    var pv = UI.closePv = E.closePreview(s, ym2, UI.pf(D.cmactual) || 0, UI.pf(D.cmrate) || 0);
+    var by = UI.cmBy(s), pv = UI.closePv = E.closePreview(s, ym2, by.map, UI.pf(D.cmrate) || 0);
+    D.cmactual = by.all ? String(pv.actual) : '';
     h += '<div class="card"><div style="font-size:14px;color:#5b6475">المتبقي المتوقع</div><div class="amount" style="padding:0;font-size:40px">' + f0(dn.remaining) + '</div><div style="font-size:13px;color:#5b6475;text-align:center">صُرف ' + f0(dn.spent) + ' من ' + f0(dn.ceiling) + ' · يومية ' + f0(dn.rate) + ' × ' + N + ' يوماً</div></div>';
     var pg = E.potGap ? E.potGap(s, ym2) : null;
     if (pg && pg.ok) {
-      h += '<button class="item" data-act="toggleGap"><span>من أين الفرق؟<div class="s">وعاء الشهري الآن ' + f2(pg.actual) + ' · المتوقع ' + f2(pg.expected) + ' · الفرق ' + (pg.gap > 0 ? '+' : '') + f2(pg.gap) + '</div></span>' + UI.ic(D.showGap ? 'prev' : 'chev', 18) + '</button>';
+      h += '<button class="item" data-act="toggleGap"><span>المقارنة بالمتوقع<div class="s">وعاء الشهري الآن ' + f2(pg.actual) + ' · المتوقع ' + f2(pg.expected) + ' · الفرق ' + (pg.gap > 0 ? '+' : '') + f2(pg.gap) + '</div></span>' + UI.ic(D.showGap ? 'prev' : 'chev', 18) + '</button>';
       if (D.showGap) {
         var sg = function (v) { return (v > 0 ? '+' : '') + f2(v); }, row = function (r) { return '<' + (r.opId ? 'button data-go="opDetail" data-p=\'{"id":"' + r.opId + '"}\'' : 'div') + ' class="item"><span>' + esc(r.label) + '</span><b class="amt">' + sg(r.amount) + '</b></' + (r.opId ? 'button' : 'div') + '>'; };
         var first = pg.rows.filter(function (r) { return r.label.indexOf('رصيد الوعاء أول الشهر') === 0; }), rest = pg.rows.filter(function (r) { return first.indexOf(r) < 0; });
@@ -182,14 +188,19 @@
           if (D.showGapAll) h += rest.map(row).join('');
         }
         if (!first.length && !rest.length) h += '<div class="empty">لا فرق</div>';
-        h += '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. الفرق هو ما يسجّله الإقفال تسوية.</div>';
+        h += '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. هذا تفسير للمقارنة بالمتوقع، وليس هو التسوية.</div>';
       }
     }
     if (ym2.slice(5) === '12' && !UI.budgetLocked(Number(ym2.slice(0, 4)) + 1)) h += '<div class="err" style="margin:8px 0">اقفل ميزانية ' + (Number(ym2.slice(0, 4)) + 1) + ' أولاً، عشان تطلع تحويلات الراتب بقسطها.</div>';
-    h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
-    if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
+    if (pv.salaryPending.length) h += '<div class="err" style="margin:8px 0">فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.</div>';
+    h += '<div style="font-size:14px;font-weight:700;margin:10px 0 2px">الموجود فعلاً في كل حساب</div><div style="font-size:12px;color:#8b94a5;margin:0 0 4px">رصيده آخر يوم في الشهر، دون الراتب الجديد. الحساب الفاضي اكتب 0.</div>';
+    h += pv.rows.map(function (r) {
+      var v = D['cma_' + r.id], has = v != null && v !== '', d = has ? E.cents(UI.pf(v)) - E.cents(r.book) : 0;
+      return numRow(esc(r.name), 'cma_' + r.id, v || '', '') + '<div style="font-size:12px;color:' + (has && d ? '#b45309' : '#8b94a5') + ';margin:0 0 6px">الدفتر ' + f2(r.book) + (has ? (d ? ' · الفرق ' + (d > 0 ? '+' : '') + f2(E.riyal(d)) : ' · مطابق') : '') + '</div>';
+    }).join('');
+    if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f2(pv.settlement) + '</b><div>' + (!pv.diffs.length ? 'كل الحسابات مطابقة' : 'تُسجَّل على كل حساب بفرقه') + '</div></div>';
     h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);
-    if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + (pv.tripSupport > 0 ? ' + ' + f0(pv.tripSupport) + ' دعم أيام الرحلة' : '') + '</div></div>';
+    if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + (pv.pendingIn ? ' − تعويضات جاية ' + f2(pv.pendingIn) : '') + (pv.pendingOut ? ' + تعويضات طالعة ' + f2(pv.pendingOut) : '') + (pv.tripSupport > 0 ? ' + ' + f0(pv.tripSupport) + ' دعم أيام الرحلة' : '') + '</div></div>';
     if (pv.tripSupport > 0) {
       var tpend = 0; (UI.st.transfers || []).forEach(function (x) { if (x.status === 'pending' && x.reason === 'reimburse') { var so = E.op(UI.st, x.sourceOpId); if (so && so.fileId && so.tripCharge) tpend += x.amount; } });
       h += '<div class="impact"><b>دعم أيام الرحلة ' + f0(pv.tripSupport) + '</b><div>يُحوَّل من الشهري إلى «السفر»' + (tpend > 0 ? '، وتعويضات رحلات معلّقة ' + f0(tpend) + ' (الصافي ' + f0(tpend - pv.tripSupport) + ')' : '') + '</div></div>';

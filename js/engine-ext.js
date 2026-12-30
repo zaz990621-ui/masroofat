@@ -217,29 +217,54 @@
 
   /* ---------- إقفال الشهر ---------- */
   function closeOf(state, ym) { return (state.closes || []).filter(function (c) { return c.month === ym; })[0]; }
+  /* حسابات وعاء الشهري التي تُجرد عند الإقفال (حسابات العملات خارجها) */
+  function closeAccounts(state) { return state.accounts.filter(function (a) { return a.pot === 'monthly' && !(a.cur && a.cur !== 'SAR') && !a.archived; }); }
+  /* رصيد الدفتر لكل حساب في آخر يوم من الشهر، وما هو في الطريق منه أو إليه، وتحويلات راتب لم تُنفَّذ */
+  function closeBooks(state, ym) {
+    var last = ym + '-' + String(E.daysInMonth(ym)).padStart(2, '0');
+    var done = function (t) { return t.status === 'done' && ((t.doneDate || t.date || '') <= last || (t.reason === 'salary' && t.forMonth <= ym)); };
+    var b = E.balances(Object.assign({}, state, { ops: state.ops.filter(function (o) { return !o.date || o.date <= last; }), transfers: state.transfers.filter(function (t) { return t.status !== 'done' || done(t); }) }));
+    var ids = {}; state.accounts.forEach(function (a) { if (a.pot === 'monthly') ids[a.id] = 1; });
+    var inC = 0, outC = 0, salary = [];
+    state.transfers.forEach(function (t) {
+      var open = (t.status === 'pending' || (t.status === 'done' && !done(t))) && !(t.date && t.date > last);
+      if (!open) return;
+      if (t.reason === 'salary') { if (t.status === 'pending' && t.forMonth <= ym && (ids[t.toAccountId] || ids[t.fromAccountId])) salary.push(t); return; }
+      if (ids[t.toAccountId] && !ids[t.fromAccountId]) inC += C(t.amount);
+      if (ids[t.fromAccountId] && !ids[t.toAccountId]) outC += C(t.amount);
+    });
+    var rows = closeAccounts(state).map(function (a) { return { id: a.id, name: a.name, book: R(b[a.id] || 0) }; });
+    var total = 0; Object.keys(ids).forEach(function (k) { total += b[k] || 0; });
+    return { rows: rows, total: R(total), pendingIn: R(inC), pendingOut: R(outC), salaryPending: salary };
+  }
+  /* actualHoldings: رقم (مجموع) أو {معرّف الحساب: الموجود} */
   function closePreview(state, ym, actualHoldings, nextRate) {
     var N = E.daysInMonth(ym), last = ym + '-' + (N < 10 ? '0' : '') + N;
     var dn = E.dailyNumber(state, last);
     if (!dn.ok) return { ok: false, errors: ['لا رقم يومي لهذا الشهر'] };
     var p = ym.split('-').map(Number), ny = p[1] === 12 ? p[0] + 1 : p[0], nm = p[1] === 12 ? 1 : p[1] + 1;
     var nym = ny + '-' + (nm < 10 ? '0' : '') + nm, ndays = E.daysInMonth(nym);
-    var expected = C(dn.remaining), actual = C(actualHoldings), diff = actual - expected;
+    var bk = closeBooks(state, ym), by = actualHoldings && typeof actualHoldings === 'object' ? actualHoldings : null, diffs = [], actual = 0, diff = 0;
+    if (by) bk.rows.forEach(function (r) { var d = C(by[r.id]) - C(r.book); actual += C(by[r.id]); diff += d; if (d) diffs.push({ id: r.id, c: d }); });
+    else { actual = C(actualHoldings); diff = actual - C(bk.total); if (diff) diffs.push({ id: E.mainAccount(state, 'monthly'), c: diff }); }
     var sup = C(dn.tripSupport || 0);   /* دعم أيام الرحلة يخرج من الشهري إلى «السفر»، فلا يحتسب من الموجود للشهر القادم */
-    var need = C(nextRate) * ndays, monthlyTransfer = need - (actual - sup);
-    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(expected), actual: R(actual), settlement: R(diff), nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0, tripSupport: R(sup) };
+    var usable = actual + C(bk.pendingIn) - C(bk.pendingOut);
+    var need = C(nextRate) * ndays, monthlyTransfer = need - (usable - sup);
+    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(C(dn.remaining)), book: R(actual - diff), actual: R(actual), settlement: R(diff), diffs: diffs, pendingIn: bk.pendingIn, pendingOut: bk.pendingOut, salaryPending: bk.salaryPending, rows: bk.rows, nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0, tripSupport: R(sup) };
   }
   function closeMonth(state, ym, actualHoldings, nextRate, salary) {
     if (closeOf(state, ym)) return { ok: false, errors: ['الشهر مُقفل سابقاً'] };
     var pv = closePreview(state, ym, actualHoldings, nextRate);
     if (!pv.ok) return pv;
     if (!(Number(nextRate) > 0)) return { ok: false, errors: ['اكتب اليومية للشهر القادم'] };
+    if (pv.salaryPending.length) return { ok: false, errors: ['فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.'] };
     var now = new Date().toISOString(), last = ym + '-' + String(E.daysInMonth(ym)).padStart(2, '0');
     var card = E.mainAccount(state, 'monthly');
     var setOps = [];
-    if (C(pv.settlement) !== 0) {
-      var o = { id: E.newId('op'), kind: 'settlement', amount: Math.abs(pv.settlement), sign: pv.settlement > 0 ? 1 : -1, date: last, accountId: card, note: 'تسوية إقفال ' + ym, createdAt: now, updatedAt: now, uploadedAt: '' };
+    pv.diffs.forEach(function (d) {
+      var o = { id: E.newId('op'), kind: 'settlement', amount: R(Math.abs(d.c)), sign: d.c > 0 ? 1 : -1, date: last, accountId: d.id, note: 'تسوية إقفال ' + ym, createdAt: now, updatedAt: now, uploadedAt: '' };
       state.ops.push(o); setOps.push(o);
-    }
+    });
     state.settings.dailyRates[pv.nextMonth] = Number(nextRate);
     // تحويلات الراتب
     var tr = [], mk = function (to, v, label, extra) { if (v > 0) { var t = Object.assign({ id: E.newId('tr'), amount: R(C(v)), fromAccountId: null, toAccountId: to, reason: 'salary', label: label, sourceOpId: null, status: 'pending', doneDate: null, date: last, forMonth: pv.nextMonth }, extra || {}); tr.push(t); state.transfers.push(t); } };
@@ -259,7 +284,7 @@
     var toRes = rest, toFut = 0;
     if (cap > 0 && rest > 0) { var room = Math.max(0, cap - resBal); if (rest > room) { toRes = room; toFut = rest - room; } }
     if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
-    var rec = { id: E.newId('close'), month: ym, expectedRemaining: pv.expected, actualHoldings: pv.actual, settlement: pv.settlement, dailyRate: Number(nextRate), nextMonthDays: pv.nextDays, monthlyTransfer: pv.monthlyTransfer, closedAt: now, salary: R(sal), shortfall: rest < 0 ? R(-rest) : 0 };
+    var rec = { id: E.newId('close'), month: ym, expectedRemaining: pv.expected, book: pv.book, actualHoldings: pv.actual, settlement: pv.settlement, dailyRate: Number(nextRate), nextMonthDays: pv.nextDays, monthlyTransfer: pv.monthlyTransfer, closedAt: now, salary: R(sal), shortfall: rest < 0 ? R(-rest) : 0 };
     state.closes.push(rec);
     return { ok: true, record: rec, transfers: tr, preview: pv, ops: setOps };
   }
@@ -333,6 +358,6 @@
     return t;
   }
 
-  Object.assign(E, { fxCur: fxCur, fxState: fxState, fxToSar: fxToSar, targetBal: targetBal, potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
+  Object.assign(E, { fxCur: fxCur, fxState: fxState, fxToSar: fxToSar, targetBal: targetBal, potGap: potGap, jarPurge: jarPurge, trPurge: trPurge, jarBalance: jarBalance, jarContrib: jarContrib, jarDrawn: jarDrawn, jarClose: jarClose, jarFinish: jarFinish, purchaseFromProjectJar: purchaseFromProjectJar, jarInfo: jarInfo, jars: jars, jarDeposit: jarDeposit, jarCreate: jarCreate, jarCancel: jarCancel, purchaseFromJar: purchaseFromJar, closeOf: closeOf, closeAccounts: closeAccounts, closeBooks: closeBooks, closePreview: closePreview, closeMonth: closeMonth, audit: audit });
   return E;
 });
