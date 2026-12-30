@@ -49,19 +49,18 @@
     }
     var D = draft(T), inst = D.installment !== '' ? D.installment : (set().annualTransfer || '');
     h += '<div class="card" style="font-size:14px;color:#5b6475">الخطوات: (1) وثّق موجودات الأوعية، (2) اكتب ميزانية كل بند والقسط، (3) اعتمد وأقفل. بعد القفل لا تُعدَّل، وتبقى ميزانيات ' + P + ' ومصروفها محفوظة للمقارنة.</div>';
-    var invDate = D.invDate || UI.today(), nDiff = 0, nEnt = 0;
+    var eve = P + '-12-31', invDate = D.invDate || (UI.today() > eve ? eve : UI.today()), nDiff = 0, nEnt = 0;
     h += '<div class="sect">1 · جرد الأوعية</div><div style="font-size:13px;color:#5b6475;margin:0 0 6px">اكتب الرصيد الفعلي لكل حساب. «اعتماد الجرد» يسجّل كل فرق عملية تسوية ظاهرة بتاريخ الجرد، فيطابق الدفتر الواقع وتبدأ السنة التالية من أرصدة حقيقية. التسوية ليست مصروفاً ولا تدخل الميزانية ولا رقم اليوم.</div>';
     h += UI.rowDate('تاريخ الجرد', 'bi_date', invDate);
     invAccounts().forEach(function (a) {
       var app = E.riyal(b[a.id] || 0), val = D.inventory[a.id] != null ? D.inventory[a.id] : '', d = val === '' ? null : E.riyal(E.cents(val) - E.cents(app));
       if (d != null) { nEnt++; if (Math.abs(d) > 0.004) nDiff++; }
-      h += '<div class="row"><span class="l">' + esc(a.name) + '<small>' + (POT[a.pot] || '') + ' · في التطبيق ' + f2(app) + (d == null ? '' : (Math.abs(d) < 0.005 ? ' · مطابق' : ' · الفرق ' + f2(d))) + '</small></span><input class="inl" id="bi_' + a.id + '" inputmode="decimal" style="direction:ltr;width:38%" value="' + esc(val) + '" placeholder="الفعلي"></div>';
+      h += '<div class="row"><span class="l">' + esc(a.name) + '<small>' + (POT[a.pot] || '') + ' · في التطبيق ' + f2(app) + '<span id="bn_' + a.id + '">' + diffNote(d) + '</span></small></span><input class="inl" id="bi_' + a.id + '" inputmode="decimal" style="direction:ltr;width:38%" value="' + esc(val) + '" placeholder="الفعلي"></div>';
     });
     var rc = receivables();
     if (rc.length) h += '<div class="card" style="font-size:14px"><b>مستحق على الناس: ' + f2(rc.reduce(function (t, r) { return t + r.v; }, 0)) + '</b><div style="color:#5b6475;margin-top:4px">' + rc.map(function (r) { return esc(r.name) + ' ' + f2(r.v); }).join(' · ') + '</div><div style="font-size:12.5px;color:#5b6475;margin-top:4px">لا يُجرد: ينتقل للسنة التالية كما هو، وما خرج من «وعاء السلف» ظاهر في رصيده أعلاه.</div></div>';
     if (D.invDone) h += '<div class="card" style="font-size:14px"><b>اعتُمد الجرد بتاريخ ' + esc(D.invDone.date) + '</b><div style="color:#5b6475;margin-top:4px">' + D.invDone.rows.map(function (r) { return esc(r.name) + ' ' + (r.diff > 0 ? '+' : '') + f2(r.diff); }).join(' · ') + '</div></div>';
-    if (nDiff) h += '<button class="cta sec" data-act="bwInv">اعتماد الجرد وتسوية ' + nDiff + (nDiff === 1 ? ' فرق' : ' فروق') + '</button>';
-    else if (nEnt) h += '<div style="font-size:13px;color:#1a8f5a;margin:6px 0">الدفتر يطابق الفعلي في كل ما أدخلت.</div>';
+    h += '<div id="bw_act">' + invAction(nDiff, nEnt) + '</div>';
     h += '<div class="sect">2 · ميزانية ' + T + '</div>' + UI.rowText('القسط الشهري للسنوي', 'bd_inst', inst, 'مثال: 8000', '', 'decimal');
     var itot = 0; annualItems().forEach(function (i) { var v = UI.pf(D.items[i.id]); itot += isNaN(v) ? 0 : v; });
     var ann = Math.round(UI.pf(inst) * 12 * 100) / 100; if (isNaN(ann)) ann = 0;
@@ -75,6 +74,25 @@
     h += moveRow();
     return UI.page('إعداد ميزانية ' + T, h, '<button class="cta sec" data-act="bwSave">حفظ المسودة</button><button class="cta" data-act="bwLock">اعتماد وقفل ميزانية ' + T + '</button>');
   };
+  function diffNote(d) { return d == null || isNaN(d) ? '' : (Math.abs(d) < 0.005 ? ' · مطابق' : ' · الفرق ' + f2(d)); }
+  function invAction(nDiff, nEnt) {
+    if (nDiff) return '<button class="cta sec" data-act="bwInv">اعتماد الجرد وتسوية ' + nDiff + (nDiff === 1 ? ' فرق' : ' فروق') + '</button>';
+    return nEnt ? '<div style="font-size:13px;color:#1a8f5a;margin:6px 0">الدفتر يطابق الفعلي في كل ما أدخلت.</div>' : '';
+  }
+  /* ما يُكتب في نافذة الميزانية يدخل المسودة فوراً، فلا يضيع بتغيير التاريخ أو الخروج، ويظهر الفرق وزر الاعتماد أثناء الكتابة.
+     التقاط (capture) ليسبق إعادة الرسم عند تغيير التاريخ. */
+  function liveDraft(e) {
+    var id = e.target && e.target.id; if (!id || !/^(bi_|bd_)/.test(id) || !document.getElementById('bi_date')) return;
+    var T = UI.budgetTarget(), D = readDraft(T), b = E.balances(UI.st), nDiff = 0, nEnt = 0;
+    invAccounts().forEach(function (a) {
+      var v = D.inventory[a.id], d = v == null || v === '' ? null : E.riyal(E.cents(UI.pf(v)) - (b[a.id] || 0)), n = document.getElementById('bn_' + a.id);
+      if (d != null && !isNaN(d)) { nEnt++; if (Math.abs(d) > 0.004) nDiff++; }
+      if (n) n.textContent = diffNote(d);
+    });
+    var box = document.getElementById('bw_act'); if (box) box.innerHTML = invAction(nDiff, nEnt);
+    if (e.type === 'change') UI.save({ settings: 1 });
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('input', liveDraft, true); document.addEventListener('change', liveDraft, true); }
   function readDraft(T) {
     var D = draft(T);
     D.installment = el('bd_inst').trim();
