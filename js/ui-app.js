@@ -457,7 +457,7 @@ var A = {
     opts = opts || {};
     if (opts.ops || opts.transfers || opts.accounts || opts.all) {
       try {
-        E.sealQuestions(UI.st).forEach(function (q) { E.sealAnswer(q, confirm('حركة بمبلغ ' + q.amount + ' تاريخها يوم الجرد.\nصارت قبل ما تعدّ الرصيد؟\n\nموافق = قبل العدّ\nإلغاء = بعده')); opts.settings = 1; opts.closes = 1; });
+        var qs, q; while ((qs = E.sealQuestions(UI.st)).length) { q = qs[0]; E.sealAnswer(q, confirm((q.transfer ? 'تحويل بمبلغ ' + q.amount + (q.label ? ' · ' + q.label : '') + '\nنفّذته في البنك قبل ما تكتب رصيد ' : 'حركة بمبلغ ' + q.amount + '\nصارت قبل ما تكتب رصيد ') + (q.seal.inv ? 'الجرد' : 'إقفال ' + UI.monthName(q.seal.date.slice(0, 7))) + '؟\n\nموافق = قبله\nإلغاء = بعده')); opts.settings = 1; opts.closes = 1;  }
         var adj = E.reseal(UI.st);
         if (adj.length) { opts.ops = (opts.ops || []).concat(adj); UI.sortOps(); setTimeout(function () { UI.toast('الشهر مجرود: تعدّلت التسوية ورصيد الجرد ثابت'); }, 900); }
       } catch (e) { console.error(e); }

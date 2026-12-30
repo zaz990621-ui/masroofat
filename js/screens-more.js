@@ -193,7 +193,7 @@
     }
     if (ym2.slice(5) === '12' && !UI.budgetLocked(Number(ym2.slice(0, 4)) + 1)) h += '<div class="err" style="margin:8px 0">اقفل ميزانية ' + (Number(ym2.slice(0, 4)) + 1) + ' أولاً، عشان تطلع تحويلات الراتب بقسطها.</div>';
     if (pv.salaryPending.length) h += '<div class="err" style="margin:8px 0">فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.</div>';
-    h += '<div style="font-size:14px;font-weight:700;margin:10px 0 2px">الموجود فعلاً في كل حساب</div><div style="font-size:12px;color:#8b94a5;margin:0 0 4px">رصيده آخر يوم في الشهر، دون الراتب الجديد. الحساب الفاضي اكتب 0.</div>';
+    h += '<div style="font-size:14px;font-weight:700;margin:10px 0 2px">الموجود فعلاً في كل حساب</div><div style="font-size:12px;color:#8b94a5;margin:0 0 4px">' + (pv.late ? 'رصيده الحين كما تشوفه' : 'رصيده آخر يوم في الشهر') + '، دون الراتب الجديد. الحساب الفاضي اكتب 0.</div>';
     h += pv.rows.map(function (r) {
       var v = D['cma_' + r.id], has = v != null && v !== '', d = has ? E.cents(UI.pf(v)) - E.cents(r.book) : 0;
       return numRow(esc(r.name), 'cma_' + r.id, v || '', '') + '<div style="font-size:12px;color:' + (has && d ? '#b45309' : '#8b94a5') + ';margin:0 0 6px">الدفتر ' + f2(r.book) + (has ? (d ? ' · الفرق ' + (d > 0 ? '+' : '') + f2(E.riyal(d)) : ' · مطابق') : '') + '</div>';

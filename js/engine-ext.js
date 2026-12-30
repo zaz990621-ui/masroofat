@@ -233,9 +233,15 @@
       if (ids[t.toAccountId] && !ids[t.fromAccountId]) inC += C(t.amount);
       if (ids[t.fromAccountId] && !ids[t.toAccountId]) outC += C(t.amount);
     });
-    var rows = closeAccounts(state).map(function (a) { return { id: a.id, name: a.name, book: R(b[a.id] || 0) }; });
-    var total = 0; Object.keys(ids).forEach(function (k) { total += b[k] || 0; });
-    return { rows: rows, total: R(total), pendingIn: R(inC), pendingOut: R(outC), salaryPending: salary };
+    /* إقفال متأخر: ما يشوفه في البنك الآن فيه حركات الشهر الجديد، فتُقارن به حركاتها، ويُرحَّل أثرها (carry) فلا يدخل في تحويل الشهري مرتين */
+    var d0 = new Date(), today = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0'), at = b, carry = 0;
+    if (today > last) at = E.balances(Object.assign({}, state, {
+      ops: state.ops.filter(function (o) { return !o.date || o.date <= today; }),
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || done(t) || ((t.doneDate || t.date || '') <= today && !((t.reason === 'salary' || t.reason === 'tripSupport') && t.forMonth > ym)); })
+    }));
+    var rows = closeAccounts(state).map(function (a) { carry += (at[a.id] || 0) - (b[a.id] || 0); return { id: a.id, name: a.name, book: R(at[a.id] || 0) }; });
+    var total = 0; Object.keys(ids).forEach(function (k) { total += at[k] || 0; });
+    return { rows: rows, total: R(total), carry: R(carry), late: today > last, pendingIn: R(inC), pendingOut: R(outC), salaryPending: salary };
   }
   /* actualHoldings: رقم (مجموع) أو {معرّف الحساب: الموجود} */
   function closePreview(state, ym, actualHoldings, nextRate) {
@@ -248,9 +254,9 @@
     if (by) bk.rows.forEach(function (r) { var d = C(by[r.id]) - C(r.book); actual += C(by[r.id]); diff += d; if (d) diffs.push({ id: r.id, c: d }); });
     else { actual = C(actualHoldings); diff = actual - C(bk.total); if (diff) diffs.push({ id: E.mainAccount(state, 'monthly'), c: diff }); }
     var sup = C(dn.tripSupport || 0);   /* دعم أيام الرحلة يخرج من الشهري إلى «السفر»، فلا يحتسب من الموجود للشهر القادم */
-    var usable = actual + C(bk.pendingIn) - C(bk.pendingOut);
+    var usable = actual - C(bk.carry) + C(bk.pendingIn) - C(bk.pendingOut);
     var need = C(nextRate) * ndays, monthlyTransfer = need - (usable - sup);
-    return { ok: true, month: ym, nextMonth: nym, nextDays: ndays, expected: R(C(dn.remaining)), book: R(actual - diff), actual: R(actual), settlement: R(diff), diffs: diffs, pendingIn: bk.pendingIn, pendingOut: bk.pendingOut, salaryPending: bk.salaryPending, rows: bk.rows, nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0, tripSupport: R(sup) };
+    return { ok: true, month: ym, carry: bk.carry, late: bk.late, nextMonth: nym, nextDays: ndays, expected: R(C(dn.remaining)), book: R(actual - diff), actual: R(actual), settlement: R(diff), diffs: diffs, pendingIn: bk.pendingIn, pendingOut: bk.pendingOut, salaryPending: bk.salaryPending, rows: bk.rows, nextCeiling: R(need), monthlyTransfer: R(Math.max(0, monthlyTransfer)), surplusExceeds: monthlyTransfer < 0, tripSupport: R(sup) };
   }
   function closeMonth(state, ym, actualHoldings, nextRate, salary) {
     if (closeOf(state, ym)) return { ok: false, errors: ['الشهر مُقفل سابقاً'] };
@@ -380,9 +386,10 @@
     var ym = s.date.slice(0, 7);
     /* مال الشهر الجديد (راتبه ودعم أيام رحلة الشهر) ليس من رصيد الجرد ولو نُفِّذ يوم الجرد، وتعويض عملية استُثنيت يتبعها */
     var outside = function (t) { return (t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym) || (t.sourceOpId && s.ex.indexOf(t.sourceOpId) >= 0); };
+    var inc = s.inc || [];   /* ما أكّد أنه صار قبل العدّ وتاريخه بعد يوم الإقفال */
     return E.balances(Object.assign({}, state, {
-      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date) && s.ex.indexOf(o.id) < 0; }),
-      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0)); })
+      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date || inc.indexOf(o.id) >= 0) && s.ex.indexOf(o.id) < 0; }),
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0 || inc.indexOf(t.id) >= 0)); })
     }));
   }
   function makeSeal(state, key, date, ids, inv, at) {
@@ -395,27 +402,41 @@
     var b = bookAt(state, s); ids.forEach(function (id) { s.acc[id] = b[id] || 0; });
     return s;
   }
-  /* حركة تاريخها يوم الجرد نفسه وسُجلت بعده: لا يُعرف هل سبقت العدّ، فتُسأل */
+  /* حركة سُجلت بعد العدّ وقد تكون صارت قبله: لا يُعرف من تاريخها، فتُسأل. العدّ قد يكون يوم الإقفال أو بعده */
   function sealQuestions(state) {
     var out = [];
     seals(state).forEach(function (s) {
-      if (day(s.at) !== s.date) return;
+      var count = day(s.at), ym = s.date.slice(0, 7);
       var mine = function (a) { return a && a in s.acc; };
+      var open = function (id) { return s.seen.indexOf(id) < 0 && s.ex.indexOf(id) < 0; };
       state.ops.forEach(function (o) {
-        if (o.voided || o.documentOnly || o.reseal || o.kind === 'settlement' || o.date !== s.date || !(o.createdAt > s.at) || s.seen.indexOf(o.id) >= 0) return;
+        if (o.voided || o.documentOnly || o.reseal || o.kind === 'settlement' || !(o.createdAt > s.at) || !open(o.id)) return;
+        if (!o.date || o.date < s.date || o.date > count || (o.date === s.date && count > s.date)) return;
         if (o.kind === 'expense' && o.onCredit) return;
         if (mine(o.accountId) || mine(o.fromAccountId) || mine(o.toAccountId)) out.push({ seal: s, id: o.id, amount: o.amount });
       });
+      /* تحويل كان مستحقاً وقت العدّ وانضغط «تم» بعده: قد يكون نُفِّذ في البنك قبله */
       state.transfers.forEach(function (t) {
-        if (t.status !== 'done' || t.doneDate !== s.date || s.seen.indexOf(t.id) >= 0 || s.ex.indexOf(t.id) >= 0 || s.done.indexOf(t.id) >= 0) return;
-        var ym = s.date.slice(0, 7);
+        if (t.status !== 'done' || s.done.indexOf(t.id) >= 0 || s.late.indexOf(t.id) >= 0 || !open(t.id)) return;
+        if ((t.date || t.doneDate || '') > count || (t.doneDate || '') < s.date) return;
         if ((t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym) || (t.sourceOpId && s.ex.indexOf(t.sourceOpId) >= 0)) return;
-        if (mine(t.fromAccountId) || mine(t.toAccountId)) out.push({ seal: s, id: t.id, amount: t.amount });
+        if (mine(t.fromAccountId) || mine(t.toAccountId)) out.push({ seal: s, id: t.id, amount: t.amount, transfer: true, label: t.label || '' });
       });
     });
-    return out;
+    /* التحويل الواحد يُسأل عنه مرة: من أحدث عدّ؛ فإن كان بعده فهو بعد كل ما قبله، ولا يُسأل عن الأقدم إلا إن كان قبل الأحدث */
+    var last = {};
+    return out.sort(function (a, b) { return a.seal.date < b.seal.date ? 1 : a.seal.date > b.seal.date ? -1 : 0; }).filter(function (q) {
+      if (!q.transfer) return true;
+      var h = last[q.id]; if (!h) { last[q.id] = q; q.older = []; return true; }
+      h.older.push(q.seal); return false;
+    });
   }
-  function sealAnswer(q, before) { q.seal.seen.push(q.id); if (!before) q.seal.ex.push(q.id); }
+  function sealAnswer(q, before) {
+    q.seal.seen.push(q.id);
+    if (before) { (q.seal.inc = q.seal.inc || []).push(q.id); return; }
+    q.seal.ex.push(q.id);
+    (q.older || []).forEach(function (s) { s.seen.push(q.id); s.ex.push(q.id); });
+  }
   /* يعيد العمليات التي تغيّرت (تسويات التعديل) */
   function reseal(state) {
     var changed = [], keys = {}, now = new Date().toISOString();
