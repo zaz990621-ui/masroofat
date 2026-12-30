@@ -309,6 +309,8 @@ var A = {
     },
     doClose: function () {
       var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب «الموجود فعلاً»']);
+      if (UI.today() < D.cmFor + '-' + String(E.daysInMonth(D.cmFor)).padStart(2, '0')) return fail(['لا يُقفل الشهر قبل آخر يوم فيه.']);
+      if (!(UI.pf(D.cmsal) > 0) && !(s.settings.salary > 0)) return fail(['اكتب الراتب.']);
       var pv = E.closePreview(s, D.cmFor, UI.pf(D.cmactual), UI.pf(D.cmrate) || 0);
       if (!confirm('إقفال ' + UI.monthName(D.cmFor) + '؟\nتسوية ' + pv.settlement + ' · تحويل الشهري ' + pv.monthlyTransfer + '\nلا يُعاد فتح الشهر بعد الإقفال.')) return;
       var sal = UI.pf(D.cmsal) || 0; if (sal) s.settings.salary = sal;

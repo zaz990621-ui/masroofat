@@ -15,7 +15,7 @@
     var h = '<div class="home' + (dn.ok && dn.number < 0 ? ' neg' : '') + '"><div class="hd"><span style="display:flex;align-items:center;gap:2px"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><button class="ibtn" data-go="sites" aria-label="المواقع والأرقام السرية"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button></span><div class="mt">' + UI.monthName(ym) +
       '<button class="bdot ' + ba.cls + '" data-go="backup" aria-label="النسخة الاحتياطية: ' + ba.text + '"></button></div>' +
       (nb ? '<button class="badge" data-go="pending" aria-label="' + nb + ' تحتاج إجراء"><b>' + UI.ar(nb) + '</b> إجراء</button>' : '<span style="width:48px"></span>') + '</div>';
-    var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>جرد ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
+    var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>إقفال ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
     if (!dn.ok) {
       h += '<div class="num"><div style="font-size:18px">الرقم اليومي غير محدد</div><button class="mini" style="margin-top:14px;background:#fff;color:#1557b0" data-go="settingsMoney">حدّده الآن</button></div><div style="height:100px"></div>';
     } else if (dn.tripDay && UI.tripCardHtml) {
@@ -26,7 +26,7 @@
       var cols = '', vals = [];
       [0, 1, 2].forEach(function (i) {
         var d = UI.addDays(t, i), v = dn.number + dn.rate * i;
-        if (E.monthOf(d) !== ym) { var r2 = (s.settings.dailyRates || {})[E.monthOf(d)]; v = r2 ? dn.number + dn.rate * (dn.days - dn.day) + r2 * E.dayOf(d) : null; }
+        if (E.monthOf(d) !== ym) { var r2 = (s.settings.dailyRates || {})[E.monthOf(d)]; v = r2 ? r2 * E.dayOf(d) : null;   /* شهر جديد: لا يُرحَّل إليه باقي الشهر السابق */ }
         vals.push({ d: d, v: v });
       });
       var mx = Math.max.apply(null, vals.map(function (x) { return x.v == null ? 0 : Math.abs(x.v); }).concat([1]));

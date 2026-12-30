@@ -44,7 +44,7 @@
     var T = UI.budgetTarget(), lk = UI.budgetLocked(T), er = E.audit(UI.st).filter(function (r) { return r.level === 'err'; }).length;
     var dot = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + c + ';margin-left:8px"></span>'; };
     var row = function (go, title, sub, lead) { return '<button class="item" data-go="' + go + '"><span>' + (lead || '') + title + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; };
-    var h = row('settingsMoney', 'الميزانية', lk ? 'اليومية والراتب والسقف · ميزانية ' + T + ' معتمدة' : 'اليومية والراتب والسقف · ميزانية ' + T + ' لم تُعتمد بعد', dot(lk ? '#1f8f5a' : '#e0a020'));
+    var h = row('settingsMoney', 'الميزانية', 'اليومية والراتب والسقف وميزانية السنة');
     h += row('settingsItems', 'البنود', 'الأسماء والوسوم وما يُسأل عنه عند الإدخال');
     h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع والمحافظ');
     h += row('remSettings', 'التذكيرات', 'إيقاف نوع، أو إعادة ما أُجِّل');
@@ -62,7 +62,8 @@
     var h = '<div class="sect">اليومية</div>' + months.map(function (m) { return UI.numRow(UI.monthName(m), 'rate_' + m, (set.dailyRates || {})[m] || '', 'اليومية'); }).join('');
     h += '<button class="item" data-act="bmToggle"><span style="color:#1557b0">' + (UI.D && UI.D.bmAll ? 'عرض هذا الشهر والتالي فقط' : 'تعديل أشهر أخرى') + '</span></button>';
     h += '<div class="sect">الراتب والاحتياط</div>' + UI.numRow('الراتب الشهري', 'set_salary', set.salary || '') + UI.numRow('سقف الاحتياط', 'set_reserveCap', set.reserveCap || '');
-    h += '<div class="sect">ميزانية السنة</div><button class="item" data-go="budgetWindow"><span><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + (lk ? '#1f8f5a' : '#e0a020') + ';margin-left:8px"></span>ميزانية ' + T + '<div class="s">' + (lk ? 'معتمدة ومقفلة' : 'لم تُعتمد بعد: جرد، بنود، اعتماد وقفل') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+    var W = UI.yearSetup(), open_ = !!(W && !UI.budgetLocked(W));
+    h += '<div class="sect">ميزانية السنة</div><button class="item" data-go="budgetWindow"><span><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + (open_ ? '#e0a020' : '#1f8f5a') + ';margin-left:8px"></span>ميزانية السنة<div class="s">' + (open_ ? 'تجهيز ' + W : 'المعتمد والمصروف') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     return UI.page('الميزانية', h, '<button class="cta" data-act="saveBudgetHub">حفظ</button>');
   };
   UI.extra.bmToggle = function () { UI.D.bmAll = !UI.D.bmAll; UI.render(); };

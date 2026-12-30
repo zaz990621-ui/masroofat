@@ -153,10 +153,10 @@
   };
 
   /* ---------- إقفال الشهر ---------- */
-  S.closeMonth = function () {
+  S.closeMonth = function (p) {
     var s = UI.st, D = UI.D; if (D.cmFor == null) {
-      var ym = UI.closeDue() || E.monthOf(UI.today());
-      var cur = (s.settings.dailyRates || {})[ym];
+      var ym = (p && p.m) || UI.closeDue() || E.monthOf(UI.today());
+      var cur = (s.settings.dailyRates || {})[UI.shiftMonth(ym, 1)] || (s.settings.dailyRates || {})[ym];
       UI.D = D = { cmFor: ym, cmactual: '', cmrate: cur ? String(cur) : '', cmsal: String(s.settings.salary || '') };
     }
     var ym2 = D.cmFor, cl = E.closeOf(s, ym2), h = '<div class="seg"><button data-cmshift="-1">الشهر السابق</button><button data-cmshift="1">الشهر التالي</button></div>';
@@ -185,6 +185,7 @@
         h += '<div style="font-size:12px;color:#8b94a5;margin:4px 0 8px">مجموع البنود = الفرق. الفرق هو ما يسجّله الإقفال تسوية.</div>';
       }
     }
+    if (ym2.slice(5) === '12' && !UI.budgetLocked(Number(ym2.slice(0, 4)) + 1)) h += '<div class="err" style="margin:8px 0">اقفل ميزانية ' + (Number(ym2.slice(0, 4)) + 1) + ' أولاً، عشان تطلع تحويلات الراتب بقسطها.</div>';
     h += numRow('الموجود فعلاً', 'cmactual', D.cmactual, 'كاش + الجاري + الرقمية') + '<div style="font-size:12px;color:#8b94a5;margin:2px 0 6px">دون الراتب الجديد</div>';
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f0(pv.settlement) + '</b><div>' + (pv.settlement === 0 ? 'لا فرق' : 'تُسجَّل ظاهرة في التقارير') + '</div></div>';
     h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);
@@ -227,7 +228,7 @@
     var h = '<div class="sect">الحالة</div>';
     h += row('backup', 'النسخة الاحتياطية', ba.text, dot(ba.cls === 'g' ? ok : ba.cls === 'r' ? bad : mid));
     h += row('audit', 'سلامة البيانات', er ? UI.ar(er) + ' خطأ يحتاج مراجعة' : 'سليمة', dot(er ? bad : ok));
-    h += row('budgetWindow', 'ميزانية ' + T, lk ? 'معتمدة ومقفلة' : 'لم تُعتمد بعد: جرد، بنود، اعتماد وقفل', dot(lk ? ok : mid));
+    h += row('budgetWindow', 'ميزانية السنة', (UI.yearSetup() && !UI.budgetLocked(UI.yearSetup())) ? 'تجهيز ' + UI.yearSetup() : 'المعتمد والمصروف', dot((UI.yearSetup() && !UI.budgetLocked(UI.yearSetup())) ? mid : ok));
     h += '<div class="sect">المال</div>';
     h += row('settingsMoney', 'الرقم اليومي والراتب', 'اليومية لكل شهر، الراتب، قسط السنوي، سقف الاحتياط');
     h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع');
