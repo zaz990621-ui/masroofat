@@ -377,18 +377,20 @@
   }
   /* رصيد الحسابات يوم الجرد: العمليات حتى تاريخه، والتحويلات المنفَّذة حتى تاريخه (أو راتب شهره المنفَّذ متأخراً)، دون ما استُثني */
   function bookAt(state, s) {
+    var ym = s.date.slice(0, 7);
+    /* مال الشهر الجديد (راتبه ودعم أيام رحلة الشهر) ليس من رصيد الجرد ولو نُفِّذ يوم الجرد، وتعويض عملية استُثنيت يتبعها */
+    var outside = function (t) { return (t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym) || (t.sourceOpId && s.ex.indexOf(t.sourceOpId) >= 0); };
     return E.balances(Object.assign({}, state, {
       ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date) && s.ex.indexOf(o.id) < 0; }),
-      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0)); })
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0)); })
     }));
   }
   function makeSeal(state, key, date, ids, inv, at) {
-    var ym = date.slice(0, 7), s = { key: key, date: date, at: at || new Date().toISOString(), inv: !!inv, late: [], open: [], ex: [], seen: [], acc: {} };
+    var ym = date.slice(0, 7), s = { key: key, date: date, at: at || new Date().toISOString(), inv: !!inv, late: [], done: [], ex: [], seen: [], acc: {} };
     state.transfers.forEach(function (t) {
-      var next = (t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym);
-      if (next) { s.ex.push(t.id); return; }   /* مال الشهر الجديد ليس من رصيد الجرد */
-      if (t.status === 'pending') s.open.push(t.id);
-      else if (t.status === 'done' && t.reason === 'salary' && (t.doneDate || '') > date) s.late.push(t.id);
+      if (t.status !== 'done') return;
+      s.done.push(t.id);
+      if (t.reason === 'salary' && t.forMonth <= ym && (t.doneDate || '') > date) s.late.push(t.id);
     });
     var b = bookAt(state, s); ids.forEach(function (id) { s.acc[id] = b[id] || 0; });
     return s;
@@ -405,8 +407,10 @@
         if (mine(o.accountId) || mine(o.fromAccountId) || mine(o.toAccountId)) out.push({ seal: s, id: o.id, amount: o.amount });
       });
       state.transfers.forEach(function (t) {
-        if (t.status !== 'done' || t.doneDate !== s.date || s.seen.indexOf(t.id) >= 0 || s.ex.indexOf(t.id) >= 0) return;
-        if (s.open.indexOf(t.id) >= 0 && (mine(t.fromAccountId) || mine(t.toAccountId))) out.push({ seal: s, id: t.id, amount: t.amount });
+        if (t.status !== 'done' || t.doneDate !== s.date || s.seen.indexOf(t.id) >= 0 || s.ex.indexOf(t.id) >= 0 || s.done.indexOf(t.id) >= 0) return;
+        var ym = s.date.slice(0, 7);
+        if ((t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym) || (t.sourceOpId && s.ex.indexOf(t.sourceOpId) >= 0)) return;
+        if (mine(t.fromAccountId) || mine(t.toAccountId)) out.push({ seal: s, id: t.id, amount: t.amount });
       });
     });
     return out;
