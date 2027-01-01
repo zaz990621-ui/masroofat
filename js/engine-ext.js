@@ -289,7 +289,14 @@
     var cap = C(state.settings.reserveCap || 0), resBal = targetBal(state);
     var toRes = rest, toFut = 0;
     if (cap > 0 && rest > 0) { var room = Math.max(0, cap - resBal); if (rest > room) { toRes = room; toFut = rest - room; } }
-    if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
+    // الدين (وعاء السلف): بعد اكتمال الاحتياط يُكمَّل إلى سقفه؛ ويُحسب تحويل الراتب المنتظر إليه حتى لا يُشحن مرتين
+    var toLoan = 0, lcap = C(state.settings.loanCap || 0), lacc = E.mainAccount(state, 'loans');
+    if (lcap > 0 && toFut > 0 && lacc) {
+      var have = E.potBalance(state, 'loans');
+      state.transfers.forEach(function (t) { if (t.status === 'pending' && t.reason === 'salary' && t.toAccountId === lacc) have += C(t.amount); });
+      toLoan = Math.min(toFut, Math.max(0, lcap - have)); toFut -= toLoan;
+    }
+    if (rest > 0) { mk(E.mainAccount(state, 'reserve'), R(toRes), 'الاحتياط'); mk(lacc, R(toLoan), 'الدين (السلف)'); if (toFut > 0 && E.mainAccount(state, 'future')) mk(E.mainAccount(state, 'future'), R(toFut), 'المستقبل (فائض الاحتياط)'); }
     var rec = { id: E.newId('close'), month: ym, expectedRemaining: pv.expected, book: pv.book, actualHoldings: pv.actual, settlement: pv.settlement, dailyRate: Number(nextRate), nextMonthDays: pv.nextDays, monthlyTransfer: pv.monthlyTransfer, closedAt: now, salary: R(sal), shortfall: rest < 0 ? R(-rest) : 0 };
     state.closes.push(rec);
     rec.seal = E.makeSeal(state, 'm' + ym, last, closeAccounts(state).map(function (a) { return a.id; }), false, now);
