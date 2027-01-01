@@ -137,7 +137,7 @@
       ent: same(uniq(ex.map(entName)))
     };
   }
-  var FL = [['item', 'البند'], ['ctx', 'مع من'], ['tag', 'الوسم'], ['supplier', 'المورّد'], ['person', 'الشخص أو الجهة'], ['acc', 'الحساب أو المحفظة'], ['ent', 'الغرض أو الخدمة']];
+  var FL = [['item', 'البند'], ['ctx', 'مع من'], ['tag', 'الوسم'], ['supplier', 'الجهة'], ['person', 'الشخص أو الجهة'], ['acc', 'الحساب أو المحفظة'], ['ent', 'الغرض أو الخدمة']];
   UI.querySwitch = function (on) {
     return '<div class="seg">' + [['q', 'كشف وتصفية'], ['g', 'تجميع']].map(function (x) { return '<button class="' + (on === x[0] ? 'on' : '') + '" data-act="rpMode" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   };

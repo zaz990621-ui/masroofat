@@ -278,7 +278,7 @@
       });
     }).then(function () {
       var ops = Object.keys(changed).map(function (k) { return changed[k]; });
-      return (ops.length || proj ? UI.save({ ops: ops.length ? ops : null, files: proj }) : Promise.resolve()).then(function () {
+      return (ops.length || proj ? UI.save({ ops: ops.length ? ops : null, files: proj, people: proj }) : Promise.resolve()).then(function () {
         if (up || freed || fail) log('المرفقات: رُفع ' + up + (freed ? '، فُرّغ من الجوال ' + freed : '') + (fail ? '، تعذّر ' + fail : ''));
         st.attFail = fail; save();
       });

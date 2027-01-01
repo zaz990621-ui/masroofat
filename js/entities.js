@@ -12,7 +12,7 @@
   UI.KT = KT;
 
   /* ---------- التقارير ---------- */
-  var DIMS = [['who', 'الأفراد'], ['supplier', 'المورّد'], ['product', 'المنتج'], ['tag', 'الوسم'], ['entity', 'الغرض أو الخدمة'], ['item', 'البند'], ['ktype', 'نوع السطر']];
+  var DIMS = [['who', 'الأفراد'], ['supplier', 'الجهة'], ['product', 'المنتج'], ['tag', 'الوسم'], ['entity', 'الغرض أو الخدمة'], ['item', 'البند'], ['ktype', 'نوع السطر']];
   var PERS = [['month', 'هذا الشهر'], ['m3', '3 أشهر'], ['year', 'هذه السنة'], ['all', 'الكل']];
   UI.RP = UI.RP || { dim: 'supplier', per: 'year' };
   function range(per) {
@@ -36,7 +36,7 @@
       var m = UI.forShares(src), f = o.amount / src.amount * sign;
       return Object.keys(m).map(function (k) { return { key: k ? UI.personName(k) : 'بدون تحديد', amt: m[k] * f }; });
     }
-    if (dim === 'supplier') return [{ key: (src.supplier || '').trim() || 'بدون مورّد', amt: a }];
+    if (dim === 'supplier') return [{ key: (src.supplier || '').trim() || 'بدون جهة', amt: a }];
     if (dim === 'item') return [{ key: it ? it.name : '؟', amt: a }];
     if (dim === 'entity') {
       var nm = src.entityId ? UI.entName(src.entityId) : '', c = src.carId && (UI.cars ? UI.cars() : []).filter(function (x) { return x.id === src.carId; })[0];

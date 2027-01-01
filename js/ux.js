@@ -25,7 +25,7 @@
       ['أموالي', 'money', [['bank', 'حساباتي', 'accountsView'], ['hog', 'حصالاتي', 'jars']].concat(s.settings.fx ? [['fx', 'المحافظ', 'fxHome']] : []).concat([['cash', 'الديون والسلف', 'debts', nd], ['users', 'الأشخاص والجهات', 'people'], ['heart', 'الزكاة', 'zakat']])],
       ['أشيائي', 'own', [['car', 'السيارات', 'cars', UI.carDue ? UI.carDue() : 0], ['phone', 'الأغراض', 'entities', 0, { open: 'things' }], ['loop', 'الخدمات', 'entities', 0, { open: 'services' }], ['lock', 'المواقع والرموز', 'sites']]],
       ['خططي', 'plan', [['plane', 'رحلاتي', 'trips'], ['tool', 'مشاريعي', 'projects']]],
-      ['السجل والتقارير', 'log', [['list', 'السجل', 'history'], ['chart', 'المؤشرات', 'indicators'], ['filter', 'التقارير', 'reports'], ['shop', 'الموردون', 'vendors'], ['arc', 'الأرشيف', 'archive'], ['gear', 'الإعدادات', 'settings']]]
+      ['السجل والتقارير', 'log', [['list', 'السجل', 'history'], ['chart', 'المؤشرات', 'indicators'], ['filter', 'التقارير', 'reports'], ['arc', 'الأرشيف', 'archive'], ['gear', 'الإعدادات', 'settings']]]
     ];
     return UI.page('القائمة', G.map(function (g) {
       return '<div class="mgrp" style="--g:' + COL[g[1]] + '"><h2>' + g[0] + '</h2><div class="mgrid">' + g[2].map(function (t) {

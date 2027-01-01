@@ -211,7 +211,7 @@
     if (o.fx > 0) { var fc = o.cur || (E.account(UI.st, o.accountId || o.toAccountId || o.fromAccountId) || {}).cur || ''; R('المبلغ بالعملة', (UI.curSym ? UI.curSym(fc) : fc) + ' ' + esc(String(o.fx))); }
     if (o.orig && o.orig.amt > 0) R('المبلغ الأصلي', (UI.curSym ? UI.curSym(o.orig.cur) : o.orig.cur) + ' ' + esc(String(o.orig.amt)) + ' · السعر الفعلي ' + (o.amount / o.orig.amt).toPrecision(4) + ' ر.س');
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
-    R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
+    R('الجهة', UI.partyLink(o));
     var go = function (id, t) { return ' <button class="mini sec" data-go="opDetail" data-p=\'{"id":"' + id + '"}\'>' + t + '</button>'; };
     var ref = debtRef(o);
     if (ref) {

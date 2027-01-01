@@ -112,6 +112,7 @@
       (f.att || []).forEach(function (a) { l.push({ a: a, m: m }); });
       (f.lines || []).forEach(function (ln) { (ln.opts || []).forEach(function (o) { (o.att || []).forEach(function (a) { l.push({ a: a, m: m }); }); }); });
     });
+    ((UI.st && UI.st.people) || []).forEach(function (p) { (p.att || []).forEach(function (a) { l.push({ a: a, m: 'parties' }); }); });
     return l;
   }
   /* حذف نهائي: من الجوال، ومن درايف إلى سلة المهملات إن كانت الموافقة سارية */

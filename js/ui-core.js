@@ -82,7 +82,9 @@
   };
   UI.accOptsBal = function () { return UI.accOpts().map(function (o) { o.bal = UI.balText(o.v); return o; }); };
   UI.annualTotal = function () { return Math.round((UI.st.settings.annualTransfer || 0) * 12 * 100) / 100; };
-  UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
+  /* متجر أو جهة خدمات: لا تزحم قوائم السلف والمالكين */
+  UI.isVendorParty = function (p) { return p.ptype === 'shop' || p.ptype === 'service'; };
+  UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.filter(function (p) { return !UI.isVendorParty(p); }).map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
   UI.toast = function (t, undo) {
     var e = document.getElementById('toast'); e.textContent = t; e.className = undo ? 'u' : ''; UI.undoFn = undo || null;
     if (undo) { var b = document.createElement('button'); b.className = 'tundo'; b.dataset.act = 'toastUndo'; b.textContent = 'تراجع'; e.appendChild(b); }

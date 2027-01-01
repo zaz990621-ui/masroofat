@@ -190,7 +190,7 @@
     if (q) sb += flat(svc.filter(function (e) { return match(e, q); }));
     else ['line', 'net', 'power', 'water', 'sub', 'other'].forEach(function (c) { sb += group('s:' + c, STYG[c], svc.filter(function (e) { return styOf(e) === c; }).sort(byName)); });
     var cnt = function (pp, k) { return vis.filter(function (e) { return e.ownerId === pp.id && (kindOf(e) === 'service') === (k === 'service'); }).length; };
-    var ppl = s.people.filter(function (pp) { return !q || pp.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) {
+    var ppl = s.people.filter(function (pp) { return (!q || pp.name.toLowerCase().indexOf(q) >= 0) && (!UI.isVendorParty(pp) || cnt(pp, 'thing') || cnt(pp, 'service')); }).sort(function (a, b) {
       var A = cnt(a, 'thing') + cnt(a, 'service'), B = cnt(b, 'thing') + cnt(b, 'service');
       return (B > 0) - (A > 0) || (b.isFamily ? 1 : 0) - (a.isFamily ? 1 : 0) || (a.name < b.name ? -1 : 1);
     });
@@ -248,7 +248,7 @@
   UI.extra.entMore = function () { UI.entMore = !UI.entMore; UI.render(); };
 
   /* ---------- التعديل ---------- */
-  function owners() { return [{ v: '', t: 'بدون' }].concat(UI.st.people.slice().sort(function (a, b) { return (b.isFamily ? 1 : 0) - (a.isFamily ? 1 : 0); }).map(function (p) { return { v: p.id, t: p.name }; })); }
+  function owners() { return [{ v: '', t: 'بدون' }].concat(UI.st.people.filter(function (p) { return !UI.isVendorParty(p); }).sort(function (a, b) { return (b.isFamily ? 1 : 0) - (a.isFamily ? 1 : 0); }).map(function (p) { return { v: p.id, t: p.name }; })); }
   S.entityEdit = function (p) {
     var e = UI.entity(p.id); if (!e) return UI.page('تعديل', '<div class="empty">غير موجود</div>');
     var D = UI.D, k = kindOf(e);

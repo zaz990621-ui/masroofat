@@ -58,7 +58,7 @@
       ['اليوم', [['pending', 'بانتظار إجراء', nb], ['transfers', 'التحويلات', E.pendingTransfers(UI.st).length], ['orders', 'طلبياتي', UI.orderOpenCount ? UI.orderOpenCount() : 0], ['closeMonth', 'إقفال الشهر', 0]]],
       ['أموالي', [['accountsView', 'حساباتي', 0]].concat(UI.st.settings.fx ? [['fxHome', 'المحافظ', 0]] : []).concat([['jars', 'حصالاتي', 0], ['projects', 'مشاريعي', 0], ['trips', 'رحلاتي', 0], ['debts', 'الديون والسلف', nd], ['people', 'الأشخاص والجهات', 0]])],
       ['أغراضي وخدماتي', [['entities', 'أغراضي', due, { open: 'things' }], ['entities', 'خدماتي', 0, { open: 'services' }], ['sites', 'المواقع والأرقام السرية', 0]]],
-      ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['indicators', 'المؤشرات', 0], ['vendors', 'الموردون', 0], ['archive', 'الأرشيف', 0]]],
+      ['السجل والتقارير', [['history', 'السجل الكامل', 0], ['reports', 'التقارير', 0], ['indicators', 'المؤشرات', 0], ['archive', 'الأرشيف', 0]]],
       ['', [['settings', 'الإعدادات', 0]]]
     ];
     var open = UI.menuOpen || '';
@@ -119,8 +119,8 @@
       var fam = s.people.filter(function (p) { return p.isFamily; });
       h += '<div class="chips"><span class="l">المستلم</span>' + fam.map(function (p) { return '<button class="chip' + (D.supplier === p.name ? ' on' : '') + '" data-act="pickRecip" data-name="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" data-act="newRecip">＋ فرد جديد</button></div>';
     }
-    h += UI.rowText(famItem ? 'المستلم' : 'المورّد' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أول حرف', 'peoplelist');
-    h += '<div id="supsug">' + (D.onCredit || famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
+    h += UI.rowText(famItem ? 'المستلم' : 'الجهة' + (D.onCredit ? ' (الدائن)' : ''), 'supplier', D.supplier, famItem ? 'اختر من الأعلى أو اكتب الاسم' : 'اكتب أول حرف', 'peoplelist');
+    h += '<div id="supsug">' + (famItem ? '' : UI.supSugHtml(it, D.supplier)) + '</div>';
     h += '<datalist id="peoplelist">' + s.people.map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist>';
     return h;
   }

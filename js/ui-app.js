@@ -136,7 +136,7 @@
     UI.D[el.id] = el.value;
     var lm = /^(ld|ltx)_(\d+)$/.exec(el.id);
     if (lm && UI.lineSugHtml) { var it0 = E.item(UI.st, UI.D.itemId), box = document.getElementById((lm[1] === 'ld' ? 'lsug_' : 'tsug_') + lm[2]); if (box && it0) box.innerHTML = lm[1] === 'ld' ? UI.lineSugHtml(it0, lm[2], el.value) : UI.tagSugHtml(it0, lm[2], el.value); return; }
-    if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml && !UI.D.onCredit) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
+    if (el.id === 'supplier') { var box = document.getElementById('supsug'); if (box && UI.supSugHtml) box.innerHTML = UI.supSugHtml(E.item(UI.st, UI.D.itemId), el.value); }
     if (/^cma_/.test(el.id)) UI.cur.err = null;
     if (LIVE[el.id] || /^l[qp]_\d+$/.test(el.id) || /^cma_/.test(el.id)) rerenderKeep();
   });
@@ -342,7 +342,7 @@ var A = {
       var p = E.byId(UI.st.people, t.dataset.id); if (!p) return;
       var n = prompt('الاسم الجديد (تبقى كل عملياته مرتبطة به)', p.name); if (n == null) return; n = n.trim(); if (!n || n === p.name) return;
       if (UI.st.people.some(function (x) { return x.id !== p.id && x.name === n; })) { UI.toast('الاسم موجود لشخص آخر'); return; }
-      p.prevNames = (p.prevNames || []).concat([p.name]); p.name = n; UI.save({ people: 1 }); UI.toast('تم تغيير الاسم'); UI.render();
+      UI.partyRename(p, n); UI.toast('تم تغيير الاسم'); UI.render();
     },
     addPerson: function () { if (UI.askPerson()) UI.render(); },
     saveJar: function () {
