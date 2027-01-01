@@ -138,7 +138,7 @@
     var pv = UI.preview(input); if (!pv) return '';
     var o = pv.r.ops[0], h = '';
     if (D.documentOnly) return '<div class="impact"><b>توثيق فقط</b><div>لا يمس أي وعاء ولا رقم اليوم.</div></div>';
-    if (D.onCredit) h += '<div>دين على «' + esc(UI.personName(o.personId || (pv.r.ops[1] || {}).personId)) + '» · يُحجز ' + f2(o.amount) + ' ولا ينقص الرصيد حتى تسدد.</div>';
+    if (D.onCredit) h += '<div>دين على «' + esc(o.personId === '__pending' ? (D.supplier || '').trim() : UI.personName(o.personId || (pv.r.ops[1] || {}).personId)) + '» · يُحجز ' + f2(o.amount) + ' ولا ينقص الرصيد حتى تسدد.</div>';
     var burden = E.burdenPot(UI.st, o);
     if (burden === 'monthly') h += '<div>يُخصم ' + f2(o.amount) + ' من المتاح اليوم</div><div dir="ltr" style="text-align:right">' + f0(pv.before.number) + ' ← ' + f0(pv.after.number) + '</div>';
     else if (burden === 'annual') {
@@ -154,7 +154,7 @@
     var D = UI.D, amt = UI.pf(D.amountStr);
     var input = { kind: 'expense', amount: amt, date: D.date, itemId: D.itemId, accountId: D.accountId, note: D.note || undefined, isExceptional: !!D.isExceptional, onCredit: !!D.onCredit, documentOnly: !!D.documentOnly };
     if (D.paidMonthly && !D.isExceptional) input.paidMonthly = true;
-    if (D.onCredit) { var nm = (D.supplier || '').trim(), pr = nm && UI.st.people.filter(function (x) { return x.name === nm; })[0]; if (pr) input.personId = pr.id; else if (nm) input.personId = '__pending'; }
+    if (D.onCredit) { var nm = (D.supplier || '').trim(), pr = nm && UI.st.people.filter(function (x) { return x.name === nm; })[0]; if (pr) input.personId = pr.id; else if (nm) input.personId = '__pending'; if (D.dueDate) input.dueDate = D.dueDate; }
     else if (D.supplier) input.supplier = D.supplier;
     if (D.jarId) input.jarId = D.jarId;
     if ((D.forIds || []).length) input.forIds = D.forIds.slice();
@@ -309,6 +309,7 @@
       if (exc) h += UI.rowTog('استثنائي (من الاحتياط)', 'isExceptional', D.isExceptional, annual ? '' : 'لا يُحسب على سقف الشهر');
       if (pm26) h += UI.rowTog('دُفع من الشهري بلا تعويض', 'paidMonthly', D.paidMonthly, '2026 فقط: لا يُحسب على السنوي ولا يظهر تحويل');
       h += UI.rowTog('لم أدفع حسابه بعد', 'onCredit', D.onCredit, 'الدائن هو حقل المورّد في الصفحة السابقة');
+      if (D.onCredit) h += '<div class="row"><span class="l">موعد السداد</span><span class="v">' + (D.dueDate ? UI.dateShort(D.dueDate) : 'اختياري') + UI.ic('chev', 18) + '</span><input class="ov" type="date" id="dueDate" aria-label="موعد السداد" value="' + (D.dueDate || '') + '"></div>';
       if (UI.orderOpts && !D.onCredit && !D.documentOnly) h += UI.orderOpts(D);
       h += UI.rowTog('ليس من حساباتي (للتوثيق فقط)', 'documentOnly', D.documentOnly, 'لا يمس أي وعاء ولا رقم اليوم');
       if (UI.curOpts) h += UI.curOpts(D);

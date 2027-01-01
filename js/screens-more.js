@@ -54,7 +54,7 @@
   var remIcon = function (k) { return /^(charity|zk)/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
-    var due = E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); });
+    var due = E.debts(s).filter(UI.payNow).sort(function (a, b) { return (a.debt.dueDate || a.debt.date) < (b.debt.dueDate || b.debt.date) ? -1 : 1; });
     var why = { reimburse: 'تعويض', refundLanding: 'هبوط مرتجع', tripSupport: 'دعم رحلة', salary: 'الراتب', jarPurchase: 'من الحصالة', jarExcess: 'الزائد للاحتياط', deposit: 'إيداع' };
     var sum = [];
     if (tr.length) sum.push(cnt(tr.length, 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً'));
@@ -70,7 +70,8 @@
         '<button class="cta" data-act="done" data-id="' + t.id + '">تم التحويل</button></div>';
     }).join('');
     if (due.length) h += '<div class="pa-h debt">سدّد</div>' + due.map(function (d) {
-      return '<div class="pa-card pa-row"><span class="pa-txt">دين لـ ' + esc(UI.personName(d.debt.personId)) + '<small>' + f2(d.outstanding) + (d.debt.dueDate === UI.today() ? ' · حلّ اليوم' : ' · حلّ في ' + UI.dateShort(d.debt.dueDate)) + '</small></span><button class="mini pa-pay" data-go="debtPay" data-p=\'{"id":"' + d.debt.id + '"}\'>سدّدت</button></div>';
+      var x = d.debt, t = UI.today(), when = !x.dueDate ? 'من ' + UI.dateShort(x.date) : x.dueDate < t ? 'متأخر · كان موعده ' + UI.dateShort(x.dueDate) : x.dueDate === t ? 'موعده اليوم' : 'موعده ' + UI.dateShort(x.dueDate);
+      return '<div class="pa-card pa-row"><span class="pa-txt">' + (x.itemId ? esc(UI.itemName(x.itemId)) + ' · ' : 'دين لـ ') + esc(UI.personName(x.personId)) + '<small' + (x.dueDate && x.dueDate < t ? ' style="color:#a12626"' : '') + '>' + f2(d.outstanding) + ' · ' + when + '</small></span><button class="mini pa-pay" data-go="debtPay" data-p=\'{"id":"' + d.debt.id + '"}\'>سدّدت</button></div>';
     }).join('');
     if (rem.length) h += '<div class="pa-h">تذكيرات</div><div class="pa-card">' + rem.map(function (r) {
       var charity = /^charity/.test(r.key), open = UI.D.rmore === r.key;

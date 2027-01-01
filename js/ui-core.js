@@ -128,9 +128,11 @@
     return p;
   };
   UI.askPerson = function () { var n = prompt('اسم الشخص أو الجهة'); if (!n || !n.trim()) return null; var p = UI.personFromName(n); UI.save({ people: true }); return p.id; };
+  /* ما يظهر في «سدّد»: الفاتورة غير المسددة فوراً، والدين النقدي عند حلول موعده */
+  UI.payNow = function (d) { return d.outstanding > 0 && (d.debt.debtKind === 'goods' || (!!d.debt.dueDate && d.debt.dueDate <= UI.today())); };
   UI.badgeCount = function () {
     var s = UI.st, n = E.pendingTransfers(s).length;
-    n += E.debts(s).filter(function (d) { return d.outstanding > 0 && d.debt.dueDate && d.debt.dueDate <= UI.today(); }).length;
+    n += E.debts(s).filter(function (d) { return UI.payNow(d); }).length;
     return n + UI.reminders().length;
   };
   UI.closeDue = function () {
