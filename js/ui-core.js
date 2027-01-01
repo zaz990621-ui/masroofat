@@ -74,6 +74,12 @@
     if (a.cur && a.cur !== 'SAR' && E.fxState) return UI.f2(E.fxState(UI.st, id).units) + ' ' + a.cur;
     return UI.f2(E.riyal(E.balances(UI.st)[id] || 0));
   };
+  /* قائمة الدفع: مصادر الدفع، ومعها الحساب المختار في العملية وإن لم يكن مصدر دفع */
+  UI.payOpts = function (cur) {
+    var l = UI.accOpts(null, true), a = cur && !l.some(function (o) { return o.v === cur; }) && UI.st.accounts.filter(function (x) { return x.id === cur; })[0];
+    if (a) l.push({ v: a.id, t: a.name });
+    return l;
+  };
   UI.accOptsBal = function () { return UI.accOpts().map(function (o) { o.bal = UI.balText(o.v); return o; }); };
   UI.annualTotal = function () { return Math.round((UI.st.settings.annualTransfer || 0) * 12 * 100) / 100; };
   UI.personOpts = function () { return [{ v: '', t: '— اختر —' }].concat(UI.st.people.map(function (p) { return { v: p.id, t: p.name }; })).concat([{ v: '__new', t: '＋ شخص أو جهة جديدة…' }]); };
