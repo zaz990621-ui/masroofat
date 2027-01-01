@@ -4,7 +4,16 @@
   var KIND = { expense: 'مصروف', refund: 'مرتجع', income: 'دخل', transfer: 'تحويل', loan: 'سلفة', loanRepayment: 'سداد سلفة', debt: 'استلمت مبلغاً', debtPayment: 'سداد دين', debtForgive: 'إسقاط دين', settlement: 'تسوية إقفال', jarDeposit: 'إيداع حصالة' };
   var INFLOW = { refund: 1, income: 1, loanRepayment: 1, debt: 1 };
 
+  /* السداد والإسقاط يرجعان لقيد الدين، ومنه للفاتورة الأصلية (للعرض فقط) */
+  function debtRef(o) {
+    if (o.kind !== 'debtPayment' && o.kind !== 'debtForgive') return null;
+    var d = o.originalOpId && E.op(UI.st, o.originalOpId); if (!d) return null;
+    var x = d.expenseOpId ? E.op(UI.st, d.expenseOpId) : null;
+    return { d: d, exp: x, who: (x && x.supplier) || (d.personId ? UI.personName(d.personId) : '') };
+  }
   function opTitle(o) {
+    var r = debtRef(o);
+    if (r) return (r.exp ? (o.kind === 'debtPayment' ? 'سداد' : 'إسقاط') + ' · ' + UI.itemName(r.exp.itemId) : KIND[o.kind]) + (r.who ? ' · ' + esc(r.who) : '');
     if (o.itemId) return UI.itemName(o.itemId);
     if (o.kind === 'jarDeposit') return 'إيداع في «' + esc((E.byId(UI.st.jars, o.jarId) || {}).name) + '»';
     if (o.personId && (o.kind === 'loan' || o.kind === 'loanRepayment' || o.kind === 'debt' || o.kind === 'debtPayment')) return KIND[o.kind] + ' · ' + esc(UI.personName(o.personId));
@@ -202,8 +211,21 @@
     if (o.orig && o.orig.amt > 0) R('المبلغ الأصلي', (UI.curSym ? UI.curSym(o.orig.cur) : o.orig.cur) + ' ' + esc(String(o.orig.amt)) + ' · السعر الفعلي ' + (o.amount / o.orig.amt).toPrecision(4) + ' ر.س');
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
+    var go = function (id, t) { return ' <button class="mini sec" data-go="opDetail" data-p=\'{"id":"' + id + '"}\'>' + t + '</button>'; };
+    var ref = debtRef(o);
+    if (ref) {
+      if (ref.exp) R('البند', esc(UI.itemName(ref.exp.itemId)));
+      R('المستلم', esc(ref.who));
+      var src = ref.exp || ref.d;
+      R(ref.exp ? 'تاريخ الفاتورة' : 'تاريخ الدين', UI.dateShort(src.date) + go(src.id, ref.exp ? 'افتح الفاتورة' : 'افتح'));
+    }
     if (o.kind === 'expense' && UI.forAll(o).length) R('لمن', esc(UI.forNames(UI.forAll(o))));
     if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) { if (unpaid(o)) R('لم يُدفع', 'دين قائم'); else R('الدفع', 'سُدّد'); }
+    if (o.onCredit) s.ops.filter(function (x) { return x.kind === 'debt' && x.expenseOpId === o.id && !x.voided; }).forEach(function (d) {
+      s.ops.filter(function (x) { return x.kind === 'debtPayment' && x.originalOpId === d.id && !x.voided; }).forEach(function (x) {
+        R('سداد ' + f2(x.amount), UI.dateShort(x.date) + (x.accountId ? ' · ' + esc(UI.accName(x.accountId)) : '') + go(x.id, 'افتح'));
+      });
+    });
     if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') { R('الرحلة', esc(tf.name)); R('يُحمَّل على', o.tripCharge ? 'ميزانية السفر' : o.isExceptional ? 'الاحتياط' : 'بندها'); } }
     if (o.ctx) R('مع من', esc(o.ctx));
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
