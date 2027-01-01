@@ -118,6 +118,14 @@
   });
 
   /* ---------- الحقول ---------- */
+  /* لا تُسجَّل حركة مال بتاريخ بعد اليوم (الميثاق 8): تُفسد تسوية الإقفال. مواعيد السداد والاستحقاق والوصول خارج هذا المنع */
+  UI.FUTURE = 'التاريخ بعد اليوم. سجّلها يوم ما تصير.';
+  UI.isFuture = function (d) { return !!d && d > UI.today(); };
+  var noFuture = function (name, at) {
+    var base = E[name]; if (!base) return;
+    E[name] = function () { var x = arguments[at]; return x && UI.isFuture(x.date) ? { ok: false, errors: [UI.FUTURE] } : base.apply(this, arguments); };
+  };
+  noFuture('create', 1); noFuture('jarDeposit', 1); noFuture('purchaseFromJar', 1); noFuture('purchaseFromProjectJar', 1); noFuture('editOp', 2);
   document.addEventListener('input', function (e) {
     var el = e.target; if (!el.id) return;
     if (el.id === 'hq') { UI.H.q = el.value.replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }).replace(/٫/g, '.'); return rerenderKeep(); }
@@ -307,7 +315,7 @@ var A = {
       if (!r.ok) return fail(r.errors);
       E.commit(s, r); UI.sortOps(); UI.save({ ops: r.ops }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
     },
-    done: function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), dv = UI.D['tto_' + t.dataset.id], fv = UI.D['tfr_' + t.dataset.id]; if (tr && dv) tr.toAccountId = dv; if (tr && fv && tr.fromAccountId) tr.fromAccountId = fv; E.markDone(UI.st, t.dataset.id, UI.D['trd_' + t.dataset.id] || UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
+    done: function (t) { if (UI.isFuture(UI.D['trd_' + t.dataset.id])) return UI.toast(UI.FUTURE); var tr = E.byId(UI.st.transfers, t.dataset.id), dv = UI.D['tto_' + t.dataset.id], fv = UI.D['tfr_' + t.dataset.id]; if (tr && dv) tr.toAccountId = dv; if (tr && fv && tr.fromAccountId) tr.fromAccountId = fv; E.markDone(UI.st, t.dataset.id, UI.D['trd_' + t.dataset.id] || UI.today()); UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast('تم'); UI.render(); }); },
     saveDebt: function () {
       var D = UI.D, s = UI.st, r = E.create(s, { kind: 'debt', debtKind: 'cash', amount: UI.pf(D.damount), date: D.ddate, personId: D.dperson, accountId: D.dacc, dueDate: D.ddue || '', note: D.dnote || undefined });
       if (!r.ok) return fail(r.errors);

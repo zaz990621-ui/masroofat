@@ -59,7 +59,7 @@
     t.status = st; if (st !== 'done') t.doneDate = null;
     UI.save({ transfers: 1, jars: 1 }).then(function () { UI.toast(msg); UI.render(); });
   }
-  UI.extra.saveTrDate = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), d = UI.D['trd_' + t.dataset.id]; if (!tr || !d) return UI.toast('اختر التاريخ'); tr.doneDate = d; UI.save({ transfers: 1 }).then(function () { UI.toast('حُفظ التاريخ'); UI.render(); }); };
+  UI.extra.saveTrDate = function (t) { var tr = E.byId(UI.st.transfers, t.dataset.id), d = UI.D['trd_' + t.dataset.id]; if (!tr || !d) return UI.toast('اختر التاريخ'); if (UI.isFuture(d)) return UI.toast(UI.FUTURE); tr.doneDate = d; UI.save({ transfers: 1 }).then(function () { UI.toast('حُفظ التاريخ'); UI.render(); }); };
 
   /* تعديل تحويل يدوي (عملية من نوع transfer) */
   S.editTr = function (p) {
@@ -75,7 +75,7 @@
     if (!o || o.voided || o.kind !== 'transfer') return;
     if (!(amt > 0)) errs.push('اكتب مبلغاً صحيحاً');
     if (!D.tfrom || !D.tto || D.tfrom === D.tto) errs.push('اختر حسابين مختلفين');
-    if (!D.tdate) errs.push('اختر التاريخ');
+    if (!D.tdate) errs.push('اختر التاريخ'); else if (UI.isFuture(D.tdate)) errs.push(UI.FUTURE);
     if (errs.length) { UI.cur.err = errs; return UI.render(); }
     UI.cur.err = null;
     var next = { amount: amt, fromAccountId: D.tfrom, toAccountId: D.tto, date: D.tdate, note: (D.tnote || '').trim() || undefined }, before = {}, ch = 0;
