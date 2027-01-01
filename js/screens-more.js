@@ -51,7 +51,7 @@
   };
   /* K27: التحويل ثم السداد ثم التذكيرات؛ القسم الفارغ لا يظهر، ولكل عنصر إجراء واحد ظاهر */
   var cnt = function (n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : UI.ar(n) + ' ' + (n <= 10 ? few : many); };
-  var remIcon = function (k) { return /^(charity|zk)/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
+  var remIcon = function (k) { return /^due-/.test(k) ? 'cal' : /^(charity|zk)/.test(k) ? 'heart' : /^budget/.test(k) ? 'cal' : /^maint/.test(k) ? 'car' : /^(backup|ds-)/.test(k) ? 'cloud' : /^order/.test(k) ? 'box' : /^trip/.test(k) ? 'plane' : /^ren/.test(k) ? 'loop' : 'bell'; };
   S.pending = function () {
     var s = UI.st, h = '', tr = E.pendingTransfers(s), rem = UI.reminders();
     var due = E.debts(s).filter(UI.payNow).sort(function (a, b) { return (a.debt.dueDate || a.debt.date) < (b.debt.dueDate || b.debt.date) ? -1 : 1; });
@@ -75,8 +75,8 @@
     }).join('');
     if (rem.length) h += '<div class="pa-h">تذكيرات</div><div class="pa-card">' + rem.map(function (r) {
       var charity = /^charity/.test(r.key), open = UI.D.rmore === r.key;
-      var tap = r.go ? 'data-go="' + r.go + '"' + (r.p ? " data-p='" + esc(JSON.stringify(r.p)) + "'" : '') : charity ? 'data-act="logCharity"' : '';
-      return '<div class="pa-rem"><div class="pa-row"><button class="pa-main" ' + tap + '><i class="pa-ic">' + (UI.gicon ? UI.gicon(remIcon(r.key)) : '') + '</i><span class="pa-txt">' + esc(r.text) + '</span>' + (tap ? '<b>' + (charity ? 'سجّل' : 'افتح') + '</b>' : '') + '</button>' +
+      var tap = r.due ? 'data-act="logDue" data-rkey="' + esc(r.key) + '"' : r.go ? 'data-go="' + r.go + '"' + (r.p ? " data-p='" + esc(JSON.stringify(r.p)) + "'" : '') : charity ? 'data-act="logCharity"' : '';
+      return '<div class="pa-rem"><div class="pa-row"><button class="pa-main" ' + tap + '><i class="pa-ic">' + (UI.gicon ? UI.gicon(remIcon(r.key)) : '') + '</i><span class="pa-txt">' + esc(r.text) + '</span>' + (tap ? '<b>' + (charity || r.due ? 'سجّل' : 'افتح') + '</b>' : '') + '</button>' +
         '<button class="pa-more" data-act="remMore" data-rkey="' + esc(r.key) + '" aria-label="خيارات التذكير" aria-expanded="' + open + '">⋯</button></div>' +
         (open ? '<div class="pa-opts"><button class="mini sec" data-act="remSnooze" data-rkey="' + esc(r.key) + '">لاحقاً (٣ أيام)</button><button class="mini sec" data-act="dismiss" data-rkey="' + esc(r.key) + '">إيقاف هذا التذكير</button></div>' : '') + '</div>';
     }).join('') + '</div>';
@@ -321,6 +321,7 @@
     var s = UI.st, it = E.item(s, p.id), yr = E.yearOf(UI.today()), h = '';
     var ops = s.ops.filter(function (o) { return !o.voided && o.kind === 'expense' && o.itemId === it.id && E.yearOf(o.date) === yr; });
     h += '<div style="font-size:13px;color:#5b6475;padding:4px 2px 10px">وسوم «' + esc(it.name) + '». الاسم قابل للتعديل والعمليات القديمة تبقى مرتبطة به. الأرقام لسنة ' + UI.ar(yr) + '.</div>';
+    if (it.pot === 'annual') h += '<button class="item" data-go="itemDues" data-p=\'{"id":"' + it.id + '"}\'><span>مواعيد الاستحقاق<div class="s">' + ((it.dues || []).length ? UI.ar(it.dues.length) + ' · تتكرر كل سنة' : 'لا شيء') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     (it.tags || []).forEach(function (t) {
       var l = ops.filter(function (o) { return (o.tagIds || []).indexOf(t.id) >= 0; }), sum = l.reduce(function (a, o) { return a + o.amount; }, 0);
       h += '<div class="row"><input class="inl" id="tg_' + t.id + '" value="' + esc(t.name) + '" style="width:50%;text-align:right"><span class="v" style="width:30%">' + (l.length ? f0(sum) + ' · ' + UI.ar(l.length) : '—') + '</span><button class="mini sec" data-act="archiveTag" data-item="' + it.id + '" data-id="' + t.id + '">' + (t.archived ? 'إظهار' : 'إخفاء') + '</button></div>';

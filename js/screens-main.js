@@ -160,6 +160,7 @@
     if ((D.forIds || []).length) input.forIds = D.forIds.slice();
     if (D.entityId && UI.entity && UI.entity(D.entityId)) input.entityId = D.entityId;
     var cx = UI.ctxVal && UI.ctxVal(D, E.item(UI.st, D.itemId)); if (cx) input.ctx = cx;
+    if (D.dueRef && D.dueItem === D.itemId) input.dueRef = D.dueRef;
     var ord = UI.orderInput && UI.orderInput(D); if (ord) input.order = ord;
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
     if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? UI.defCarId() : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }

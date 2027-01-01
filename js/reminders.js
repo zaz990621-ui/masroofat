@@ -12,7 +12,8 @@
     { id: 'warranty', re: /^war/, name: 'انتهاء الضمان' },
     { id: 'renewal', re: /^ren/, name: 'تجديد الاشتراكات' },
     { id: 'trip', re: /^trip/, name: 'رحلة بلا تاريخ وصول' },
-    { id: 'zakat', re: /^zk/, name: 'الزكاة' }
+    { id: 'zakat', re: /^zk/, name: 'الزكاة' },
+    { id: 'due', re: /^due-/, name: 'استحقاقات البنود' }
   ];
   var SNOOZE_DAYS = 3;
   var kindOf = function (key) { for (var i = 0; i < KINDS.length; i++) if (KINDS[i].re.test(key || '')) return KINDS[i].id; return ''; };
@@ -21,7 +22,7 @@
 
   var baseRem = UI.reminders;
   UI.reminders = function () {
-    var out = baseRem.apply(this, arguments), sn = UI.st.settings.snooze || {}, td = UI.today();
+    var gone = UI.st.settings.dismissed || {}, out = baseRem.apply(this, arguments).concat(UI.dueList().filter(function (r) { return !gone[r.key]; })), sn = UI.st.settings.snooze || {}, td = UI.today();
     return out.filter(function (r) { var k = kindOf(r.key); return !(k && off(k)) && !(sn[r.key] && sn[r.key] > td); });
   };
   var baseDue = UI.carDue;
@@ -51,5 +52,56 @@
     var h = baseSettings.apply(this, arguments), mark = '<div class="sect">البيانات</div>';
     var row = '<button class="item" data-go="remSettings"><span>التذكيرات<div class="s">إيقاف نوع، أو إعادة ما أُجِّل</div></span>' + UI.ic('chev', 18) + '</button>';
     return typeof h === 'string' && h.indexOf(mark) > -1 ? h.replace(mark, row + mark) : h;
+  };
+
+  /* ---------- مواعيد استحقاق البنود السنوية: تتكرر كل سنة. المبلغ للتذكير والتعبئة فقط، وتغييره لا يمس ما سُجّل ---------- */
+  var E = window.Engine;
+  var addMonth = function (ymd) { var p = ymd.split('-').map(Number), y = p[0], m = p[1] + 1; if (m > 12) { m = 1; y++; } var last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + Math.min(p[2], last)).slice(-2); };
+  var inYear = function (first, y) { var md = first.slice(5); if (md === '02-29' && new Date(Date.UTC(y, 1, 29)).getUTCMonth() !== 1) md = '02-28'; return y + '-' + md; };
+  UI.dueList = function () {
+    var s = UI.st, td = UI.today(), lim = addMonth(td), done = {}, out = [];
+    s.ops.forEach(function (o) { if (!o.voided && o.dueRef) done[o.dueRef] = 1; });
+    s.items.forEach(function (it) {
+      if (it.archived) return;
+      (it.dues || []).forEach(function (d) {
+        for (var y = Number(d.first.slice(0, 4)); ; y++) {
+          var on = inYear(d.first, y); if (on > lim) break;
+          var ref = d.id + ':' + y; if (done[ref]) continue;
+          out.push({ key: 'due-' + ref, due: { itemId: it.id, ref: ref, date: on, amount: d.amount, label: d.label || '' }, on: on,
+            text: it.name + (d.label ? ' · ' + d.label : '') + (d.amount ? ' · ' + UI.f2(d.amount) : '') + (on < td ? ' · متأخر منذ ' : ' · موعده ') + UI.dateShort(on) });
+        }
+      });
+    });
+    return out.sort(function (a, b) { return a.on < b.on ? -1 : 1; });
+  };
+  UI.extra.logDue = function (t) {
+    var r = UI.dueList().filter(function (x) { return x.key === t.dataset.rkey; })[0]; if (!r) return UI.render();
+    var d = r.due;
+    UI.D = { itemId: d.itemId, amountStr: d.amount ? String(d.amount) : '', date: UI.today(), accountId: UI.st.settings.mainAccount.annual, note: d.label, dueRef: d.ref, dueItem: d.itemId, dueDate: d.date };
+    UI.go('amount');
+  };
+  S.itemDues = function (p) {
+    var it = E.item(UI.st, p.id), D = UI.D;
+    if (D.dueFor !== it.id) {
+      D = UI.D = { dueFor: it.id, dids: (it.dues || []).map(function (d) { return d.id; }) };
+      (it.dues || []).forEach(function (d) { D['dd_' + d.id] = d.first; D['da_' + d.id] = d.amount ? String(d.amount) : ''; D['dl_' + d.id] = d.label || ''; });
+    }
+    var h = '<div style="font-size:13px;color:#5b6475;padding:4px 2px 10px">دفعات «' + esc(it.name) + '» وتتكرر كل سنة. يجيك التذكير قبل الموعد بشهر ولا يخصم شيئاً. تغيير المبلغ لا يمس ما سجلته.</div>' + UI.err();
+    h += D.dids.map(function (id) {
+      var v = D['dd_' + id] || '';
+      return '<div class="card">' + UI.rowText('الوصف', 'dl_' + id, D['dl_' + id], 'مثال: إيجار') +
+        '<div class="row"><span class="l">أول موعد</span><span class="v">' + (v ? UI.dateShort(v) + ' ' + UI.ar(v.slice(0, 4)) : 'اختر') + UI.ic('chev', 18) + '</span><input class="ov" type="date" id="dd_' + id + '" aria-label="أول موعد" value="' + v + '"></div>' +
+        UI.rowText('المبلغ', 'da_' + id, D['da_' + id], 'اختياري', '', 'decimal') + '<button class="mini sec" data-act="dueDel" data-id="' + id + '">حذف الموعد</button></div>';
+    }).join('');
+    h += '<button class="item" data-act="dueAdd"><span style="color:#1557b0">＋ موعد</span></button>';
+    return UI.page('مواعيد ' + it.name, h, '<button class="cta" data-act="dueSave" data-id="' + it.id + '">حفظ</button>');
+  };
+  UI.extra.dueAdd = function () { UI.D.dids.push(E.newId('du')); UI.render(); };
+  UI.extra.dueDel = function (t) { UI.D.dids = UI.D.dids.filter(function (x) { return x !== t.dataset.id; }); UI.render(); };
+  UI.extra.dueSave = function (t) {
+    var it = E.item(UI.st, t.dataset.id), D = UI.D;
+    if (D.dids.some(function (id) { return !D['dd_' + id]; })) { D.err = ['اختر تاريخ كل موعد، أو احذفه.']; return UI.render(); }
+    it.dues = D.dids.map(function (id) { var a = UI.pf(D['da_' + id]); return { id: id, first: D['dd_' + id], amount: a > 0 ? a : 0, label: (D['dl_' + id] || '').trim() }; });
+    UI.save({ items: 1 }).then(function () { UI.D = {}; UI.toast('تم الحفظ'); UI.back(); });
   };
 })();
