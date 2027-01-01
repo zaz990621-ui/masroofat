@@ -88,8 +88,11 @@
   UI.potLabel = { monthly: 'شهري', annual: 'سنوي', offBudget: 'خارج الميزانية' };
 
   /* ---------- التنقل والحفظ ---------- */
-  UI.go = function (name, p) { UI.stack.push(UI.cur); UI.cur = { name: name, p: p || {} }; UI.render(); window.scrollTo(0, 0); };
-  UI.back = function () { if (!UI.stack.length) return UI.home(); UI.cur = UI.stack.pop(); UI.render(); window.scrollTo(0, 0); };
+  /* M11: يُحفظ موضع التمرير عند الدخول لصفحة فرعية ويُستعاد عند الرجوع */
+  UI.keepScroll = function () { var b = document.querySelector('#app .body'); UI.cur.sy = window.scrollY; UI.cur.by = b ? b.scrollTop : 0; };
+  UI.restore = function () { var b = document.querySelector('#app .body'); if (b) b.scrollTop = UI.cur.by || 0; window.scrollTo(0, UI.cur.sy || 0); };
+  UI.go = function (name, p) { UI.keepScroll(); UI.cur.dirty = !!(UI.dirtyNow && UI.dirtyNow()); UI.stack.push(UI.cur); UI.cur = { name: name, p: p || {} }; UI.render(); window.scrollTo(0, 0); };
+  UI.back = function () { if (!UI.stack.length) return UI.home(); UI.cur = UI.stack.pop(); UI.render(); UI.restore(); };
   UI.toList = function (name) { UI.stack = [{ name: 'main', p: {} }]; UI.cur = { name: name, p: {} }; UI.D = {}; UI.render(); window.scrollTo(0, 0); };
   UI.home = function () { UI.stack = []; UI.cur = { name: 'main', p: {} }; UI.D = {}; UI.render(); window.scrollTo(0, 0); };
   UI.save = function (opts) {

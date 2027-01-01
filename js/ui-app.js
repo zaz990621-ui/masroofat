@@ -8,8 +8,50 @@
   UI.render = function () {
     var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
     $('#app').innerHTML = f(UI.cur.p);
+    homeBtn();
+    if (UI.cur.base == null) UI.cur.base = snap();
     UI.animNum();
   };
+  /* M12: زر «الرئيسية» من المستوى الثاني تحت القائمة وأعمق (القائمة ← الإعدادات ← الميزانية). لا يظهر في شاشات الإدخال والتعديل حتى لا يضيع المكتوب */
+  var ENTRY = 'amount entry entryAnnual entryBig entryLines editOp editTr transfer income refundForm loanRepay debtNew debtPay toLoan ocrReview moveBudget jarDeposit jarNew jarEdit fxCharge closeMonth tripNew tripEdit projectNew projectEdit projLine projOpt carNew maintNew maintPaste partNew entityNew entityEdit siteEdit accountNew accountEdit zkPay zkCaseEdit zkImport zkOwners openActual'.split(' ');
+  function homeBtn() {
+    if (UI.stack.length < 3 || ENTRY.indexOf(UI.cur.name) >= 0) return;
+    var top = document.querySelector('#app .top'); if (!top || top.querySelector('.sv')) return;
+    var b = document.createElement('button');
+    b.className = 'ibtn hm'; b.setAttribute('data-act', 'goHome'); b.setAttribute('aria-label', 'الرئيسية'); b.style.marginInlineStart = 'auto';
+    b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/></svg>';
+    top.appendChild(b);
+  }
+  /* M13: حارس التغييرات غير المحفوظة عند «رجوع» و«الرئيسية» في كل صفحة فيها «حفظ» */
+  function snap() { var o = {}, D = UI.D || {}; Object.keys(D).sort().forEach(function (k) { if (k !== 'bmAll' && k !== 'bwSaved') o[k] = D[k]; }); return JSON.stringify(o); }
+  function hasSave() { return Array.prototype.some.call(document.querySelectorAll('#app [data-act]'), function (b) { return /save/i.test(b.getAttribute('data-act')); }); }
+  UI.dirtyNow = function () { return hasSave() && UI.cur.base != null && snap() !== UI.cur.base; };
+  /* بعد ضغط «حفظ» ونجاح الكتابة تصير القيم الحالية هي المرجع */
+  var saving = null;
+  function hookStore() {
+    var st = UI.store; if (!st || st.guarded) return; st.guarded = true;
+    ['saveColl', 'saveSettings'].forEach(function (n) {
+      var f = st[n]; if (!f) return;
+      st[n] = function () {
+        var pg = saving, r = f.apply(this, arguments);
+        if (pg) r.then(function () { setTimeout(function () { if (UI.cur === pg) pg.base = snap(); }, 50); });
+        return r;
+      };
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]'); if (!t) return;
+    hookStore();
+    if (/save|^bwNext$/i.test(t.dataset.act)) { saving = UI.cur; setTimeout(function () { saving = null; }, 1500); }
+  }, true);
+  var ENTRY1 = ['amount', 'entry', 'entryAnnual', 'entryBig', 'editOp'];
+  function mayLeave(toHome) {
+    var prev = UI.stack[UI.stack.length - 1];
+    /* الرجوع من «الأصناف» إلى صفحة المبلغ لا يضيّع شيئاً */
+    var keeps = !toHome && UI.cur.name === 'entryLines' && prev && ENTRY1.indexOf(prev.name) >= 0;
+    var lost = !keeps && (UI.dirtyNow() || (toHome && UI.stack.some(function (p) { return p.dirty; })));
+    return !lost || confirm('عندك تغييرات ما انحفظت، تطلع بدون حفظ؟');
+  }
   /* حركة الرقم اليومي: ينزل (أو يصعد) من القيمة السابقة إلى الجديدة */
   UI.animNum = function () {
     var e = document.getElementById('dnum'); if (!e || e.dataset.from == null) return;
@@ -116,8 +158,9 @@
     return 'رصيد «' + a.name + '» ' + f(bal) + (pin || pout ? ' (مع التحويلات المعلّقة: ' + f(avail) + ')' : '') + ' أقل من المبلغ ' + f(need) + ' بـ ' + f(need - avail) + '.\nحوّل ' + f(need - avail) + ' إلى «' + a.name + '» قبل الدفع، أو تأكد أن الدفع تم فعلاً.\nمتابعة الحفظ؟';
   };
 var A = {
-    back: function () { UI.back(); },
-    home: function () { UI.home(); },
+    back: function () { if (mayLeave()) UI.back(); },
+    goHome: function () { if (mayLeave(true)) UI.home(); },
+    home: function () { if (mayLeave(true)) UI.home(); },
     aitem: function (el) { UI.H.aitem = el.dataset.i || ''; UI.render(); },
     sscope: function (el) { UI.H.scope = el.dataset.s; UI.H.sopen = {}; UI.render(); },
     sopen: function (el) { var o = UI.H.sopen = UI.H.sopen || {}, m = el.dataset.m; if (o[m]) delete o[m]; else o[m] = 1; UI.render(); },
@@ -192,7 +235,7 @@ var A = {
       var extra = UI.cur.name === 'editOp';
       UI.save({ ops: r.changed, transfers: 1 }).then(function () {
         if (extra) UI.stack.pop();
-        UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
+        UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); UI.restore();
         UI.toast('أُلغيت العملية', function () { A.unvoidOp({ dataset: { id: id } }, true); });
       });
     },
@@ -203,7 +246,7 @@ var A = {
       var patch = { amount: isNaN(amt) ? 0 : amt, date: D.edate, itemId: D.eitem, accountId: D.eacc, note: (D.enote || '').trim() || undefined, isExceptional: !!D.eexc, paidMonthly: !!D.epm, details: det.length ? det : undefined, tagIds: (D.tagIds || []).length ? D.tagIds.slice() : undefined };
       if (UI.cars && UI.cars().length) { patch.carId = D.ecar || undefined; var od = UI.pf(D.eodo); patch.odo = od > 0 ? od : undefined; }
       var r = E.editOp(UI.st, t.dataset.id, patch); if (!r.ok) return fail(r.errors);
-      if (!r.changed.length) return A.back();
+      if (!r.changed.length) return UI.back();
       if (UI.carAfterSave && patch.carId && patch.odo) UI.carAfterSave({ carId: patch.carId, odo: patch.odo, date: patch.date });
       UI.sortOps();
       UI.save({ ops: r.changed, transfers: 1, settings: 1 }).then(function () { return UI.store.deleteIds('transfers', r.removed); }).then(function () { UI.toast('تم التعديل'); UI.back(); });
@@ -213,7 +256,7 @@ var A = {
       var o = E.op(UI.st, id), nm = UI.personName(D.lperson);
       if (!confirm('تحويل «' + (o ? UI.opTitle(o) : '') + '» ' + (o ? o.amount : '') + ' إلى سلفة على «' + nm + '»؟\nلا يتغير أي رصيد، وتخرج من المصروفات.')) return;
       var r = E.expenseToLoan(UI.st, id, D.lperson); if (!r.ok) return fail(r.errors);
-      UI.sortOps(); UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('صارت سلفة'); UI.stack.pop(); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
+      UI.sortOps(); UI.save({ ops: r.changed, transfers: 1 }).then(function () { UI.toast('صارت سلفة'); UI.stack.pop(); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); UI.restore(); });
     },
     unvoidOp: function (t, quiet) {
       var r = E.unvoidOp(UI.st, t.dataset.id); if (!r.ok) return quiet ? UI.toast(r.errors[0]) : fail(r.errors);
@@ -228,13 +271,13 @@ var A = {
     trPurge: function (t) {
       if (!confirm('حذف هذا التحويل الملغى نهائياً؟')) return;
       var id = t.dataset.id, r = E.trPurge(UI.st, id); if (!r.ok) return fail(r.errors);
-      UI.store.deleteIds('transfers', [id]).then(function () { UI.toast('حُذف'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); });
+      UI.store.deleteIds('transfers', [id]).then(function () { UI.toast('حُذف'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); UI.restore(); });
     },
     deleteOp: function (t) {
       if (!confirm('حذف العملية نهائياً؟ لا يمكن التراجع عن الحذف.')) return;
       var r = E.deleteOp(UI.st, t.dataset.id); if (!r.ok) return fail(r.errors);
       Promise.all([UI.store.deleteIds('ops', r.opIds), UI.store.deleteIds('transfers', r.transferIds)]).then(function () {
-        UI.toast('حُذفت نهائياً'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render();
+        UI.toast('حُذفت نهائياً'); UI.stack.pop(); UI.cur = UI.stack.pop() || { name: 'main', p: {} }; UI.render(); UI.restore();
       });
     },
     toastUndo: function () { var f = UI.undoFn; UI.undoFn = null; document.getElementById('toast').hidden = true; if (f) f(); },
