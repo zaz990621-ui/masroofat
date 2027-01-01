@@ -21,10 +21,12 @@
     if (o.note) b.push(esc(o.note));
     return b.join(' · ');
   }
+  /* «لم يُدفع» يظهر ما دام على العملية متبقٍّ. وقيد الدين نفسه داخلي لا يُعرض في الشهري والسنوي حتى لا يبان المصروف مرتين. */
+  function unpaid(o) { var d = UI.st.ops.filter(function (x) { return x.kind === 'debt' && x.expenseOpId === o.id && !x.voided; })[0]; return !d || E.debtOutstanding(UI.st, d) > 0; }
   function opRow(o) {
     var tags = '';
     if (o.documentOnly) tags += '<span class="pill">توثيق</span>';
-    if (o.onCredit) tags += '<span class="pill">لم يُدفع</span>';
+    if (o.onCredit && unpaid(o)) tags += '<span class="pill">لم يُدفع</span>';
     if (o.isExceptional) tags += '<span class="pill">استثنائي</span>';
     if (o.fileId) tags += '<span class="pill" style="background:#e8f0fe;color:#1557b0">' + (o.tripCharge ? 'ميزانية السفر' : 'رحلة') + '</span>';
     if (o.att && o.att.length) tags += '<span class="pill">📎</span>';
@@ -89,7 +91,7 @@
       var cl = E.closeOf(s, ym);
       if (dn.ok) h += '<div class="card"><div style="display:flex;justify-content:space-between"><span>صُرف</span><span><b>' + f0(dn.spent) + '</b> <span style="color:#5b6475">/ ' + f0(dn.ceiling) + '</span></span></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, dn.spent / dn.ceiling * 100)) + '%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:#5b6475"><span>اليومية ' + f0(dn.rate) + ' × ' + UI.ar(dn.days) + ' يوماً</span><span>' + (cl ? 'مُقفل' : ym === E.monthOf(UI.today()) ? 'الشهر الحالي · مفتوح' : 'مفتوح') + '</span></div></div>';
       else h += '<div class="card" style="font-size:14px">لم يُحدَّد الرقم اليومي لهذا الشهر.</div>';
-      var list = ops.filter(function (o) { var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || ((o.kind === 'expense' || o.kind === 'refund') && E.burdenPot(s, o) === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
+      var list = ops.filter(function (o) { if (o.kind === 'debt') return false; var it = o.itemId && E.item(s, o.itemId); return (it && it.pot === 'monthly') || ((o.kind === 'expense' || o.kind === 'refund') && E.burdenPot(s, o) === 'monthly') || (o.kind === 'settlement' && (!o.inv || ((E.byId(s.accounts, o.accountId) || {}).pot === 'monthly'))); }).filter(function (o) { return matches(o, q); });
       var days = {}; list.forEach(function (o) { (days[o.date] = days[o.date] || []).push(o); });
       var keys = Object.keys(days).sort().reverse();
       h += keys.map(function (d, idx) {
@@ -112,7 +114,7 @@
         return '<details class="dcard ' + (net != null && net < -0.004 ? 'def' : 'sur') + '"' + (idx < 3 ? ' open' : '') + '><summary><div><b>' + UI.dateLong(d) + '</b>' + sub + '</div>' + nt + '</summary>' + days[d].slice().reverse().map(opRow).join('') + ft + '</details>';
       }).join('') || '<div class="empty">' + (q ? 'لا نتائج في هذا الشهر لـ «' + esc(q) + '». البحث هنا في شهر واحد، وللأرشيف «الأرشيف» من القائمة.' : 'لا مصروفات في هذا الشهر') + '</div>';
     } else if (H.tab === 'annual') {
-      var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && (H.showVoid || !o.voided) && matches(o, q); });
+      var yops = s.ops.filter(function (o) { return E.yearOf(o.date) === yr && o.itemId && o.kind !== 'debt' && (H.showVoid || !o.voided) && matches(o, q); });
       var total = 0, btotal = 0, atotal = 0, amissing = 0, chips = [], aids = {};
       s.items.filter(function (i) { return i.pot === 'annual' || i.pot === 'offBudget'; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (it) {
         var l = yops.filter(function (o) { return E.chargeItemId(s, o) === it.id; });
@@ -201,7 +203,7 @@
     if (o.fromAccountId) R('من', esc(UI.accName(o.fromAccountId))); if (o.toAccountId) R('إلى', esc(UI.accName(o.toAccountId)));
     R('المورّد', esc(o.supplier || (o.personId ? UI.personName(o.personId) : '')));
     if (o.kind === 'expense' && UI.forAll(o).length) R('لمن', esc(UI.forNames(UI.forAll(o))));
-    if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) R('لم يُدفع', 'دين قائم');
+    if (o.isExceptional) R('استثنائي', 'من الاحتياط'); if (o.paidMonthly) R('التمويل', 'من الشهري بلا تعويض (2026)'); if (o.convertedToLoanId) R('الحالة', 'حُوّلت إلى سلفة'); if (o.documentOnly) R('توثيق فقط', 'لا يمس الأرصدة'); if (o.onCredit) { if (unpaid(o)) R('لم يُدفع', 'دين قائم'); else R('الدفع', 'سُدّد'); }
     if (o.fileId) { var tf = E.byId(UI.st.files || [], o.fileId); if (tf && tf.kind === 'trip') { R('الرحلة', esc(tf.name)); R('يُحمَّل على', o.tripCharge ? 'ميزانية السفر' : o.isExceptional ? 'الاحتياط' : 'بندها'); } }
     if (o.ctx) R('مع من', esc(o.ctx));
     var tgs = UI.tagNames(o); if (tgs.length) R('الوسوم', tgs.map(esc).join('، '));
