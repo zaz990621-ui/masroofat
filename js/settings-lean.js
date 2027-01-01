@@ -28,7 +28,7 @@
     var h = baseAcc.apply(this, arguments), mark = '<button class="item" data-go="accountNew">';
     if (typeof h !== 'string' || h.indexOf(mark) < 0) return h;
     var on = !!(UI.st.settings && UI.st.settings.fx);
-    return h.replace(mark, '<button class="item" data-go="fxHome"><span>محافظ العملات<div class="s">' + (on ? 'مفعّلة' : 'غير مفعّلة') + '</div></span>' + UI.ic('chev', 18) + '</button>' + mark);
+    return h.replace(mark, '<button class="item" data-go="fxHome"><span>المحافظ<div class="s">' + (on ? 'مفعّلة' : 'غير مفعّلة') + '</div></span>' + UI.ic('chev', 18) + '</button>' + mark);
   };
 
   /* عن التطبيق: سياسة الاستخدام داخله */

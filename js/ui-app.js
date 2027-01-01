@@ -2,7 +2,7 @@
   'use strict';
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc;
   var $ = function (s) { return document.querySelector(s); };
-  var RESET = { transfer: 1, income: 1, debtNew: 1, jarNew: 1, closeMonth: 1, refundList: 1 };
+  var RESET = { transfer: 1, income: 1, debtNew: 1, jarNew: 1, closeMonth: 1, refundList: 1, accountEdit: 1, fxCharge: 1 };
   var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, hq: 1, mtext: 1, rq: 1 };
 
   UI.render = function () {

@@ -1,4 +1,4 @@
-/* I: بطاقة العملات (الميثاق 4 · 3.7). معزولة: لا يظهر شيء ولا يتغير شيء ما لم تُفعَّل من «محافظ العملات». */
+/* I: بطاقة العملات (الميثاق 4 · 3.7). معزولة: لا يظهر شيء ولا يتغير شيء ما لم تُفعَّل من «المحافظ». */
 (function () {
   'use strict';
   var UI = window.UI, E = window.Engine, S = UI.screens, esc = UI.esc, f2 = UI.f2;
@@ -8,6 +8,13 @@
   var u = function (x) { return String(Math.round(x * 10000) / 10000); };
   var fail = function (errs) { UI.cur.err = errs; UI.render(); };
   var numRow = function (label, id, val, ph, sub) { return '<div class="row"><label class="l" for="' + id + '">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</label><input class="inl" id="' + id + '" inputmode="decimal" value="' + esc(val == null ? '' : val) + '" placeholder="' + (ph || '') + '"></div>'; };
+  /* M15: نوع الحساب. للعرض والتجميع فقط؛ رصيد المتجر وحده يخرج من هدف الاحتياط */
+  var TYPES = { cash: 'نقد', bank: 'حساب بنكي', ewallet: 'محفظة رقمية', fx: 'عملات', store: 'رصيد متجر' };
+  var typeList = function (foreign) { return (foreign ? ['fx', 'store'] : ['bank', 'cash', 'ewallet', 'fx', 'store']).map(function (k) { return { v: k, t: TYPES[k] }; }); };
+  var typeOf = function (a) { var t = a.type || (a.noTarget ? 'store' : (isCur(a) ? 'fx' : 'bank')); return isCur(a) && t !== 'store' ? 'fx' : t; };
+  var isWallet = function (a) { var t = typeOf(a); return t === 'ewallet' || t === 'fx' || t === 'store'; };
+  UI.acctType = typeOf;
+  UI.walletMark = function (a) { return on() && isWallet(a) ? ' <svg class="wm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8a93a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px" aria-label="محفظة"><path d="M4 7h16v12H4zM4 7l2-3h12l2 3M15 13h.01"/></svg>' : ''; };
   var wallets = function () { return UI.st.accounts.filter(function (a) { return isCur(a) && !a.archived; }); };
 
   /* القوائم العامة (تحويل، دخل...) لا تعرض حسابات العملات؛ تظهر فقط في «دفعت بـ» */
@@ -69,25 +76,30 @@
 
   /* ---- شاشة المحافظ: نظرة عامة فقط؛ الإنشاء من «حساب جديد» والتعديل والشحن من الحساب ---- */
   S.fxHome = function () {
-    if (!on()) return UI.page('محافظ العملات',
+    if (!on()) return UI.page('المحافظ',
       '<div class="card"><b>محافظ بعملات أخرى</b><div style="font-size:14px;line-height:1.7;margin-top:6px">عند التفعيل يظهر في «حساب جديد» خيار العملة (ريال أو دولار أو يورو...) وخيار «خارج هدف الاحتياط»، ويظهر زر «شحن» على حساب المحفظة. الشحن بعملة أخرى يطلب رقمين: ما وصل بالعملة وما خُصم بالريال. الشراء منها بعملتها ويُحوَّل للريال بمتوسط الشحنات. كما يظهر في «خيارات» سطر «العملة» عند الدفع بعملة أخرى من حساب ريالي. لا يتغير أي شيء قبل التفعيل.</div></div>',
       '<button class="cta" data-act="fxOn">تفعيل</button>');
-    var s = UI.st, l = s.accounts.filter(function (a) { return !a.archived && (isCur(a) || a.noTarget); }), h = UI.err();
-    if (!l.length) h += '<div class="empty">لا توجد محافظ بعد. أنشئ حساباً جديداً واختر عملته.</div>';
+    var s = UI.st, l = s.accounts.filter(function (a) { return !a.archived && isWallet(a); }), h = UI.err();
+    if (!l.length) h += '<div class="empty">لا توجد محافظ بعد. افتح أي حساب واختر «نوع الحساب»، أو أنشئ حساباً جديداً.</div>';
     var b = E.balances(s);
-    h += l.map(function (a) {
-      if (isCur(a)) { var st = E.fxState(s, a.id); return '<button class="prow fxw" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + '<small>' + esc(a.cur) + ' · متوسط ' + rate(st.avg) + (a.noTarget ? ' · خارج هدف الاحتياط' : '') + '</small></span><span class="amt">' + money(st.units, a.cur) + '<small>≈ ' + f2(st.cost) + ' ر.س</small></span></button>'; }
-      return '<button class="prow fxw" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + '<small>ر.س · خارج هدف الاحتياط</small></span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>';
-    }).join('');
-    return UI.page('محافظ العملات', h, '<button class="cta" data-go="accountNew">حساب جديد</button>');
+    var row = function (a) {
+      var out = a.noTarget && a.pot === 'reserve' ? ' · خارج هدف الاحتياط' : '', open = '<button class="prow fxw" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name);
+      if (isCur(a)) { var st = E.fxState(s, a.id); return open + '<small>' + esc(a.cur) + ' · متوسط ' + rate(st.avg) + out + '</small></span><span class="amt">' + money(st.units, a.cur) + '<small>≈ ' + f2(st.cost) + ' ر.س</small></span></button>'; }
+      return open + '<small>ر.س · ' + esc(UI.potNames[a.pot] || a.pot) + out + '</small></span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>';
+    };
+    [['ewallet', 'رقمية'], ['fx', 'عملات'], ['store', 'متاجر']].forEach(function (g) {
+      var m = l.filter(function (a) { return typeOf(a) === g[0]; }); if (m.length) h += '<div class="sect">' + g[1] + '</div>' + m.map(row).join('');
+    });
+    return UI.page('المحافظ', h, '<button class="cta" data-go="accountNew">حساب جديد</button>');
   };
   /* حساب جديد: العملة وخارج الهدف */
   var baseNew = S.accountNew;
   S.accountNew = function () {
     var h = baseNew.apply(this, arguments); if (!on() || typeof h !== 'string') return h;
-    var D = UI.D; if (D.accur == null) { D.accur = 'SAR'; D.acnt = false; }
+    var D = UI.D; if (D.accur == null) D.accur = 'SAR';
+    var foreign = D.accur !== 'SAR'; if (!D.actype || (foreign && D.actype !== 'store')) D.actype = foreign ? 'fx' : 'bank';
     var cur = [{ v: 'SAR', t: 'ريال' }].concat(CURS.map(function (c) { return { v: c, t: sm(c) + ' ' + c }; }));
-    var x = UI.rowSel('العملة', 'accur', cur, D.accur) + UI.rowTog('خارج هدف الاحتياط', 'acnt', D.acnt, 'للمتاجر وأيتونز: رصيدها لا يُحسب من هدف الاحتياط');
+    var x = UI.rowSel('العملة', 'accur', cur, D.accur) + UI.rowSel('نوع الحساب', 'actype', typeList(foreign), D.actype, D.actype === 'store' ? 'رصيده لا يُحسب من هدف الاحتياط' : '');
     if (D.accur !== 'SAR') x += numRow('الرصيد الافتتاحي بالعملة', 'acopenfx', D.acopenfx, '0', 'اتركه فارغاً إن بدأت من صفر');
     var mark = '<div class="row" data-tog="acpay"', i = h.indexOf(mark); if (i < 0) return h;
     h = h.slice(0, i) + x + h.slice(i);
@@ -101,15 +113,15 @@
     if (cur !== 'SAR') { if (ou > 0 && !(oc > 0)) errs.push('اكتب تكلفة الرصيد الافتتاحي بالريال.'); if (ou <= 0 && oc > 0) errs.push('اكتب الرصيد الافتتاحي بالعملة أو امسح التكلفة.'); }
     if (errs.length) return fail(errs);
     var a = { id: E.newId('acc'), name: n, pot: D.acpot, payment: !!D.acpay, opening: oc };
-    if (cur !== 'SAR') { a.cur = cur; a.openFx = ou; } if (D.acnt) a.noTarget = true;
+    if (cur !== 'SAR') { a.cur = cur; a.openFx = ou; } a.type = cur !== 'SAR' && D.actype !== 'store' ? 'fx' : (D.actype || 'bank'); if (a.type === 'store') a.noTarget = true;
     s.accounts.push(a);
     UI.save({ accounts: 1 }).then(function () { UI.toast('أُضيف'); UI.D = {}; UI.back(); });
   };
   S.fxCharge = function (p) {
     var s = UI.st, a = E.byId(s.accounts, p.id), D = UI.D; if (!a) return UI.page('شحن', '<div class="empty">غير موجود</div>');
-    if (D.fxfrom == null) { D.fxfrom = s.settings.mainAccount.reserve; D.fxdate = UI.today(); }
+    if (D.fxfrom == null) { var own = !isCur(a) && s.settings.mainAccount[a.pot]; D.fxfrom = own && own !== a.id ? own : s.settings.mainAccount.reserve; D.fxdate = UI.today(); }
     var cur = isCur(a), r = UI.pf(D.fxunits) > 0 && UI.pf(D.fxsar) > 0 ? UI.pf(D.fxsar) / UI.pf(D.fxunits) : 0;
-    var h = UI.err() + '<div class="card"><b>' + esc(a.name) + '</b><div style="font-size:13px;color:#5b6475;margin-top:4px">الشحن تحويل من حساب إلى هذه المحفظة. الأصل أن يكون من الاحتياط، وتختار غيره عند الحاجة.</div></div>';
+    var h = UI.err() + '<div class="card"><b>' + esc(a.name) + '</b><div style="font-size:13px;color:#5b6475;margin-top:4px">الشحن تحويل من حساب إلى هذه المحفظة، لا مصروف. المقترح حساب وعائها، وتقدر تغيّره.</div></div>';
     h += UI.rowSel('من حساب', 'fxfrom', UI.accOpts(), D.fxfrom);
     if (cur) h += numRow('ما وصل (' + sm(a.cur) + ' ' + esc(a.cur) + ')', 'fxunits', D.fxunits, '0.00') + numRow('ما خُصم (ر.س)', 'fxsar', D.fxsar, '0.00');
     else h += numRow('المبلغ (ر.س)', 'fxsar', D.fxsar, '0.00');
@@ -123,7 +135,7 @@
     if (el) el.textContent = a > 0 && b > 0 ? rate(b / a) : '—';
   });
 
-  UI.extra.fxOn = function () { UI.st.settings.fx = true; UI.save({ settings: 1 }).then(function () { UI.toast('فُعّلت محافظ العملات'); UI.render(); }); };
+  UI.extra.fxOn = function () { UI.st.settings.fx = true; UI.save({ settings: 1 }).then(function () { UI.toast('فُعّلت المحافظ'); UI.render(); }); };
   UI.extra.fxChargeSave = function (t) {
     var s = UI.st, D = UI.D, cur = isCur(E.account(s, t.dataset.id)), input = { kind: 'transfer', amount: UI.pf(D.fxsar), date: D.fxdate, fromAccountId: D.fxfrom, toAccountId: t.dataset.id, note: D.fxnote || undefined };
     if (cur) input.fx = UI.pf(D.fxunits);
@@ -138,16 +150,17 @@
   var baseSettings = S.settings;
   S.settings = function () {
     var h = baseSettings.apply(this, arguments), mark = '<div class="sect">البيانات</div>';
-    var row = '<button class="item" data-go="fxHome"><span>محافظ العملات<div class="s">' + (on() ? 'مفعّلة' : 'غير مفعّلة') + '</div></span>' + UI.ic('chev', 18) + '</button>';
+    var row = '<button class="item" data-go="fxHome"><span>المحافظ<div class="s">' + (on() ? 'مفعّلة' : 'غير مفعّلة') + '</div></span>' + UI.ic('chev', 18) + '</button>';
     return typeof h === 'string' && h.indexOf(mark) > -1 ? h.replace(mark, row + mark) : h;
   };
-  /* تعديل الحساب: بطاقة المحفظة وزر الشحن وخارج الهدف */
+  /* تعديل الحساب: بطاقة المحفظة وزر الشحن ونوع الحساب */
   var baseEdit = S.accountEdit;
   S.accountEdit = function (p) {
     var h = baseEdit.apply(this, arguments); if (!on() || typeof h !== 'string') return h;
     var s = UI.st, a = E.byId(s.accounts, p.id); if (!a) return h;
     var mark = '<div class="row"><span class="l">مصدر دفع', i = h.indexOf(mark); if (i < 0) return h;
-    var row = '<div class="row"><span class="l">خارج هدف الاحتياط<small>للمتاجر وأيتونز مثل أمازون وأبل</small></span><button class="mini ' + (a.noTarget ? '' : 'sec') + '" data-act="fxNoT" data-id="' + a.id + '">' + (a.noTarget ? '✓ نعم' : 'لا') + '</button></div>';
+    var tk = 'aetype_' + a.id, cur_ = UI.D[tk] || typeOf(a);
+    var row = UI.rowSel('نوع الحساب', tk, typeList(isCur(a)), cur_, cur_ === 'store' ? 'رصيده لا يُحسب من هدف الاحتياط' : '');
     h = h.slice(0, i) + row + h.slice(i);
     var top = '';
     if (isCur(a)) {
@@ -157,8 +170,15 @@
       var ops = s.ops.filter(function (o) { return !o.voided && (o.accountId === a.id || o.fromAccountId === a.id || o.toAccountId === a.id); }).slice(-5).reverse();
       if (ops.length) top += ops.map(function (o) { return '<div class="row"><span class="l">' + UI.dateLong(o.date) + ' · ' + (kn[o.kind] || o.kind) + '</span><span class="v">' + (o.fx ? money(o.fx, a.cur) + ' · ' : '') + f2(o.amount) + ' ر.س</span></div>'; }).join('');
     }
-    if (isCur(a) || a.noTarget) top += '<button class="cta" style="margin:10px 0" data-go="fxCharge" data-p=\'{"id":"' + a.id + '"}\'>شحن</button>';
+    if (isWallet(a)) top += '<button class="cta" style="margin:10px 0" data-go="fxCharge" data-p=\'{"id":"' + a.id + '"}\'>شحن</button>';
     return top ? h.replace('<div class="row">', top + '<div class="row">') : h;
   };
-  UI.extra.fxNoT = function (t) { var a = E.byId(UI.st.accounts, t.dataset.id); a.noTarget = !a.noTarget; UI.save({ accounts: 1 }); UI.render(); };
+  var baseAccSave = UI.extra.accSave;
+  UI.extra.accSave = function (t) {
+    var a = E.byId(UI.st.accounts, t.dataset.id), v = on() && a && UI.D['aetype_' + a.id];
+    var ne = document.getElementById('ae_name'), n = ne ? ne.value.trim() : '';
+    var valid = n && !UI.st.accounts.some(function (x) { return x.id !== a.id && x.name === n; });
+    if (v && valid && v !== typeOf(a)) { a.type = v; if (v === 'store') a.noTarget = true; else delete a.noTarget; }
+    return baseAccSave.apply(this, arguments);
+  };
 })();

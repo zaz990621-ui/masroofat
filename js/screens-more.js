@@ -350,7 +350,7 @@
     groups.forEach(function (g, i) {
       var share = all > 0 ? Math.max(0, g.tot) / all * 100 : 0;
       h += '<div class="pgrp ' + (i % 2 ? 'alt' : '') + '" style="--c:' + PCOL[g.pot] + '"><div class="phead"><span class="pname"><i></i>' + esc(UI.potNames[g.pot]) + '</span><span class="ptot">' + f2(E.riyal(g.tot)) + '</span></div><div class="pbar"><b style="width:' + share.toFixed(1) + '%"></b></div><div class="pshare">' + UI.ar(Math.round(share)) + '٪ من الإجمالي · ' + UI.ar(g.l.length) + (g.l.length === 1 ? ' حساب' : ' حسابات') + '</div>' +
-        g.l.map(function (a) { return '<button class="prow" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + (UI.isPay(a) ? '<small>مصدر دفع</small>' : '') + '</span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; }).join('') + '</div>';
+        g.l.map(function (a) { return '<button class="prow" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + (UI.walletMark ? UI.walletMark(a) : '') + (UI.isPay(a) ? '<small>مصدر دفع</small>' : '') + '</span><span class="amt">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; }).join('') + '</div>';
     });
     var arch = s.accounts.filter(function (a) { return a.archived; });
     if (arch.length) h += '<div class="sect">مؤرشفة</div>' + arch.map(function (a) { return '<button class="item" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'><span>' + esc(a.name) + '</span><span class="s">' + f2(E.riyal(b[a.id] || 0)) + '</span></button>'; }).join('');
