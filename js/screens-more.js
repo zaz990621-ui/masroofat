@@ -154,15 +154,25 @@
 
   /* ---------- إقفال الشهر ---------- */
   /* المبالغ المكتوبة لكل حساب في شاشة الإقفال */
+  /* الحساب الذي ينزل فيه الراتب: الجاري */
+  UI.salAcc = function (s) {
+    var l = E.closeAccounts(s), m = E.mainAccount(s, 'monthly');
+    var a = l.filter(function (x) { return x.id === 'acc_cur'; })[0] || l.filter(function (x) { return x.id !== m && x.id !== 'acc_cash' && x.type !== 'cash'; })[0];
+    return a ? a.id : null;
+  };
   UI.cmBy = function (s) {
-    var map = {}, all = true; E.closeAccounts(s).forEach(function (a) { var v = UI.D['cma_' + a.id]; if (v == null || v === '' || isNaN(UI.pf(v))) all = false; map[a.id] = UI.pf(v) || 0; });
-    return { map: map, all: all };
+    var map = {}, all = true, short = false, sa = UI.D.cmInc ? UI.salAcc(s) : null, sal = UI.pf(UI.D.cmsal);
+    E.closeAccounts(s).forEach(function (a) {
+      var v = UI.D['cma_' + a.id]; if (v == null || v === '' || isNaN(UI.pf(v))) all = false; map[a.id] = UI.pf(v) || 0;
+      if (a.id === sa) { if (!(sal > 0)) all = false; else { map[a.id] = E.riyal(E.cents(map[a.id]) - E.cents(sal)); if (map[a.id] < 0) { if (v != null && v !== '') { all = false; short = true; } map[a.id] = 0; } } }
+    });
+    return { map: map, all: all, short: short };
   };
   S.closeMonth = function (p) {
     var s = UI.st, D = UI.D; if (D.cmFor == null) {
       var ym = (p && p.m) || UI.closeDue() || E.monthOf(UI.today());
       var cur = (s.settings.dailyRates || {})[UI.shiftMonth(ym, 1)] || (s.settings.dailyRates || {})[ym];
-      UI.D = D = { cmFor: ym, cmactual: '', cmrate: cur ? String(cur) : '', cmsal: String(s.settings.salary || '') };
+      UI.D = D = { cmFor: ym, cmactual: '', cmrate: cur ? String(cur) : '', cmsal: '' };
     }
     var ym2 = D.cmFor, cl = E.closeOf(s, ym2), h = '<div class="seg"><button data-cmshift="-1">الشهر السابق</button><button data-cmshift="1">الشهر التالي</button></div>';
     var N = E.daysInMonth(ym2), dn = E.dailyNumber(s, ym2 + '-' + String(N).padStart(2, '0'));
@@ -193,13 +203,18 @@
     }
     if (ym2.slice(5) === '12' && !UI.budgetLocked(Number(ym2.slice(0, 4)) + 1)) h += '<div class="err" style="margin:8px 0">اقفل ميزانية ' + (Number(ym2.slice(0, 4)) + 1) + ' أولاً، عشان تطلع تحويلات الراتب بقسطها.</div>';
     if (pv.salaryPending.length) h += '<div class="err" style="margin:8px 0">فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.</div>';
-    h += '<div style="font-size:14px;font-weight:700;margin:10px 0 2px">الموجود فعلاً في كل حساب</div><div style="font-size:12px;color:#8b94a5;margin:0 0 4px">' + (pv.late ? 'رصيده الحين كما تشوفه' : 'رصيده آخر يوم في الشهر') + '، دون الراتب الجديد. الحساب الفاضي اكتب 0.</div>';
+    var prev = (s.closes || [])[(s.closes || []).length - 1];
+    h += numRow('الراتب النازل', 'cmsal', D.cmsal) + (prev && prev.salary ? '<div style="font-size:12px;color:#8b94a5;margin:0 0 6px">آخر إقفال ' + f2(prev.salary) + '</div>' : '');
+    var sid = UI.salAcc(s), salV = UI.pf(D.cmsal);
+    h += '<div style="font-size:14px;font-weight:700;margin:10px 0 2px">الموجود فعلاً في كل حساب</div><div style="font-size:12px;color:#8b94a5;margin:0 0 4px">' + (pv.late ? 'رصيده الحين كما تشوفه' : 'رصيده آخر يوم في الشهر') + (D.cmInc ? '. الجاري: رصيد البنك كما هو، والتطبيق يطرح الراتب' : '، دون الراتب الجديد') + '. الحساب الفاضي اكتب 0.</div>';
     h += pv.rows.map(function (r) {
-      var v = D['cma_' + r.id], has = v != null && v !== '', d = has ? E.cents(UI.pf(v)) - E.cents(r.book) : 0;
-      return numRow(esc(r.name), 'cma_' + r.id, v || '', '') + '<div style="font-size:12px;color:' + (has && d ? '#b45309' : '#8b94a5') + ';margin:0 0 6px">الدفتر ' + f2(r.book) + (has ? (d ? ' · الفرق ' + (d > 0 ? '+' : '') + f2(E.riyal(d)) : ' · مطابق') : '') + '</div>';
+      var v = D['cma_' + r.id], inc = D.cmInc && r.id === sid, has = v != null && v !== '' && (!inc || (salV > 0 && !by.short)), d = has ? E.cents(by.map[r.id]) - E.cents(r.book) : 0;
+      var tg = r.id === sid ? UI.rowTog('يشمل الراتب', 'cmInc', !!D.cmInc, 'رصيد البنك وفيه الراتب كاملاً') : '';
+      var note = !inc ? '' : !(salV > 0) ? 'اكتب الراتب النازل أولاً · ' : v == null || v === '' ? '' : by.short ? 'الرصيد أقل من الراتب، راجعه · ' : 'بعد طرح الراتب ' + f2(by.map[r.id]) + ' · ';
+      return numRow(esc(r.name), 'cma_' + r.id, v || '', '') + tg + '<div style="font-size:12px;color:' + ((has && d) || (inc && note) && (!(salV > 0) || by.short) ? '#b45309' : '#8b94a5') + ';margin:0 0 6px">' + note + 'الدفتر ' + f2(r.book) + (has ? (d ? ' · الفرق ' + (d > 0 ? '+' : '') + f2(E.riyal(d)) : ' · مطابق') : '') + '</div>';
     }).join('');
     if (D.cmactual !== '') h += '<div class="impact"><b>تسوية ' + (pv.settlement > 0 ? '+' : '') + f2(pv.settlement) + '</b><div>' + (!pv.diffs.length ? 'كل الحسابات مطابقة' : 'تُسجَّل على كل حساب بفرقه') + '</div></div>';
-    h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate) + numRow('الراتب', 'cmsal', D.cmsal);
+    h += numRow('يومية ' + UI.monthName(pv.nextMonth || UI.shiftMonth(ym2, 1)).split(' ')[0], 'cmrate', D.cmrate);
     if (D.cmactual !== '' && UI.pf(D.cmrate) > 0) h += '<div class="impact"><b>حوّل إلى الشهري ' + f0(pv.monthlyTransfer) + '</b><div>' + f0(pv.nextCeiling) + ' (' + f0(UI.pf(D.cmrate)) + ' × ' + UI.ar(pv.nextDays) + ' يوماً) − ' + f0(pv.actual) + (pv.pendingIn ? ' − تعويضات جاية ' + f2(pv.pendingIn) : '') + (pv.pendingOut ? ' + تعويضات طالعة ' + f2(pv.pendingOut) : '') + (pv.tripSupport > 0 ? ' + ' + f0(pv.tripSupport) + ' دعم أيام الرحلة' : '') + '</div></div>';
     if (pv.tripSupport > 0) {
       var tpend = 0; (UI.st.transfers || []).forEach(function (x) { if (x.status === 'pending' && x.reason === 'reimburse') { var so = E.op(UI.st, x.sourceOpId); if (so && so.fileId && so.tripCharge) tpend += x.amount; } });

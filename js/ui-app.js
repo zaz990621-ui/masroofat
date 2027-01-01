@@ -3,7 +3,7 @@
   var UI = window.UI, E = Engine, S = UI.screens, esc = UI.esc;
   var $ = function (s) { return document.querySelector(s); };
   var RESET = { transfer: 1, income: 1, debtNew: 1, jarNew: 1, closeMonth: 1, refundList: 1, accountEdit: 1, fxCharge: 1 };
-  var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, hq: 1, mtext: 1, rq: 1 };
+  var LIVE = { ramount: 1, jtarget: 1, jmonths: 1, jinst: 1, jopen: 1, jdamount: 1, cmactual: 1, cmrate: 1, cmsal: 1, hq: 1, mtext: 1, rq: 1 };
 
   UI.render = function () {
     var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
@@ -355,13 +355,14 @@ var A = {
       E.jarCancel(UI.st, t.dataset.id); UI.save({ jars: 1, transfers: 1 }).then(function () { UI.render(); });
     },
     doClose: function () {
-      var D = UI.D, s = UI.st; if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب الموجود فعلاً في كل حساب (الفاضي 0)']);
+      var D = UI.D, s = UI.st; if (!(UI.pf(D.cmsal) > 0)) return fail(['اكتب الراتب النازل.']);
+      if (UI.cmBy(s).short) return fail(['رصيد الجاري أقل من الراتب. راجع الرقم أو ألغِ «يشمل الراتب».']);
+      if (D.cmactual === '' || D.cmactual == null) return fail(['اكتب الموجود فعلاً في كل حساب (الفاضي 0)']);
       if (UI.today() < D.cmFor + '-' + String(E.daysInMonth(D.cmFor)).padStart(2, '0')) return fail(['لا يُقفل الشهر قبل آخر يوم فيه.']);
-      if (!(UI.pf(D.cmsal) > 0) && !(s.settings.salary > 0)) return fail(['اكتب الراتب.']);
       var by = UI.cmBy(s).map, pv = E.closePreview(s, D.cmFor, by, UI.pf(D.cmrate) || 0);
       if (pv.salaryPending.length) return fail(['فيه تحويل راتب للشهري ما انضغط عليه «تم». نفّذه أولاً ثم أقفل.']);
       if (!confirm('إقفال ' + UI.monthName(D.cmFor) + '؟\nتسوية ' + pv.settlement + ' · تحويل الشهري ' + pv.monthlyTransfer + '\nلا يُعاد فتح الشهر بعد الإقفال.')) return;
-      var sal = UI.pf(D.cmsal) || 0; if (sal) s.settings.salary = sal;
+      var sal = UI.pf(D.cmsal);
       var r = E.closeMonth(s, D.cmFor, by, UI.pf(D.cmrate), sal); if (!r.ok) return fail(r.errors);
       UI.sortOps(); UI.save({ ops: r.ops, transfers: 1, closes: 1, settings: 1 }).then(function () { UI.go('closeTransfers', { m: D.cmFor }); });
     },

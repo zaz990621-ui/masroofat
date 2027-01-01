@@ -44,7 +44,7 @@
     var T = UI.budgetTarget(), lk = UI.budgetLocked(T), er = E.audit(UI.st).filter(function (r) { return r.level === 'err'; }).length;
     var dot = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + c + ';margin-left:8px"></span>'; };
     var row = function (go, title, sub, lead) { return '<button class="item" data-go="' + go + '"><span>' + (lead || '') + title + (sub ? '<div class="s">' + sub + '</div>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; };
-    var h = row('settingsMoney', 'الميزانية', 'اليومية والراتب والسقف وميزانية السنة');
+    var h = row('settingsMoney', 'الميزانية', 'اليومية والسقوف وميزانية السنة');
     h += row('settingsItems', 'البنود', 'الأسماء والوسوم وما يُسأل عنه عند الإدخال');
     h += row('settingsAccounts', 'الحسابات والأرصدة', 'الأرصدة الافتتاحية ومصادر الدفع والمحافظ');
     h += row('remSettings', 'التذكيرات', 'إيقاف نوع، أو إعادة ما أُجِّل');
@@ -53,7 +53,7 @@
     return UI.page('الإعدادات', h);
   };
 
-  /* الميزانية: اليومية (هذا الشهر والتالي) والراتب وسقف الاحتياط وميزانية السنة */
+  /* الميزانية: اليومية (هذا الشهر والتالي) وسقف الاحتياط وميزانية السنة */
   S.settingsMoney = function () {
     var s = UI.st, set = s.settings, cur = E.monthOf(UI.today()), start = E.monthOf(set.systemStart), months = [];
     if (UI.D && UI.D.bmAll) { var m = start; while (m <= UI.shiftMonth(cur, 1) && months.length < 40) { months.push(m); m = UI.shiftMonth(m, 1); } }
@@ -61,7 +61,7 @@
     var T = UI.budgetTarget(), lk = UI.budgetLocked(T);
     var h = '<div class="sect">اليومية</div>' + months.map(function (m) { return UI.numRow(UI.monthName(m), 'rate_' + m, (set.dailyRates || {})[m] || '', 'اليومية'); }).join('');
     h += '<button class="item" data-act="bmToggle"><span style="color:#1557b0">' + (UI.D && UI.D.bmAll ? 'عرض هذا الشهر والتالي فقط' : 'تعديل أشهر أخرى') + '</span></button>';
-    h += '<div class="sect">الراتب والاحتياط</div>' + UI.numRow('الراتب الشهري', 'set_salary', set.salary || '') + UI.numRow('سقف الاحتياط', 'set_reserveCap', set.reserveCap || '') + UI.numRow('سقف الدين', 'set_loanCap', set.loanCap || '', '0 يعطّله');
+    h += '<div class="sect">الاحتياط والسلف</div>' + UI.numRow('سقف الاحتياط', 'set_reserveCap', set.reserveCap || '') + UI.numRow('سقف الدين', 'set_loanCap', set.loanCap || '', '0 يعطّله');
     h += UI.numRow('نبّهني إذا نزلت الرقمية عن', 'set_lowCard', set.lowCard == null ? 200 : set.lowCard, '0 يعطّله');
     var W = UI.yearSetup(), open_ = !!(W && !UI.budgetLocked(W));
     h += '<div class="sect">ميزانية السنة</div><button class="item" data-go="budgetWindow"><span><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + (open_ ? '#e0a020' : '#1f8f5a') + ';margin-left:8px"></span>ميزانية السنة<div class="s">' + (open_ ? 'تجهيز ' + W : 'المعتمد والمصروف') + '</div></span>' + UI.ic('chev', 18) + '</button>';
@@ -71,7 +71,7 @@
   UI.extra.saveBudgetHub = function () {
     var set = UI.st.settings; set.dailyRates = set.dailyRates || {};
     document.querySelectorAll('[id^=rate_]').forEach(function (i) { var m = i.id.slice(5), v = UI.pf(i.value); if (v > 0) set.dailyRates[m] = v; else delete set.dailyRates[m]; });
-    ['salary', 'reserveCap', 'loanCap', 'lowCard'].forEach(function (k) { var el = document.getElementById('set_' + k); if (!el) return; var v = UI.pf(el.value); set[k] = isNaN(v) ? 0 : v; });
+    ['reserveCap', 'loanCap', 'lowCard'].forEach(function (k) { var el = document.getElementById('set_' + k); if (!el) return; var v = UI.pf(el.value); set[k] = isNaN(v) ? 0 : v; });
     UI.save({ settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
   };
 })();
