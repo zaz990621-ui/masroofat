@@ -13,8 +13,8 @@
   UI.ET = { thing: 'أغراض', service: 'خدمات' };
   var CAT = { device: 'جهاز', furniture: 'أثاث', tool: 'أدوات وعدد', other: 'أخرى' };
   var CATG = { device: 'الأجهزة', furniture: 'الأثاث', tool: 'الأدوات والعدد', other: 'أخرى', trip: 'رحلات قديمة' };
-  var STY = { line: 'خط جوال', net: 'إنترنت', sub: 'اشتراك', other: 'أخرى' };
-  var STYG = { line: 'الخطوط', net: 'الإنترنت', sub: 'الاشتراكات', other: 'أخرى' };
+  var STY = { line: 'خط جوال', net: 'إنترنت', power: 'كهرباء', water: 'ماء', sub: 'اشتراك', other: 'أخرى' };
+  var STYG = { line: 'الخطوط', net: 'الإنترنت', power: 'الكهرباء', water: 'الماء', sub: 'الاشتراكات', other: 'أخرى' };
 
   /* ---------- البيانات ---------- */
   UI.entities = function () { return (UI.st.files || []).filter(function (f) { return f.kind === 'entity'; }); };
@@ -105,7 +105,7 @@
       h += UI.rowText('الاسم', 'nname', D.nname || '', 'مثال: آيفون عزيز، غسالة') + UI.rowSel('الفئة', 'ncat', Object.keys(CAT).map(function (c) { return { v: c, t: CAT[c] }; }), D.ncat || 'device');
       if (!D._ret && D.nmode === 'old') h += optDate('تاريخ الشراء (اختياري)', 'nbuyd', D.nbuyd || '') + UI.rowText('السعر (اختياري)', 'nbuyp', D.nbuyp || '', '0', null, 'decimal');
     } else {
-      h += UI.rowSel('النوع', 'nstype', Object.keys(STY).map(function (c) { return { v: c, t: STY[c] }; }), D.nstype || 'line') + UI.rowText('الاسم', 'nname', D.nname || '', 'مثال: خط عزيز، نتفلكس') + UI.rowText('الرقم (للخط)', 'nnum', D.nnum || '', '05', null, 'tel');
+      h += UI.rowSel('النوع', 'nstype', Object.keys(STY).map(function (c) { return { v: c, t: STY[c] }; }), D.nstype || 'line') + UI.rowText('الاسم', 'nname', D.nname || '', 'مثال: خط عزيز، نتفلكس') + UI.rowText('الرقم أو الحساب', 'nnum', D.nnum || '', 'اختياري', null, 'tel');
     }
     var go = (k === 'thing' && !D._ret && (D.nmode || 'buy') === 'buy') ? 'متابعة إلى المصروف' : 'حفظ';
     return UI.page(k === 'thing' ? 'غرض جديد' : 'خدمة جديدة', h, '<button class="cta" data-act="entSave">' + go + '</button>');
@@ -188,7 +188,7 @@
     }
     var sb = plus('service', 'خدمة جديدة') + search(svc.length);
     if (q) sb += flat(svc.filter(function (e) { return match(e, q); }));
-    else ['line', 'net', 'sub', 'other'].forEach(function (c) { sb += group('s:' + c, STYG[c], svc.filter(function (e) { return styOf(e) === c; }).sort(byName)); });
+    else ['line', 'net', 'power', 'water', 'sub', 'other'].forEach(function (c) { sb += group('s:' + c, STYG[c], svc.filter(function (e) { return styOf(e) === c; }).sort(byName)); });
     var cnt = function (pp, k) { return vis.filter(function (e) { return e.ownerId === pp.id && (kindOf(e) === 'service') === (k === 'service'); }).length; };
     var ppl = s.people.filter(function (pp) { return !q || pp.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) {
       var A = cnt(a, 'thing') + cnt(a, 'service'), B = cnt(b, 'thing') + cnt(b, 'service');
@@ -267,7 +267,7 @@
         optDate('تاريخ الشراء', 'ebuyd', D.ebuyd) + UI.rowText('السعر', 'ebuyp', D.ebuyp, '0', null, 'decimal');
     } else {
       var dv = [{ v: '', t: 'بدون' }].concat(visible().filter(function (x) { return kindOf(x) === 'thing'; }).map(function (x) { return { v: x.id, t: x.name }; }));
-      h += UI.rowSel('النوع', 'estype', Object.keys(STY).map(function (c) { return { v: c, t: STY[c] }; }), D.estype) + UI.rowText('المزوّد (المشغّل)', 'eprov', D.eprov, 'مثال: STC') + UI.rowText('الرقم', 'enum', D.enum, '05', null, 'tel') +
+      h += UI.rowSel('النوع', 'estype', Object.keys(STY).map(function (c) { return { v: c, t: STY[c] }; }), D.estype) + UI.rowText('المزوّد', 'eprov', D.eprov, 'مثال: STC') + UI.rowText('الرقم أو الحساب', 'enum', D.enum, 'اختياري', null, 'tel') +
         UI.rowSel('المستخدم', 'eowner', owners(), D.eowner) + UI.rowSel('الجهاز الذي يشغّله', 'edev', dv, D.edev) + optDate('تاريخ الاستخراج', 'eissued', D.eissued) + optDate('تاريخ البدء', 'estart', D.estart) + optDate('موعد التجديد', 'erenew', D.erenew);
     }
     h += UI.rowText('ملاحظة', 'enote', D.enote, '');
