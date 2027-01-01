@@ -387,9 +387,12 @@
     /* مال الشهر الجديد (راتبه ودعم أيام رحلة الشهر) ليس من رصيد الجرد ولو نُفِّذ يوم الجرد، وتعويض عملية استُثنيت يتبعها */
     var outside = function (t) { return (t.reason === 'salary' && t.forMonth > ym) || (t.reason === 'tripSupport' && t.forMonth === ym) || (t.sourceOpId && s.ex.indexOf(t.sourceOpId) >= 0); };
     var inc = s.inc || [];   /* ما أكّد أنه صار قبل العدّ وتاريخه بعد يوم الإقفال */
+    /* ما دخل في العدّ يبقى داخلاً مهما عُدِّل تاريخه. يسري على الجرد الذي له acc2، و«not» ما كان مسجلاً وقت العدّ ولم يدخل فيه */
+    var counted = function (o) { return !!s.acc2 && !o.reseal && !(o.createdAt >= s.at) && s.not.indexOf(o.id) < 0; };
+    var countedTr = function (t) { return !!s.acc2 && s.done.indexOf(t.id) >= 0 && s.not.indexOf(t.id) < 0; };
     return E.balances(Object.assign({}, state, {
-      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date || inc.indexOf(o.id) >= 0) && s.ex.indexOf(o.id) < 0; }),
-      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0 || inc.indexOf(t.id) >= 0)); })
+      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date || inc.indexOf(o.id) >= 0 || counted(o)) && s.ex.indexOf(o.id) < 0; }),
+      transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0 || inc.indexOf(t.id) >= 0 || countedTr(t))); })
     }));
   }
   function makeSeal(state, key, date, ids, inv, at) {
@@ -400,8 +403,22 @@
       if (t.reason === 'salary' && t.forMonth <= ym && (t.doneDate || '') > date) s.late.push(t.id);
     });
     var b = bookAt(state, s); ids.forEach(function (id) { s.acc[id] = b[id] || 0; });
+    upgradeSeal(state, s);
     return s;
   }
+  /* acc2 هو الرصيد المثبَّت بقاعدة «ما دخل في العدّ». acc يبقى كما هو للرجوع لإصدار أقدم. الترقية لا تغيّر أي رصيد */
+  function upgradeSeal(state, s) {
+    if (s.acc2) return false;
+    var count = day(s.at), b1 = bookAt(state, s);
+    /* الجرد السنوي يقارن برصيد كل المسجَّل، وإقفال الشهر بما تاريخه حتى يوم العدّ */
+    s.not = s.inv ? [] : state.ops.filter(function (o) { return !(o.createdAt >= s.at) && o.date > count; })
+      .concat(state.transfers.filter(function (t) { return t.status === 'done' && (t.doneDate || t.date || '') > count; })).map(function (x) { return x.id; });
+    s.acc2 = {};
+    var b2 = bookAt(state, s);
+    Object.keys(s.acc).forEach(function (id) { s.acc2[id] = s.acc[id] + (b2[id] || 0) - (b1[id] || 0); });
+    return true;
+  }
+  function upgradeSeals(state) { return seals(state).filter(function (s) { return upgradeSeal(state, s); }).length; }
   /* حركة سُجلت بعد العدّ وقد تكون صارت قبله: لا يُعرف من تاريخها، فتُسأل. العدّ قد يكون يوم الإقفال أو بعده */
   function sealQuestions(state) {
     var out = [];
@@ -446,7 +463,7 @@
     list.forEach(function (s) {
       var b = bookAt(state, s);
       Object.keys(s.acc).forEach(function (acc) {
-        var diff = s.acc[acc] - (b[acc] || 0); if (!diff) return;
+        var diff = (s.acc2 || s.acc)[acc] - (b[acc] || 0); if (!diff) return;
         var id = 'adj_' + s.key + '_' + acc, o = E.op(state, id);
         var net = diff + (o && !o.voided ? o.sign * C(o.amount) : 0);
         if (!o) { o = { id: id, kind: 'settlement', reseal: s.key, date: s.date, accountId: acc, note: 'تعديل التسوية: حركة سُجلت بعد الجرد', createdAt: now }; if (s.inv) o.inv = true; state.ops.push(o); }
@@ -456,5 +473,5 @@
     });
     return changed;
   }
-  Object.assign(E, { seals: seals, bookAt: bookAt, makeSeal: makeSeal, sealQuestions: sealQuestions, sealAnswer: sealAnswer, reseal: reseal });
+  Object.assign(E, { seals: seals, bookAt: bookAt, makeSeal: makeSeal, upgradeSeals: upgradeSeals, sealQuestions: sealQuestions, sealAnswer: sealAnswer, reseal: reseal });
 })();

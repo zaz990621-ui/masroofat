@@ -114,6 +114,8 @@
     if (lockedMeta(T)) return UI.page('جرد ' + (T - 1), h + '<div class="empty">قُفلت الميزانية بلا سجل جرد</div>');
     var D = draft(T), nDiff = 0, nEnt = 0;
     h += '<div style="font-size:13px;color:#5b6475;margin:0 0 8px">اكتب الرصيد الفعلي كما هو الآن في البنك أو الكاش لكل حساب، ولو كان صفراً. يُحفظ وأنت تكتب.</div>';
+    var mon = s.accounts.filter(function (a) { return !a.archived && a.pot === 'monthly'; }).map(function (a) { return a.name; });
+    if (mon.length) h += '<div class="card" style="font-size:13px;color:#5b6475;margin-bottom:8px">' + esc(mon.join('، ')) + ': ما تنجرد هنا، تنجرد في «إقفال ديسمبر».</div>';
     h += '<div class="row"><span class="l">تاريخ الجرد</span><span class="v">31 ديسمبر ' + (T - 1) + '</span></div>';
     invAccounts().forEach(function (a) {
       var app = E.riyal(b[a.id] || 0), val = D.inventory[a.id] != null ? D.inventory[a.id] : '', d = val === '' ? null : E.riyal(E.cents(UI.pf(val)) - (b[a.id] || 0));
@@ -137,7 +139,7 @@
       var ar = E.annualRemaining(s, i.id, P), pv = D.items[i.id] != null ? D.items[i.id] : '';
       h += '<div class="row"><span class="l">' + esc(i.name) + '<small>' + P + ': ميزانية ' + f0(ar ? ar.budget : 0) + ' · صُرف ' + f0(ar ? ar.used : 0) + '</small></span><input class="inl" id="bd_' + i.id + '" inputmode="decimal" style="direction:ltr;width:30%" value="' + esc(pv) + '" placeholder="0"></div>';
     });
-    return UI.page('بنود ' + T, h, '<button class="cta" data-act="bwSave">حفظ المسودة</button>');
+    return UI.page('بنود ' + T, h, UI.D.bwSaved === T ? '<button class="cta" data-act="bwNext" data-t="' + T + '">' + (invRec(T) ? 'التالي: الاعتماد والقفل' : 'التالي: جرد 31 ديسمبر') + '</button><button class="cta sec" data-act="bwSave">حفظ المسودة</button>' : '<button class="cta" data-act="bwSave">حفظ المسودة</button>');
   };
   function totals(ann, sum) {
     var left = Math.round((ann - sum) * 100) / 100;
@@ -193,7 +195,8 @@
     invAccounts().forEach(function (a) { var n = document.getElementById('bi_' + a.id); if (n) D.inventory[a.id] = n.value.trim() === '' ? null : n.value.trim(); });
     return D;
   }
-  UI.extra.bwSave = function () { readDraft(setupT()); UI.save({ settings: 1 }).then(function () { UI.toast('حُفظت المسودة'); UI.render(); }); };
+  UI.extra.bwSave = function () { readDraft(setupT()); UI.save({ settings: 1 }).then(function () { UI.D.bwSaved = setupT(); UI.toast('حُفظت المسودة'); UI.render(); }); };
+  UI.extra.bwNext = function (t) { var T = Number(t.dataset.t); readDraft(T); UI.save({ settings: 1 }).then(function () { UI.go(invRec(T) ? 'yearLock' : 'yearInv', { t: T }); }); };
   UI.extra.bwCopy = function () {
     var T = setupT(), D = readDraft(T);
     if (!confirm('استبدال أرقام المسودة بميزانيات ' + (T - 1) + '؟')) return;

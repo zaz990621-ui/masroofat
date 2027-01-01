@@ -452,18 +452,54 @@ var A = {
     });
     return n;
   };
-  var baseSave = UI.save;
-  UI.save = function (opts) {
-    opts = opts || {};
+  var baseSave = UI.save, asking = null;
+  function afterSeal(opts) {
     if (opts.ops || opts.transfers || opts.accounts || opts.all) {
       try {
-        var qs, q; while ((qs = E.sealQuestions(UI.st)).length) { q = qs[0]; E.sealAnswer(q, confirm((q.transfer ? 'تحويل بمبلغ ' + q.amount + (q.label ? ' · ' + q.label : '') + '\nنفّذته في البنك قبل ما تكتب رصيد ' : 'حركة بمبلغ ' + q.amount + '\nصارت قبل ما تكتب رصيد ') + (q.seal.inv ? 'الجرد' : 'إقفال ' + UI.monthName(q.seal.date.slice(0, 7))) + '؟\n\nموافق = قبله\nإلغاء = بعده')); opts.settings = 1; opts.closes = 1;  }
         var adj = E.reseal(UI.st);
         if (adj.length) { opts.ops = (opts.ops || []).concat(adj); UI.sortOps(); setTimeout(function () { UI.toast('الشهر مجرود: تعدّلت التسوية ورصيد الجرد ثابت'); }, 900); }
       } catch (e) { console.error(e); }
     }
     if (opts.ops && opts.ops.length) { try { if (UI.refreshCloses(opts.ops) > 0) opts.settings = 1; } catch (e) { } }
-    return baseSave.call(this, opts);
+    return baseSave.call(UI, opts);
+  }
+  /* «قبل الجرد/بعده»: زران واضحان والأبرز «بعده»، ولا يُغلق السؤال بلا جواب */
+  function askSeal(q) {
+    return new Promise(function (done) {
+      var what = q.seal.inv ? 'الجرد' : 'إقفال ' + UI.monthName(q.seal.date.slice(0, 7));
+      var box = document.createElement('div');
+      box.id = 'sealask';
+      box.setAttribute('role', 'dialog');
+      box.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(10,20,40,.55);display:flex;align-items:flex-end';
+      box.innerHTML = '<div style="background:#fff;color:#14213d;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))">' +
+        '<div style="font-size:18px;font-weight:700">' + (q.transfer ? 'تحويل ' : 'حركة ') + '<bdi>' + esc(String(q.amount)) + '</bdi>' + (q.label ? ' · ' + esc(q.label) : '') + '</div>' +
+        '<div style="font-size:16px;margin:6px 0 14px">متى ' + (q.transfer ? 'نفّذتها في البنك' : 'صارت') + '؟ قبل ما تكتب رصيد ' + esc(what) + ' ولا بعده؟</div>' +
+        '<button class="cta" data-seal="0">بعده<span style="font-size:13px;font-weight:400;margin-inline-start:8px">رصيد الحساب يتغير بمبلغها</span></button>' +
+        '<button class="cta sec" data-seal="1" style="margin-top:10px">قبله<span style="font-size:13px;font-weight:400;margin-inline-start:8px">الرصيد ما يتغير، محسوبة فيه</span></button></div>';
+      box.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var b = ev.target.closest('[data-seal]'); if (!b) return;
+        box.remove(); done(b.getAttribute('data-seal') === '1');
+      });
+      document.body.appendChild(box);
+    });
+  }
+  function askAll() {
+    var q = E.sealQuestions(UI.st)[0]; if (!q) return Promise.resolve();
+    return askSeal(q).then(function (before) { E.sealAnswer(q, before); return askAll(); });
+  }
+  UI.save = function (opts) {
+    opts = opts || {};
+    if (opts.ops || opts.transfers || opts.accounts || opts.all) {
+      var need = false; try { need = !!E.sealQuestions(UI.st).length; } catch (e) { console.error(e); }
+      if (need || asking) {
+        /* تُحفظ الحركة أولاً حتى لا تضيع لو أُغلق التطبيق والسؤال مفتوح */
+        var first = baseSave.call(this, Object.assign({}, opts));
+        asking = (asking || first).then(askAll).then(function () { opts.settings = 1; opts.closes = 1; return afterSeal(opts); }).then(function () { asking = null; UI.render(); }, function (e) { asking = null; throw e; });
+        return asking;
+      }
+    }
+    return afterSeal(opts);
   };
   UI.closeOf = function (d) {
     if (E.isTravelDay(UI.st, d)) return null;
@@ -474,7 +510,7 @@ var A = {
   UI.store = new Storage.Store(typeof indexedDB !== 'undefined' ? Storage.idbAdapter('masroofat') : Storage.memoryAdapter());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   UI.store.load().then(function (s) {
-    UI.st = s; try { if (UI.carBoot) UI.carBoot(); } catch (x) {} try { UI.forMigrate(); } catch (x) {} try { UI.activateYears(); } catch (x) {} try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
+    UI.st = s; try { if (UI.carBoot) UI.carBoot(); } catch (x) {} try { UI.forMigrate(); } catch (x) {} try { UI.activateYears(); } catch (x) {} try { if (E.upgradeSeals(UI.st)) UI.save({ settings: 1, closes: 1 }); } catch (x) { console.error(x); } try { if (UI.freezeDays() > 0) UI.save({ settings: 1 }); } catch (x) {} UI.render();
     try { var au = E.audit(s).filter(function (r) { return r.level === 'err'; }); if (au.length) setTimeout(function () { UI.toast('تنبيه: ' + UI.ar(au.length) + ' خطأ في البيانات، افتح الإعدادات ← فحص السلامة'); }, 800); } catch (e) { }
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }).catch(function (err) { $('#app').innerHTML = '<div class="err" style="margin:20px">تعذر فتح التخزين: ' + esc(err && err.message) + '</div>'; });

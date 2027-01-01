@@ -25,8 +25,16 @@
   function idbAdapter(name) {
     var db = null;
     function tx(stores, mode) { return db.transaction(stores, mode); }
+    /* الآيفون يغلق الاتصال أحياناً والتطبيق في الخلفية: يُفتح من جديد وتُعاد المحاولة (لم يُكتب شيء قبل الخطأ) */
+    var self;
+    function run(stores, mode, f) {
+      var t;
+      try { t = tx(stores, mode); }
+      catch (e) { if (!e || e.name !== 'InvalidStateError') return Promise.reject(e); return self.open().then(function () { return f(tx(stores, mode)); }); }
+      return f(t);
+    }
     function wrap(req) { return new Promise(function (res, rej) { req.onsuccess = function () { res(req.result); }; req.onerror = function () { rej(req.error); }; }); }
-    return {
+    return self = {
       open: function () {
         return new Promise(function (res, rej) {
           var r = indexedDB.open(name, SCHEMA);
@@ -38,23 +46,27 @@
           r.onerror = function () { rej(r.error); };
         });
       },
-      getAll: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAll()); },
-      clear: function (s) { return wrap(tx(s, 'readwrite').objectStore(s).clear()); },
+      getAll: function (s) { return run(s, 'readonly', function (t) { return wrap(t.objectStore(s).getAll()); }); },
+      clear: function (s) { return run(s, 'readwrite', function (t) { return wrap(t.objectStore(s).clear()); }); },
       del: function (s, ids) {
-        return new Promise(function (res, rej) {
-          var t = tx(s, 'readwrite'), st = t.objectStore(s);
-          ids.forEach(function (i) { st.delete(i); });
-          t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+        return run(s, 'readwrite', function (t) {
+          return new Promise(function (res, rej) {
+            var st = t.objectStore(s);
+            ids.forEach(function (i) { st.delete(i); });
+            t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+          });
         });
       },
-      keys: function (s) { return wrap(tx(s, 'readonly').objectStore(s).getAllKeys()); },
-      get: function (s, k) { return wrap(tx(s, 'readonly').objectStore(s).get(k)).then(function (v) { return v || null; }); },
-      put: function (s, v) { return wrap(tx(s, 'readwrite').objectStore(s).put(v)); },
+      keys: function (s) { return run(s, 'readonly', function (t) { return wrap(t.objectStore(s).getAllKeys()); }); },
+      get: function (s, k) { return run(s, 'readonly', function (t) { return wrap(t.objectStore(s).get(k)); }).then(function (v) { return v || null; }); },
+      put: function (s, v) { return run(s, 'readwrite', function (t) { return wrap(t.objectStore(s).put(v)); }); },
       putMany: function (s, arr) {
-        return new Promise(function (res, rej) {
-          var t = tx(s, 'readwrite'), st = t.objectStore(s);
-          arr.forEach(function (v) { st.put(v); });
-          t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+        return run(s, 'readwrite', function (t) {
+          return new Promise(function (res, rej) {
+            var st = t.objectStore(s);
+            arr.forEach(function (v) { st.put(v); });
+            t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); };
+          });
         });
       }
     };

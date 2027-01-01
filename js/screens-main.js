@@ -10,12 +10,21 @@
     clearTimeout(UI._lastT); UI._lastT = setTimeout(function () { var e = document.querySelector('.lastop'); if (e) { e.style.opacity = 0; setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 600); } UI.lastSaved = null; }, Math.max(300, 6000 - (Date.now() - ls.at)));
     return '<div class="lastop">' + f0(o.amount) + ' · ' + UI.esc(it ? it.name : '') + '</div>';
   }
+  /* تنبيه انخفاض الرقمية: عرض فقط. الحد من الإعدادات (200 ابتداءً)، وصفر يعطّله */
+  UI.lowCard = function () {
+    var s = UI.st, lim = s.settings.lowCard == null ? 200 : s.settings.lowCard;
+    var a = s.accounts.filter(function (x) { return x.id === 'acc_card' && !x.archived; })[0];
+    if (!a || !(lim > 0)) return null;
+    var v = E.riyal(E.balances(s)[a.id] || 0);
+    return v < lim ? { name: a.name, v: v } : null;
+  };
   S.main = function () {
     var s = UI.st, t = UI.today(), dn = E.dailyNumber(s, t), ym = E.monthOf(t), nb = UI.badgeCount(), ba = UI.backupAge();
     var h = '<div class="home' + (dn.ok && dn.number < 0 ? ' neg' : '') + '"><div class="hd"><span style="display:flex;align-items:center;gap:2px"><button class="ibtn" data-go="menu" aria-label="القائمة">' + UI.ic('menu', 28) + '</button><button class="ibtn" data-go="sites" aria-label="المواقع والأرقام السرية"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button></span><div class="mt">' + UI.monthName(ym) +
       '<button class="bdot ' + ba.cls + '" data-go="backup" aria-label="النسخة الاحتياطية: ' + ba.text + '"></button></div>' +
       (nb ? '<button class="badge" data-go="pending" aria-label="' + nb + ' تحتاج إجراء"><b>' + UI.ar(nb) + '</b> إجراء</button>' : '<span style="width:48px"></span>') + '</div>';
     var due = UI.closeDue(); if (due) h += '<button class="chipb" data-go="closeMonth" style="margin-top:6px"><span class="dot r"></span>إقفال ' + UI.monthName(due).split(' ')[0] + ' مستحق</button>';
+    var low = UI.lowCard(); if (low) h += '<button class="chipb" data-go="accountsView" style="margin-top:6px"><span class="dot r"></span>رصيد ' + UI.esc(low.name) + ' منخفض: <bdi dir="ltr">' + f2(low.v) + '</bdi></button>';
     if (!dn.ok) {
       h += '<div class="num"><div style="font-size:18px">الرقم اليومي غير محدد</div><button class="mini" style="margin-top:14px;background:#fff;color:#1557b0" data-go="settingsMoney">حدّده الآن</button></div><div style="height:100px"></div>';
     } else if (dn.tripDay && UI.tripCardHtml) {
