@@ -329,6 +329,24 @@
   }
 
   /* ---------- إلغاء عملية (أرشفة لا حذف) ---------- */
+  /* العمليات التابعة (الميثاق 8): ربط تكلفة بعمليتها الأصلية. مستوى واحد، والبند نفسه، ولا يمس مبلغاً ولا حساباً */
+  function childrenOf(state, id) { return active(state).filter(function (x) { return x.childOf === id; }); }
+  function stampLink(o) { o.updatedAt = new Date().toISOString(); o.uploadedAt = ''; }
+  function linkOp(state, childId, parentId) {
+    var c = op(state, childId), p = op(state, parentId), bad = function (m) { return { ok: false, errors: [m] }; };
+    if (!c || !p || c === p || c.voided || p.voided || c.kind !== 'expense' || p.kind !== 'expense') return bad('لا يمكن ربط هاتين العمليتين');
+    if (c.childOf || c.extraOf) return bad('العملية مربوطة من قبل');
+    if (p.childOf || p.extraOf) return bad('الأصلية نفسها تابعة لعملية أخرى');
+    if (childrenOf(state, c.id).length) return bad('لها توابع، فلا تصير تابعة');
+    if (c.itemId !== p.itemId) return bad('البند مختلف؛ عدّل البند أولاً');
+    c.childOf = p.id; stampLink(c);
+    return { ok: true, changed: [c] };
+  }
+  function unlinkOp(state, childId) {
+    var c = op(state, childId); if (!c || !c.childOf) return { ok: false, errors: ['غير مربوطة'] };
+    delete c.childOf; stampLink(c);
+    return { ok: true, changed: [c] };
+  }
   function voidOp(state, id, now) {
     var o = op(state, id);
     if (!o) return { ok: false, errors: ['العملية غير موجودة'] };
@@ -338,6 +356,8 @@
     /* قطع غيار رُكّبت من هذا الشراء، أو عليه شحن وجمارك */
     if (partsInUse(state, o) || active(state).some(function (x) { return x.extraOf === o.id; }))
       return { ok: false, errors: ['قطعها مركّبة أو عليها شحن وجمارك؛ ألغِ الزيارة أو الشحن أولاً'] };
+    if (childrenOf(state, o.id).length) return { ok: false, errors: ['لها تكاليف تابعة؛ فك ربطها أولاً'] };
+    delete o.childOf;
     var changed = [o];
     var related = active(state).filter(function (x) {
       return x.originalOpId === o.id || x.expenseOpId === o.id;
@@ -376,6 +396,7 @@
     if (o.onCredit) return { ok: false, errors: ['مصروف «لم يُدفع» يُعدَّل بإلغائه وإعادة إدخاله'] };
     if (o.jarId) return { ok: false, errors: ['مشتريات الحصالة تُعدَّل بإلغائها وإعادة إدخالها'] };
     var next = {}; EDITABLE.forEach(function (k) { next[k] = (k in patch) ? patch[k] : o[k]; });
+    if (next.itemId !== o.itemId && (o.childOf || childrenOf(state, o.id).length)) return { ok: false, errors: ['مربوطة بعملية أخرى؛ فك الربط قبل تغيير البند'] };
     if (o.documentOnly) next.accountId = o.accountId;
     var errs = validate(state, Object.assign({}, o, next, { kind: 'expense' }));
     if (errs.length) return { ok: false, errors: errs };
@@ -425,6 +446,7 @@
     if (!o || o.voided || o.kind !== 'expense') return { ok: false, errors: ['لا يمكن تحويل هذه العملية'] };
     if (o.onCredit || o.jarId || o.documentOnly) return { ok: false, errors: ['هذا النوع من المصروف لا يتحول إلى سلفة'] };
     if (o.visit || partsInUse(state, o) || active(state).some(function (x) { return x.extraOf === o.id; })) return { ok: false, errors: ['مربوطة بصيانة أو قطع مركّبة أو شحن، فلا تتحول إلى سلفة'] };
+    if (o.childOf || childrenOf(state, o.id).length) return { ok: false, errors: ['مربوطة بعملية أخرى؛ فك الربط أولاً'] };
     if (!personId) return { ok: false, errors: ['اختر الشخص'] };
     if (active(state).some(function (x) { return x.kind === 'refund' && x.originalOpId === o.id; })) return { ok: false, errors: ['عليه مرتجع؛ ألغِه أولاً'] };
     var mine = state.transfers.filter(function (t) { return t.sourceOpId === o.id && t.status !== 'void' && t.status !== 'cancelled'; });
@@ -647,7 +669,7 @@
   return {
     cents: cents, riyal: riyal, isDate: isDate, monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, daysInMonth: daysInMonth,
     carParts: carParts, carVisits: carVisits, carRecompute: carRecompute, carMigrate: carMigrate,
-    newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, unvoidOp: unvoidOp, deleteOp: deleteOp,
+    newId: newId, validate: validate, create: create, commit: commit, editOp: editOp, voidOp: voidOp, expenseToLoan: expenseToLoan, linkOp: linkOp, unlinkOp: unlinkOp, childrenOf: childrenOf, unvoidOp: unvoidOp, deleteOp: deleteOp,
     balances: balances, balancesAsOf: balancesAsOf, potBalance: potBalance, potAvailable: potAvailable, reserved: reserved,
     dailyNumber: dailyNumber, tripCover: tripCover, travelItem: travelItem, chargeItemId: chargeItemId, trips: trips, isTravelDay: isTravelDay, travelDaysTo: travelDaysTo, annualRemaining: annualRemaining, annualBudgetOf: annualBudgetOf, refundable: refundable,
     debts: debts, debtOutstanding: debtOutstanding, loanOutstanding: loanOutstanding,

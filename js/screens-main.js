@@ -113,7 +113,8 @@
   /* ---------- لوحة المبلغ ---------- */
   function supplierBlock(D, it) {
     var s = UI.st, h = '', only = !D.onCredit && UI.forOnly(it);
-    if (only) return UI.forRow(D);
+    if (D.childOf) { var par = E.op(s, D.childOf); if (par) h += '<div style="font-size:13px;text-align:center;margin:2px 0 6px">تكلفة تابعة لعملية ' + UI.f2(par.amount) + ' · ' + UI.dateShort(par.date) + '</div>'; }
+    if (only) return h + UI.forRow(D);
     var famItem = !D.onCredit && UI.FAMILY_ITEMS.indexOf(it.name) >= 0;
     if (famItem) {
       var fam = s.people.filter(function (p) { return p.isFamily; });

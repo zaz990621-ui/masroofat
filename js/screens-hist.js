@@ -243,6 +243,15 @@
     var tr = s.transfers.filter(function (t) { return t.sourceOpId === o.id; });
     tr.forEach(function (t) { R(t.reason === 'reimburse' ? 'التعويض' : 'تحويل', (t.status === 'pending' ? 'بانتظار التحويل ' + f2(t.amount) : t.status === 'done' ? 'تم · ' + f2(t.amount) : 'أُلغي') + (t.status !== 'cancelled' ? ' · ' + (t.fromAccountId ? esc(UI.accName(t.fromAccountId)) : 'البنك') + ' ← ' + esc(UI.accName(t.toAccountId)) + ' <button class="mini sec" data-go="trDetail" data-p=\'{"id":"' + t.id + '"}\'>فتح التحويل</button>' : '')); });
     if (o.kind === 'expense' && !o.voided && !o.onCredit) { var rf = E.refundable(s, o); if (rf < E.cents(o.amount)) R('المسترد', f2(E.riyal(E.cents(o.amount) - rf))); }
+    if (o.kind === 'expense' && !o.voided) {
+      var par = o.childOf && E.op(s, o.childOf), kids = E.childrenOf(s, o.id);
+      if (par) R('تابعة لـ', esc(UI.opTitle(par)) + ' · ' + f2(par.amount) + go(par.id, 'الأصلية'));
+      if (kids.length) {
+        var net = function (x) { return E.cents(x.amount) - s.ops.filter(function (r) { return !r.voided && r.kind === 'refund' && r.originalOpId === x.id; }).reduce(function (t, r) { return t + E.cents(r.amount); }, 0); };
+        kids.forEach(function (k) { R('تكلفة تابعة', esc(k.note || UI.opTitle(k)) + ' · ' + f2(k.amount) + go(k.id, 'عرض')); });
+        R('التكلفة الإجمالية', f2(E.riyal(kids.concat([o]).reduce(function (t, x) { return t + net(x); }, 0))));
+      }
+    }
     var foot = UI.err(), A = [], X = [], D = [];
     function act(label, attrs, sub) { return '<button class="act" ' + attrs + '><span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + UI.ic('chev', 18) + '</button>'; }
     var exp = !o.voided && o.kind === 'expense' && !o.onCredit;
@@ -250,6 +259,14 @@
     if (exp && !o.jarId) A.push(act('تعديل البند والدفع', 'data-act="editOpOpen" data-id="' + o.id + '"'));
     if (!o.voided && o.kind === 'transfer') A.push(act('تعديل التحويل', 'data-act="editTrOpOpen" data-id="' + o.id + '"'));
     if (exp && !o.jarId && !o.documentOnly) X.push(act('تحويل إلى سلفة لشخص', 'data-go="toLoan" data-p=\'{"id":"' + o.id + '"}\'', 'إن دفعتَ عن شخص آخر'));
+    if (o.kind === 'expense' && !o.voided && !o.extraOf) {
+      var kn = E.childrenOf(s, o.id).length;
+      if (o.childOf) X.push(act('فك الربط', 'data-act="lnUndo" data-id="' + o.id + '"', 'تبقى العملية ومبلغها'));
+      else {
+        X.push(act('＋ تكلفة تابعة', 'data-act="lnNew" data-id="' + o.id + '"', 'رسوم، توصيل، تركيب، قسط'));
+        if (!kn) X.push(act('ربط بعملية سابقة', 'data-go="lnPick" data-p=\'{"id":"' + o.id + '"}\'', 'إن كانت تكلفة لعملية أخرى'));
+      }
+    }
     if (o.voided) A.push(act('استرجاع العملية', 'data-act="unvoidOp" data-id="' + o.id + '"'));
     if (X.length) A.push('<button class="act more" data-act="opMore"><span>' + (UI.D && UI.D.opmore ? 'أقل' : 'المزيد') + '</span><span class="mo">' + (UI.D && UI.D.opmore ? '﹀' : '›') + '</span></button>' + (UI.D && UI.D.opmore ? X.join('') : ''));
     if (!o.voided) D.push('<button class="act dn" data-act="voidOp" data-id="' + o.id + '"><span>إلغاء العملية</span></button>');
@@ -283,6 +300,28 @@
     return '<div class="page dbp' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back" aria-label="رجوع">' + UI.ic('back', 26) + '</button><h1>' + esc(it.name) + UI.potPill(it) + '</h1><button class="sv" data-act="saveEditOp" data-id="' + o.id + '">حفظ</button></div><div class="body">' + h + '</div></div>';
   };
   /* ---------- تحويل مصروف إلى سلفة ---------- */
+  S.lnPick = function (p) {
+    var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('ربط', '<div class="empty">غير موجودة</div>');
+    var l = s.ops.filter(function (x) { return !x.voided && x.kind === 'expense' && x.id !== o.id && x.itemId === o.itemId && !x.childOf && !x.extraOf; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 60);
+    var h = '<div style="font-size:13px;color:#5b6475;margin:4px 0 8px">اختر العملية الأصلية من بند «' + esc(UI.itemName(o.itemId)) + '». الربط لا يغيّر أي رصيد.</div>';
+    h += l.map(function (x) { return '<button class="item" data-act="lnDo" data-id="' + o.id + '" data-to="' + x.id + '"><span>' + esc(x.supplier || x.note || UI.opTitle(x)) + '<div class="s">' + UI.dateShort(x.date) + '</div></span><span class="amt">' + f2(x.amount) + '</span></button>'; }).join('') || '<div class="empty">لا توجد عمليات في هذا البند</div>';
+    return UI.page('ربط بعملية سابقة', h, UI.err());
+  };
+  UI.extra.lnDo = function (t) {
+    var r = E.linkOp(UI.st, t.dataset.id, t.dataset.to); if (!r.ok) return UI.fail(r.errors);
+    UI.save({ ops: r.changed }).then(function () { UI.toast('تم الربط'); UI.back(); });
+  };
+  UI.extra.lnUndo = function (t) {
+    var r = E.unlinkOp(UI.st, t.dataset.id); if (!r.ok) return UI.fail(r.errors);
+    UI.save({ ops: r.changed }).then(function () { UI.toast('فُك الربط'); UI.render(); });
+  };
+  UI.extra.lnNew = function (t) {
+    var s = UI.st, o = E.op(s, t.dataset.id); if (!o) return;
+    var it = E.item(s, o.itemId), pot = it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual';
+    UI.D = { itemId: it.id, amountStr: '', date: UI.today(), accountId: (s.settings.lastAcc || {})[pot] || s.settings.mainAccount[pot] || o.accountId, note: '', childOf: o.id };
+    UI.go('amount');
+  };
   S.toLoan = function (p) {
     var s = UI.st, o = E.op(s, p.id); if (!o) return UI.page('سلفة', '<div class="empty">غير موجودة</div>');
     var D = UI.D; if (D.lloaded !== o.id) UI.D = D = { lloaded: o.id };

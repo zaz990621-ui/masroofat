@@ -237,6 +237,7 @@ var A = {
       var linkedProj = UI.projAfterSave ? UI.projAfterSave(r.ops[0].id) : false;
       if (UI.carAfterSave) UI.carAfterSave(input);
       var it = E.item(s, input.itemId); s.settings.lastAcc = s.settings.lastAcc || {}; if (input.accountId) s.settings.lastAcc[it.pot === 'monthly' ? 'monthly' : it.pot === 'offBudget' ? 'offBudget' : 'annual'] = input.accountId;
+      if (UI.D.childOf) { var lk = E.linkOp(s, r.ops[0].id, UI.D.childOf); if (!lk.ok) setTimeout(function () { UI.toast('حُفظت بلا ربط: ' + lk.errors[0]); }, 900); }
       UI.sortOps();
       UI.lastSaved = { id: r.ops[0].id, at: Date.now() };
       UI.save({ ops: r.ops, transfers: 1, jars: 1, people: created, settings: 1, files: linkedProj, items: madeTag }).then(function () { UI.toast('تم الحفظ'); UI.home(); });
