@@ -9,6 +9,7 @@
     var f = S[UI.cur.name]; if (!f) { UI.cur = { name: 'main', p: {} }; f = S.main; }
     $('#app').innerHTML = f(UI.cur.p);
     homeBtn();
+    UI.stuck();
     if (UI.cur.base == null) UI.cur.base = snap();
     UI.animNum();
   };
@@ -52,6 +53,8 @@
     var lost = !keeps && (UI.dirtyNow() || (toHome && UI.stack.some(function (p) { return p.dirty; })));
     return !lost || confirm('عندك تغييرات ما انحفظت، تطلع بدون حفظ؟');
   }
+  UI.stuck = function () { var t = document.querySelector('#app .top'); if (t) t.classList.toggle('stuck', window.scrollY > 2); };
+  window.addEventListener('scroll', UI.stuck, { passive: true });
   /* حركة الرقم اليومي: ينزل (أو يصعد) من القيمة السابقة إلى الجديدة */
   UI.animNum = function () {
     var e = document.getElementById('dnum'); if (!e || e.dataset.from == null) return;
