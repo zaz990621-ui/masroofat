@@ -127,7 +127,7 @@
   S.amount = function () {
     var D = UI.D, it = E.item(UI.st, D.itemId), amt = D.amountStr || '0.00';
     var h = '<div class="ico">' + UI.itemIcon(it.name, 34) + '</div><div class="qname">' + esc(it.name) + '</div><div class="bigamt sr" id="amtdisp">' + esc(amt) + '</div>' +
-      '<div class="g2">' + UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + '</div>' + carRows(D, it) + (UI.entRow ? UI.entRow(D, it) : '') + supplierBlock(D, it);
+      '<div class="g2">' + UI.rowDate('التاريخ', 'date', D.date) + UI.rowSel('الدفع', 'accountId', UI.accOpts(null, true), D.accountId) + '</div>' + (UI.ctxRow ? UI.ctxRow(D, it) : '') + carRows(D, it) + (UI.entRow ? UI.entRow(D, it) : '') + supplierBlock(D, it);
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     return '<div class="page dbp qa' + UI.potCls(it) + '"><div class="top"><button class="ibtn" data-act="back">' + UI.ic('back', 26) + '</button></div><div class="body" style="flex:0">' + h + UI.err() + '</div><div style="flex:1"></div><div class="keys k4">' + keys.map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '<button class="kdet" data-act="amountNext"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>تفاصيل</span></button><button class="ksave" data-act="quickSave">' + UI.ic('check', 30) + '<span>حفظ</span></button></div></div>';
   };
@@ -159,6 +159,7 @@
     if (D.jarId) input.jarId = D.jarId;
     if ((D.forIds || []).length) input.forIds = D.forIds.slice();
     if (D.entityId && UI.entity && UI.entity(D.entityId)) input.entityId = D.entityId;
+    var cx = UI.ctxVal && UI.ctxVal(D, E.item(UI.st, D.itemId)); if (cx) input.ctx = cx;
     var ord = UI.orderInput && UI.orderInput(D); if (ord) input.order = ord;
     var cs = UI.cars ? UI.cars() : [], cit = E.item(UI.st, D.itemId);
     if (cs.length && UI.isCarItem(cit)) { var cid = D.carId === undefined ? UI.defCarId() : D.carId; if (cid) { input.carId = cid; var od = UI.pf(D.odo); if (od > 0) input.odo = od; } }

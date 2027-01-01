@@ -87,4 +87,14 @@
     if (done.length) UI.save({ ops: done });
     return done.length;
   };
+
+  /* «مع من / لأي غرض»: خانة مستقلة بخيار واحد للمقاضي والمطاعم (op.ctx)، غير الوسوم حتى لا تُحسب مرتين */
+  var CTX = { m1: ['بيت', 'مفرحات'], m2: ['لي', 'أصدقاء', 'البيت', 'طلعة عائلة'] };
+  UI.ctxList = function (it) { return (it && it.pot === 'monthly' && (CTX[it.id] || CTX[{ 'مقاضي': 'm1', 'مطاعم': 'm2' }[it.name]])) || null; };
+  UI.ctxVal = function (D, it) { var l = UI.ctxList(it); if (!l) return ''; if (D.ctx != null) return l.indexOf(D.ctx) >= 0 ? D.ctx : ''; return l[0] === 'بيت' && !D.editId ? 'بيت' : ''; };
+  UI.ctxRow = function (D, it) {
+    var l = UI.ctxList(it), v = UI.ctxVal(D, it); if (!l) return '';
+    return '<div class="chips fw ctx">' + l.map(function (x) { return '<button class="chip' + (v === x ? ' on' : '') + '" aria-pressed="' + (v === x) + '" data-act="pickCtx" data-v="' + x + '">' + x + '</button>'; }).join('') + '</div>';
+  };
+  UI.extra.pickCtx = function (t) { var it = E.item(UI.st, UI.D.itemId); UI.D.ctx = UI.ctxVal(UI.D, it) === t.dataset.v ? '' : t.dataset.v; UI.render(); };
 })();

@@ -92,7 +92,7 @@
         price = !dis && u > 0 && Math.abs(r2(q * u) - net) < 0.005 ? u : r2(net / q);
         if (Math.abs(r2(q * price) - net) >= 0.005) { q = 1; price = net; }
       }
-      out.push({ desc: name.slice(0, 60), qty: q, price: price, on: true });
+      out.push({ desc: name.slice(0, 60), qty: q, price: price, tag: String(x.tag || '').trim(), on: true });
     });
     out.total = r2(num(j && j.total));
     return out;
@@ -101,10 +101,12 @@
   UI.gmRead = function (buf, type, job) {
     job = job || {};
     var data = b64(buf);
+    var ask = PROMPT;
+    if (job.tags && job.tags.length) ask += ' وأضف لكل صنف "tag": أقرب وسم له من هذه القائمة بنصه كما هو (مثل الزبادي أو yogurt وسمه الألبان إن وُجد)، وإن لم يناسبه وسم منها فاتركه "". لا تكتب وسماً من خارجها. القائمة: ' + JSON.stringify(job.tags);
     var bodyFor = function (m) {
       var cfg = { responseMimeType: 'application/json', temperature: 0 };
       if (!/lite/.test(m)) cfg.thinkingConfig = { thinkingLevel: 'low' };
-      return JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: type || 'image/jpeg', data: data } }, { text: PROMPT }] }], generationConfig: cfg });
+      return JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: type || 'image/jpeg', data: data } }, { text: ask }] }], generationConfig: cfg });
     };
     var stop = function () { return new Error('ألغيت القراءة'); };
     var tryModel = function (k) {
@@ -171,7 +173,7 @@
   };
   /* وسم الصنف من بنده: وصف سابق مطابق أو قريب، ثم اسم الوسم داخل الوصف */
   var words = function (v) { return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().split(/[^0-9a-z\u0621-\u064A]+/).filter(Boolean).map(function (w) { return w.length > 4 && w.indexOf('ال') === 0 ? w.slice(2) : w; }); };
-  UI.autoTag = function (it, desc) {
+  UI.autoTag = function (it, desc, ai) {
     var d = words(desc); if (!it || !d.length) return '';
     var live = (it.tags || []).filter(function (t) { return !t.archived; }), best = null, score = 0;
     UI.lineDescs(it).forEach(function (r) {
@@ -180,6 +182,7 @@
       if (same >= 0.6 && same > score) { score = same; best = t; }
     });
     if (best) return best.name;
+    if (ai && live.some(function (t) { return t.name === ai; })) return ai;
     var line = ' ' + d.join(' ') + ' ';
     var hit = live.filter(function (t) { var w = words(t.name); return w.length && line.indexOf(' ' + w.join(' ') + ' ') >= 0; });
     hit.sort(function (a, b) { return line.indexOf(' ' + words(a.name).join(' ') + ' ') - line.indexOf(' ' + words(b.name).join(' ') + ' ') || b.name.length - a.name.length; });
@@ -190,7 +193,8 @@
     if (!getKey()) return UI.go('gmKey', {});
     if (!navigator.onLine) return UI.toast('القراءة تحتاج إنترنت');
     UI.ocrBusy = true;
-    var job = {}; waitBox(job);
+    var cit = E.item(UI.st, UI.D.itemId);
+    var job = { tags: ((cit && cit.tags) || []).filter(function (t) { return !t.archived; }).map(function (t) { return t.name; }) }; waitBox(job);
     var D0 = UI.D;
     UI.store.getBlob(a.id).then(function (r) { return UI.gmRead(r.buf, r.type, job); }).then(function (res) {
       if (job.cancelled) return;
@@ -198,7 +202,7 @@
       var rows = res.rows;
       if (UI.D !== D0 || !UI.cur || UI.cur.name !== 'entryLines') return;
       UI.D.ocrRows = rows; UI.D.ocrTotal = rows.total || 0; UI.D.ocrText = res.text; UI.D.ocrShow = false;
-      rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; UI.D['ot' + i] = UI.autoTag(E.item(UI.st, UI.D.itemId), x.desc); });
+      rows.forEach(function (x, i) { UI.D['od' + i] = x.desc; UI.D['oq' + i] = String(x.qty); UI.D['op' + i] = x.price ? String(x.price) : ''; UI.D['ot' + i] = UI.autoTag(E.item(UI.st, UI.D.itemId), x.desc, x.tag); });
       UI.go('ocrReview', {});
     }).catch(function (e) { if (job.cancelled) return; job.close(); UI.ocrBusy = false; UI.toast('تعذّرت القراءة: ' + (e && e.message || 'خطأ')); });
   };
@@ -215,12 +219,10 @@
     UI.D[e.target.id] = e.target.value; el.textContent = sumText();
   });
   S.ocrReview = function () {
-    var D = UI.D, rows = D.ocrRows || [];
+    var D = UI.D, rows = D.ocrRows || [], it = E.item(UI.st, D.itemId), live = ((it && it.tags) || []).filter(function (t) { return !t.archived; });
     var h = rows.map(function (x, i) {
-      return '<div class="card ocr' + (x.on ? '' : ' no') + '"><button class="ock" data-act="ocrTog" data-i="' + i + '" aria-pressed="' + x.on + '" aria-label="اختيار السطر">' + (x.on ? '✓' : '') + '</button><div><input class="inl" id="od' + i + '" value="' + esc(D['od' + i]) + '"><div class="g3"><input class="inl" id="oq' + i + '" inputmode="decimal" value="' + esc(D['oq' + i]) + '" aria-label="الكمية"><input class="inl" id="op' + i + '" inputmode="decimal" value="' + esc(D['op' + i]) + '" placeholder="سعر" aria-label="السعر"><input class="inl" id="ot' + i + '" list="ocrtags" value="' + esc(D['ot' + i] || '') + '" placeholder="وسم" aria-label="الوسم" autocomplete="off"></div></div></div>';
+      return '<div class="card ocr' + (x.on ? '' : ' no') + '"><button class="ock" data-act="ocrTog" data-i="' + i + '" aria-pressed="' + x.on + '" aria-label="اختيار السطر">' + (x.on ? '✓' : '') + '</button><div><input class="inl" id="od' + i + '" value="' + esc(D['od' + i]) + '"><div class="g3"><input class="inl" id="oq' + i + '" inputmode="decimal" value="' + esc(D['oq' + i]) + '" aria-label="الكمية"><input class="inl" id="op' + i + '" inputmode="decimal" value="' + esc(D['op' + i]) + '" placeholder="سعر" aria-label="السعر"><select class="inl" id="ot' + i + '" aria-label="الوسم"><option value="">بدون وسم</option>' + live.map(function (t) { return '<option' + (D['ot' + i] === t.name ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div></div></div>';
     }).join('') || '<div class="empty">ما قدرت أطلع أصناف من الصورة.</div>';
-    var it = E.item(UI.st, D.itemId);
-    h += '<datalist id="ocrtags">' + ((it && it.tags) || []).filter(function (t) { return !t.archived; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist>';
     if (rows.length) h += '<div class="ocrsum" id="ocrsum">' + sumText() + '</div>';
     h += '<button class="item" data-act="ocrRaw"><span style="color:#1557b0">' + (D.ocrShow ? 'إخفاء' : 'عرض') + ' الرد الخام</span></button>' + (D.ocrShow ? '<pre class="ocrtext">' + esc(D.ocrText) + '</pre>' : '');
     return UI.page('أصناف الفاتورة', h, rows.length ? '<button class="cta" data-act="ocrUse">أضف المحدد للأصناف</button>' : '');
@@ -232,7 +234,7 @@
     while (n > 0 && !(D['ld_' + (n - 1)] || '').trim() && !(UI.pf(D['lp_' + (n - 1)]) > 0) && !(D['la_' + (n - 1)] || []).length) n--;
     (D.ocrRows || []).forEach(function (x, i) {
       if (!x.on || !(D['od' + i] || '').trim()) return;
-      D['ld_' + n] = D['od' + i].trim(); var q = UI.pf(D['oq' + i]); D['lq_' + n] = q > 0 && q !== 1 ? String(q) : ''; D['lp_' + n] = D['op' + i] || ''; D['ltx_' + n] = (D['ot' + i] || '').trim(); n++;
+      D['ld_' + n] = D['od' + i].trim(); var q = UI.pf(D['oq' + i]); D['lq_' + n] = q > 0 ? String(q) : ''; D['lp_' + n] = D['op' + i] || ''; D['ltx_' + n] = (D['ot' + i] || '').trim(); n++;
     });
     D.nlines = Math.max(1, n); UI.back();
   };

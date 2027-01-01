@@ -6,7 +6,7 @@
   var R2 = function (n) { return Math.round(n * 100) / 100; };
   var KN = { expense: 'مصروف', refund: 'مرتجع', income: 'دخل', transfer: 'تحويل', loan: 'سلفة', loanRepayment: 'سداد سلفة', debt: 'دين', debtPayment: 'سداد دين', debtForgive: 'إسقاط دين', settlement: 'تسوية', jarDeposit: 'إيداع حصالة' };
   var PERS = [['month', 'هذا الشهر'], ['m3', '3 أشهر'], ['year', 'السنة'], ['all', 'الكل'], ['custom', 'مخصص']];
-  var blank = function () { return { per: 'month', from: '', to: '', kinds: 'spend', item: '', tag: '', supplier: '', person: '', acc: '', ent: '', open: false, max: 100 }; };
+  var blank = function () { return { per: 'month', from: '', to: '', kinds: 'spend', item: '', ctx: '', tag: '', supplier: '', person: '', acc: '', ent: '', open: false, max: 100 }; };
   UI.Q = UI.Q || blank();
 
   function range(Q) {
@@ -40,7 +40,7 @@
     var ids = src.tagIds || [], hit = ids.filter(function (id) { return nm(id) === tag; }).length;
     return hit ? o.amount * hit / ids.length : 0;
   }
-  var otherFilters = function (Q) { return !!(Q.item || Q.tag || Q.supplier || Q.person || Q.ent); };
+  var otherFilters = function (Q) { return !!(Q.item || Q.ctx || Q.tag || Q.supplier || Q.person || Q.ent); };
 
   function run(Q) {
     var s = UI.st, r = range(Q), byId = {}, rows = [], all = Q.kinds === 'all';
@@ -51,6 +51,7 @@
       if (Q.person && personOf(o, byId) !== Q.person && src.personId !== Q.person && !UI.forOp(o, byId)[Q.person]) return false;
       if (Q.ent && entName(src) !== Q.ent) return false;
       if (Q.tag && tagsOf(src).indexOf(Q.tag) < 0) return false;
+      if (Q.ctx && src.ctx !== Q.ctx) return false;
       return true;
     };
     var push = function (o, src, amt, extra) {
@@ -58,7 +59,7 @@
       var bi = src.itemId && E.item(s, src.itemId), fromRes = !!(bi && (bi.pot === 'monthly' || bi.pot === 'annual') && !src.documentOnly && E.burdenPot(s, src) === 'reserve');
       rows.push(Object.assign({ date: o.date, at: o.createdAt || '', id: o.id, kind: KN[o.kind] || o.kind, item: src.itemId ? UI.itemName(src.itemId) : '', supplier: sup,
         person: pid && pid !== '__pending' ? UI.personName(pid) : UI.forNames(UI.forAll(src)), acc: o.accountId ? UI.accName(o.accountId) : (o.fromAccountId ? UI.accName(o.fromAccountId) + ' ← ' + UI.accName(o.toAccountId) : ''),
-        tags: tagsOf(src), note: o.note || '', desc: (src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean).join('، '), doc: !!src.documentOnly, fromRes: fromRes, amt: amt }, extra || {}));
+        tags: (src.ctx ? [src.ctx] : []).concat(tagsOf(src)), note: o.note || '', desc: (src.details || []).map(function (d) { return (d.desc || '').trim(); }).filter(Boolean).join('، '), doc: !!src.documentOnly, fromRes: fromRes, amt: amt }, extra || {}));
     };
     if (Q.acc && all) {
       /* كل حركات حساب واحد: من كشف الحساب نفسه، فيطابق الرصيد */
@@ -128,6 +129,7 @@
     var tags = []; ex.forEach(function (o) { tags = tags.concat(tagsOf(o)); });
     return {
       item: s.items.filter(function (i) { return used[i.id]; }).map(function (i) { return { v: i.id, t: i.name }; }),
+      ctx: same(uniq(ex.map(function (o) { return o.ctx; }))),
       tag: same(uniq(tags)),
       supplier: same(uniq(ex.map(function (o) { return (o.supplier || '').trim(); }))),
       person: (s.people || []).map(function (p) { return { v: p.id, t: p.name }; }),
@@ -135,7 +137,7 @@
       ent: same(uniq(ex.map(entName)))
     };
   }
-  var FL = [['item', 'البند'], ['tag', 'الوسم'], ['supplier', 'المورّد'], ['person', 'الشخص أو الجهة'], ['acc', 'الحساب أو المحفظة'], ['ent', 'الغرض أو الخدمة']];
+  var FL = [['item', 'البند'], ['ctx', 'مع من'], ['tag', 'الوسم'], ['supplier', 'المورّد'], ['person', 'الشخص أو الجهة'], ['acc', 'الحساب أو المحفظة'], ['ent', 'الغرض أو الخدمة']];
   UI.querySwitch = function (on) {
     return '<div class="seg">' + [['q', 'كشف وتصفية'], ['g', 'تجميع']].map(function (x) { return '<button class="' + (on === x[0] ? 'on' : '') + '" data-act="rpMode" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   };
