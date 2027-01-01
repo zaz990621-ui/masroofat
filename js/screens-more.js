@@ -294,7 +294,7 @@
       l.forEach(function (a) {
         h += '<div class="card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + esc(a.name) + (a.archived ? ' (مؤرشف)' : '') + '</b><span style="color:#5b6475">' + f2(E.riyal(b[a.id] || 0)) + '</span></div>' +
           '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="mini" data-go="accountEdit" data-p=\'{"id":"' + a.id + '"}\'>تفاصيل وتعديل</button><button class="mini ' + (UI.isPay(a) ? '' : 'sec') + '" data-act="togglePay" data-id="' + a.id + '">' + (UI.isPay(a) ? '✓ مصدر دفع' : 'ليس مصدر دفع') + '</button><button class="mini sec" data-act="archiveAcc" data-id="' + a.id + '">' + (a.archived ? 'تفعيل' : 'أرشفة') + '</button></div>' +
-          (a.locked ? '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>'  : numRow('افتتاحي', 'open_' + a.id, a.opening || 0)) + '</div>';
+          openingBlock(a, 'افتتاحي', 'open_' + a.id) + '</div>';
       });
     });
     h += '<button class="item" data-go="accountNew"><span style="color:#1557b0">＋ حساب جديد</span></button>';
@@ -304,7 +304,7 @@
   S.accountNew = function () {
     var D = UI.D; if (D.acpot == null) D.acpot = 'reserve'; if (D.acpay == null) D.acpay = false;
     var pots = Object.keys(UI.potNames).map(function (k) { return { v: k, t: UI.potNames[k] }; });
-    return UI.page('حساب جديد', UI.err() + UI.rowText('اسم الحساب', 'acname', D.acname || '', 'مثال: برق') + UI.rowSel('الوعاء الذي يتبعه', 'acpot', pots, D.acpot) + UI.rowTog('مصدر دفع', 'acpay', D.acpay, 'يظهر في «دفعت بـ»') + numRow('الرصيد الافتتاحي', 'acopen', D.acopen || '', '0.00'), '<button class="cta" data-act="saveAccountNew">حفظ</button>');
+    return UI.page('حساب جديد', UI.err() + UI.rowText('اسم الحساب', 'acname', D.acname || '', 'مثال: برق') + UI.rowSel('الوعاء الذي يتبعه', 'acpot', pots, D.acpot) + UI.rowTog('مصدر دفع', 'acpay', D.acpay, 'يظهر في «دفعت بـ»') + numRow('الرصيد الافتتاحي', 'acopen', D.acopen || '', '0.00') + UI.openWarn, '<button class="cta" data-act="saveAccountNew">حفظ</button>');
   };
   S.settingsItems = function () {
     var s = UI.st, h = '';
@@ -374,6 +374,34 @@
     var total = groups.reduce(function (t, g) { return t + g.tot; }, 0);
     return UI.page('حساباتي', '<div class="ptotal"><span>إجمالي كل الأوعية</span><b>' + f2(E.riyal(total)) + '</b></div>' + h, '<button class="cta" data-go="accountNew">حساب جديد</button>');
   };
+  /* الافتتاحي يتعدل لين أول إقفال أو جرد يشمل الحساب، وبعده التصحيح بتسوية رصيد بتاريخ يومها (الميثاق 6) */
+  UI.sealedBy = function (a) { var l = E.seals(UI.st).filter(function (x) { return a.id in x.acc; }); return l.length ? l[l.length - 1] : null; };
+  UI.openWarn = '<div style="font-size:12px;color:#b45309;margin:2px 0 6px">للمال اللي كان موجوداً وما تسجل. إذا جاء بتحويل من حساب ثاني فخله 0 وسجّل «تحويل».</div>';
+  function openingBlock(a, label, id) {
+    var sl = UI.sealedBy(a), isFx = a.cur && a.cur !== 'SAR';
+    if (sl) return '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒<small>' + (sl.inv ? 'معتمد بجرد ' : 'معتمد بإقفال ') + UI.monthName(sl.date.slice(0, 7)) + '</small></span><span class="v">' + f2(a.opening || 0) + '</span></div>' +
+      (isFx ? '' : '<button class="mini sec" data-go="accountAdjust" data-p=\'{"id":"' + a.id + '"}\'>تسوية رصيد…</button>');
+    if (a.locked) return '<div class="row" style="margin-top:6px"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>';
+    return numRow(label, id, a.opening || 0) + UI.openWarn;
+  }
+  S.accountAdjust = function (p) {
+    var a = E.byId(UI.st.accounts, p.id); if (!a || !UI.sealedBy(a)) return UI.page('تسوية رصيد', '<div class="empty">غير متاحة</div>');
+    var h = '<div class="card"><div style="display:flex;justify-content:space-between"><span>رصيد الدفتر</span><b>' + f2(E.riyal(E.balances(UI.st)[a.id] || 0)) + '</b></div></div>';
+    h += numRow('الرصيد الفعلي', 'adj_actual', '', '') + UI.rowText('السبب', 'adj_why', '', 'مثال: رسوم بنك ما تسجلت');
+    h += '<div style="font-size:12.5px;color:#5b6475;margin-top:8px">يتسجل الفرق «تسوية» بتاريخ اليوم، وما يدخل في مصروف أي بند. إذا تعرف العملية الناقصة فسجّلها هي بدل التسوية.</div>';
+    return UI.page('تسوية ' + esc(a.name), h, '<button class="cta" data-act="adjSave" data-id="' + a.id + '">سجّل التسوية</button>');
+  };
+  UI.extra.adjSave = function (t) {
+    var a = E.byId(UI.st.accounts, t.dataset.id); if (!a || !UI.sealedBy(a)) return;
+    var raw = document.getElementById('adj_actual').value, why = document.getElementById('adj_why').value.trim();
+    var v = UI.pf(raw); if (!String(raw).trim() || isNaN(v)) { UI.toast('اكتب الرصيد الفعلي'); return; }
+    if (!why) { UI.toast('اكتب السبب'); return; }
+    var d = E.cents(v) - (E.balances(UI.st)[a.id] || 0); if (!d) { UI.toast('الرصيد مطابق، ما فيه تسوية'); return; }
+    if (!confirm('تسجيل تسوية ' + (d > 0 ? '+' : '−') + f2(E.riyal(Math.abs(d))) + ' على «' + a.name + '»؟')) return;
+    var now = new Date().toISOString(), o = { id: E.newId('op'), kind: 'settlement', inv: true, manual: true, amount: E.riyal(Math.abs(d)), sign: d > 0 ? 1 : -1, date: UI.today(), accountId: a.id, note: why, createdAt: now, updatedAt: now, uploadedAt: '' };
+    UI.st.ops.push(o); UI.sortOps();
+    UI.save({ ops: [o] }).then(function () { UI.toast('سُجّلت التسوية'); UI.back(); });
+  };
   S.accountEdit = function (p) {
     var s = UI.st, a = E.byId(s.accounts, p.id); if (!a) return UI.page('الحساب', '<div class="empty">غير موجود</div>');
     var b = E.balances(s), used = accUsed(a), h = UI.err();
@@ -383,7 +411,7 @@
     if (used) h += '<div class="row"><span class="l">الوعاء<small>لا يتغير لحساب له حركات أو هو الحساب الرئيسي لوعاء. انقل الرصيد بتحويل إلى حساب في الوعاء الآخر.</small></span><span class="v">' + esc(UI.potNames[a.pot] || a.pot) + '</span></div>';
     else h += UI.rowSel('الوعاء', 'ae_pot', Object.keys(UI.potNames).map(function (k) { return { v: k, t: UI.potNames[k] }; }), a.pot);
     h += '<div class="row"><span class="l">مصدر دفع<small>يظهر في «دفعت بـ»</small></span><button class="mini ' + (UI.isPay(a) ? '' : 'sec') + '" data-act="togglePay" data-id="' + a.id + '">' + (UI.isPay(a) ? '✓ نعم' : 'لا') + '</button></div>';
-    h += a.locked ? '<div class="row"><span class="l">الافتتاحي 🔒</span><span class="v">' + f2(a.opening || 0) + '</span></div><button class="mini sec" data-act="unlockOpen" data-id="' + a.id + '">تعديل الافتتاحي…</button>' : numRow('الرصيد الافتتاحي', 'ae_open', a.opening || 0);
+    h += openingBlock(a, 'الرصيد الافتتاحي', 'ae_open');
     var foot = '<button class="cta" data-act="accSave" data-id="' + a.id + '">حفظ</button><button class="cta sec" data-act="archiveAcc" data-id="' + a.id + '">' + (a.archived ? 'تفعيل الحساب' : 'أرشفة الحساب') + '</button>';
     if (!used && Math.abs(b[a.id] || 0) < 1) foot += '<button class="cta danger" data-act="accDelete" data-id="' + a.id + '">حذف الحساب</button>';
     else h += '<div style="font-size:12.5px;color:#5b6475;margin-top:8px">الحذف متاح فقط لحساب بلا حركات ورصيده صفر. غير ذلك: أرشفة.</div>';
@@ -463,7 +491,7 @@
     if (s.accounts.some(function (x) { return x.id !== a.id && x.name === n; })) errs.push('يوجد حساب بهذا الاسم.');
     if (errs.length) return xfail(errs);
     a.name = n; var pe = document.getElementById('ae_pot'); if (pe && !accUsed(a)) a.pot = pe.value;
-    var oe = document.getElementById('ae_open'); if (oe && !a.locked) { var v = UI.pf(oe.value); a.opening = isNaN(v) ? 0 : v; }
+    var oe = document.getElementById('ae_open'); if (oe && !a.locked && !UI.sealedBy(a)) { var v = UI.pf(oe.value); a.opening = isNaN(v) ? 0 : v; }
     UI.save({ accounts: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
   };
   UI.extra.accDelete = function (t) {

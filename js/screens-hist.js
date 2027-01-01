@@ -13,6 +13,7 @@
   }
   function opTitle(o) {
     var r = debtRef(o);
+    if (o.kind === 'settlement' && o.manual) return 'تسوية رصيد';
     if (r) return (r.exp ? (o.kind === 'debtPayment' ? 'سداد' : 'إسقاط') + ' · ' + UI.itemName(r.exp.itemId) : KIND[o.kind]) + (r.who ? ' · ' + esc(r.who) : '');
     if (o.itemId) return UI.itemName(o.itemId);
     if (o.kind === 'jarDeposit') return 'إيداع في «' + esc((E.byId(UI.st.jars, o.jarId) || {}).name) + '»';
@@ -204,7 +205,7 @@
     var it = o.itemId && E.item(s, o.itemId), rows = '';
     var R = function (l, v) { if (v) rows += '<div class="row"><span class="l">' + l + '</span><span class="v">' + v + '</span></div>'; };
     rows += (it ? '<div class="ico">' + UI.itemIcon(it.name, 44) + '</div>' : '') + '<div class="bigamt sr">' + f2(o.kind === 'settlement' ? o.sign * o.amount : o.amount) + '</div>';
-    R('النوع', KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
+    R('النوع', o.manual ? 'تسوية رصيد' : KIND[o.kind]); if (it) R('البند', esc(it.name) + ' · ' + (UI.potLabel[it.pot] || ''));
     R('التاريخ', UI.dateLong(o.date) + ' ' + UI.ar(o.date.slice(0, 4)));
     if (o.accountId && !o.documentOnly) R('الحساب', esc(UI.accName(o.accountId)));
     if (o.fx > 0) { var fc = o.cur || (E.account(UI.st, o.accountId || o.toAccountId || o.fromAccountId) || {}).cur || ''; R('المبلغ بالعملة', (UI.curSym ? UI.curSym(fc) : fc) + ' ' + esc(String(o.fx))); }
@@ -255,7 +256,7 @@
     else D.push('<button class="act dn" data-act="deleteOp" data-id="' + o.id + '"><span>حذف نهائي</span></button>');
     if (A.length) foot += '<div class="acts">' + A.join('') + '</div>';
     foot += '<div class="acts d">' + D.join('') + '</div>';
-    return UI.page('تفاصيل العملية' + UI.potPill(it), rows, foot, it ? esc(it.name) : KIND[o.kind], it ? ' dbp' + UI.potCls(it) : '');
+    return UI.page('تفاصيل العملية' + UI.potPill(it), rows, foot, it ? esc(it.name) : o.manual ? 'تسوية رصيد' : KIND[o.kind], it ? ' dbp' + UI.potCls(it) : '');
   };
 
   S.editOp = function (p) {

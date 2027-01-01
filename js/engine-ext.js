@@ -398,7 +398,8 @@
     var counted = function (o) { return !!s.acc2 && !o.reseal && !(o.createdAt >= s.at) && s.not.indexOf(o.id) < 0; };
     var countedTr = function (t) { return !!s.acc2 && s.done.indexOf(t.id) >= 0 && s.not.indexOf(t.id) < 0; };
     return E.balances(Object.assign({}, state, {
-      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date || inc.indexOf(o.id) >= 0 || counted(o)) && s.ex.indexOf(o.id) < 0; }),
+      /* تسوية الرصيد اليدوية المسجلة بعد العدّ قيدٌ على ما بعده، ولو حملت تاريخ يوم الجرد */
+      ops: state.ops.filter(function (o) { return (!o.date || o.date <= s.date || inc.indexOf(o.id) >= 0 || counted(o)) && s.ex.indexOf(o.id) < 0 && !(o.manual && !(o.createdAt < s.at)); }),
       transfers: state.transfers.filter(function (t) { return t.status !== 'done' || (!outside(t) && s.ex.indexOf(t.id) < 0 && ((t.doneDate || t.date || '') <= s.date || s.late.indexOf(t.id) >= 0 || inc.indexOf(t.id) >= 0 || countedTr(t))); })
     }));
   }

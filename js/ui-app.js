@@ -375,7 +375,7 @@ var A = {
       UI.save({ settings: 1 }).then(function () { UI.toast('تم الحفظ'); UI.back(); });
     },
     saveAccounts: function (quiet) {
-      UI.st.accounts.forEach(function (a) { if (a.locked) return; var v = UI.pf(nv('open_' + a.id)); a.opening = isNaN(v) ? 0 : v; });
+      UI.st.accounts.forEach(function (a) { if (a.locked || UI.sealedBy(a)) return; var v = UI.pf(nv('open_' + a.id)); a.opening = isNaN(v) ? 0 : v; });
       return UI.save({ accounts: 1 }).then(function () { if (quiet !== true) { UI.toast('تم الحفظ'); UI.render(); } });
     },
     lockAccounts: function () {
