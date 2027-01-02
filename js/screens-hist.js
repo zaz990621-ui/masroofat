@@ -28,6 +28,12 @@
     if (o.kind === 'expense' && UI.forAll(o).length) b.push(esc(UI.forNames(UI.forAll(o))));
     if (o.ctx && o.ctx !== 'بيت') b.push(UI.esc(o.ctx));
     var tg = UI.tagNames(o); if (tg.length) b.push(tg.map(esc).join('، '));
+    if (!o.itemId) {   /* «أخرى»: من أين وإلى أين */
+      var nm = function (id) { return esc(UI.accName(id)); }, w = '';
+      if (o.fromAccountId || o.toAccountId) w = [o.fromAccountId ? 'من ' + nm(o.fromAccountId) : '', o.toAccountId ? 'إلى ' + nm(o.toAccountId) : ''].filter(Boolean).join(' ');
+      else if (o.accountId && !o.documentOnly) w = (o.kind === 'settlement' ? '' : INFLOW[o.kind] ? 'إلى ' : 'من ') + nm(o.accountId);
+      if (w) b.push(w);
+    }
     if (o.note) b.push(esc(o.note));
     return b.join(' · ');
   }
