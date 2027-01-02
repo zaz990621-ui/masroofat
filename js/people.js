@@ -101,6 +101,7 @@
       return '<button class="item" data-go="opDetail" data-p=\'{"id":"' + o.id + '"}\'><span>' + KIND[o.kind] + '<div class="s">' + UI.dateShort(o.date) + '</div></span><span class="amt">' + f2(o.amount) + '</span></button>';
     }).join('') || '<div class="empty">لا عمليات</div>');
     if (UI.canMerge(pp)) h += '<button class="item" data-go="partyMerge" data-p=\'{"id":"' + pp.id + '"}\' style="margin-top:10px"><span>دمج مع جهة أخرى<div class="s">لاسم مكرر</div></span>' + UI.ic('chev', 18) + '</button>';
+    h += '<button class="item" data-act="ptDel" data-id="' + pp.id + '"><span style="color:#c0392b">حذف الجهة<div class="s">لسجل أُدخل بالغلط</div></span></button>';
     return UI.page(esc(pp.name), h, '');
   };
   UI.extra.setPType = function (t) {

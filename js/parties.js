@@ -143,6 +143,38 @@
   };
   UI.extra.ptOpenEdit = function (t) { delete UI.D.pp_id; UI.go('partyEdit', { id: t.dataset.id }); };
 
+  /* ---------- الحذف: فقط لسجل لا يرتبط به شيء ---------- */
+  UI.partyBlocks = function (p) {
+    var s = UI.st, q = '"' + p.id + '"', has = function (x) { return JSON.stringify(x === undefined ? null : x).indexOf(q) >= 0; }, why = [];
+    var n = s.ops.filter(function (o) {
+      if (o.voided) { if (!spend(o)) return has(o); var c = Object.assign({}, o); delete c.partyId; return has(c); }
+      return has(o) || (spend(o) && clean(o.supplier) === p.name);
+    }).length;
+    if (n) why.push('عمليات: ' + ar(n));
+    if ((p.att || []).length) why.push('مرفقات: ' + ar(p.att.length));
+    if (has(s.files)) why.push('أغراض أو خدمات أو ملفات');
+    if (has(s.items)) why.push('استحقاقات أو إعدادات بند');
+    if (has([s.transfers, s.accounts, s.jars, s.closes, s.archive, s.settings])) why.push('حسابات أو سجلات أو إعدادات أخرى');
+    return why;
+  };
+  UI.extra.ptDel = function (t) {
+    var s = UI.st, p = person(t.dataset.id); if (!p) return;
+    var why = UI.partyBlocks(p);
+    if (why.length) return alert('لا تُحذف «' + p.name + '» لارتباطها بـ:\n' + why.join('\n') + '\nإن كانت مكررة فاستعمل «دمج».');
+    if (!confirm('حذف «' + p.name + '» نهائياً؟')) return;
+    var ops = s.ops.filter(function (o) { return o.voided && o.partyId === p.id; });
+    ops.forEach(function (o) { delete o.partyId; stamp(o); });
+    s.people = s.people.filter(function (x) { return x.id !== p.id; });
+    UI.store.deleteIds('people', [p.id]).then(function () { return UI.save({ ops: ops, people: 1 }); }).then(function () {
+      UI.stack = [{ name: 'main', p: {} }]; UI.cur = { name: 'people', p: {} }; UI.toast('حُذفت'); UI.render();
+    });
+  };
+  document.addEventListener('input', function (e) {
+    if (e.target.id !== 'mq') return;
+    var q = clean(e.target.value).toLowerCase();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="ptMerge"]'), function (b) { b.style.display = !q || b.dataset.n.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
+  });
+
   /* ---------- الدمج: ينقل كل المراجع إلى الجهة الباقية ---------- */
   function zakatRef(id) {
     var c = (UI.st.files || []).some(function (f) { return String(f.kind || '').indexOf('zk') === 0 && JSON.stringify(f).indexOf('"' + id + '"') >= 0; });
@@ -153,6 +185,7 @@
     var p = person(q.id); if (!p) return UI.page('دمج', '<div class="empty">غير موجود</div>');
     var l = UI.st.people.filter(function (x) { return x.id !== p.id; }).map(function (x) { return x.name; }).concat(UI.looseNames().map(function (x) { return x.name; })).sort();
     var h = '<div style="font-size:13px;color:#5b6475;margin:4px 0 8px">اختر الجهة التي تبقى. تنتقل إليها عمليات «' + esc(p.name) + '» وبياناته الناقصة عندها، ويُحذف سجله.</div>' +
+      '<input class="field" id="mq" placeholder="ابحث بالاسم" style="margin:6px 0">' +
       (l.map(function (n) { return '<button class="item" data-act="ptMerge" data-id="' + p.id + '" data-n="' + esc(n) + '"><span>' + esc(n) + '</span></button>'; }).join('') || '<div class="empty">لا توجد جهة أخرى</div>');
     return UI.page('دمج «' + esc(p.name) + '»', h);
   };
